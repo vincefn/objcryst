@@ -812,6 +812,8 @@ const CrystVector_REAL& ScatteringData::GetFhklObsSq() const
    return mFhklObsSq;
 }
 
+const CrystVector_int& ScatteringData::GetMultiplicity() const {return mMultiplicity;}
+
 void ScatteringData::SetFhklObsSq(const CrystVector_REAL &obs)
 {
    if(obs.numElements() != mNbRefl)

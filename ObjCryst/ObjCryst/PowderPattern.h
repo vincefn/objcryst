@@ -502,6 +502,17 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
       * sin(theta)/lambda value.
       */
       void SetFhklObsSq(const CrystVector_REAL &obs);
+      /** Intensity correction of each reflection (Lorentz-polarization, absorption,
+      * texture, ...), so that I(hkl) = |F(hkl)|^2 * correction * multiplicity.
+      *
+      * Only the reflections below the maximum sin(theta)/lambda are valid.
+      */
+      const CrystVector_REAL& GetIntensityCorr() const;
+      /** Profile of reflection \p i as used for the calculated pattern, for unit
+      * integrated intensity, on the points \p first to \p first+profile.numElements()-1
+      * of the parent powder pattern. Empty for a reflection outside the pattern.
+      */
+      const CrystVector_REAL& GetReflProfile(const long i, long &first) const;
       /// Apply pattern-global x corrections and one flat-detector correction
       /// using the sum of pattern and phase flat-detector ratios.
       REAL X2XCorrPhase(const REAL x) const;

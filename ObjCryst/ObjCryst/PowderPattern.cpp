@@ -1630,6 +1630,21 @@ void PowderPatternDiffraction::SetFhklObsSq(const CrystVector_REAL &obs)
    mClockMaster.Reset();
 }
 
+const CrystVector_REAL& PowderPatternDiffraction::GetIntensityCorr() const
+{
+   this->CalcIntensityCorr();
+   return mIntensityCorr;
+}
+
+const CrystVector_REAL& PowderPatternDiffraction::GetReflProfile(const long i, long &first) const
+{
+   this->CalcPowderReflProfile();
+   if((i<0)||(i>=(long)mvReflProfile.size()))
+      throw ObjCrystException("PowderPatternDiffraction::GetReflProfile(): reflection index out of range !");
+   first=mvReflProfile[i].first;
+   return mvReflProfile[i].profile;
+}
+
 void PowderPatternDiffraction::CalcPowderPattern() const
 {
    this->GetNbReflBelowMaxSinThetaOvLambda();
