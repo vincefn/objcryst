@@ -1625,9 +1625,12 @@ void PowderPatternDiffraction::SetFhklObsSq(const CrystVector_REAL &obs)
 
    if(mpLeBailData==0) mpLeBailData=new DiffractionDataSingleCrystal(*mpCrystal,false);
    mpLeBailData->SetHklIobs(h,k,l,obs,sigma);
-   mClockFhklObsSq.Click();
+   // Click after the resets, as in SetExtractionMode(): mClockFhklObsSq is a
+   // child of mClockMaster, so resetting the master afterwards would hide the
+   // change, and an already calculated pattern would not be recalculated.
    mClockIhklCalc.Reset();
    mClockMaster.Reset();
+   mClockFhklObsSq.Click();
 }
 
 const CrystVector_REAL& PowderPatternDiffraction::GetIntensityCorr() const
