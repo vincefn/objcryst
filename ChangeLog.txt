@@ -24,6 +24,9 @@ NEW FEATURES
   * Add profile ReflectionProfilePseudoVoigtTCH for full Pseudo-Voigt parameterization
     with X,Y,Z,U,V,W and implicit Eta mixing
   * Add PowderPattern option to disable scale factors fit at beginning of optimization (#111)
+  * Add PowderPatternDiffraction::GetIntensityCorr, GetReflProfile and
+    ScatteringData::GetMultiplicity, so that the reflection intensities of a
+    phase in extraction mode can be fitted outside ObjCryst++ (e.g. Pawley)
 
 IMPROVEMENTS
   * Indexing (CellExplorer): lower the default minimum unit cell length from
@@ -58,6 +61,11 @@ BUG FIXES
     are stable in both single-precision (default) and double-precision builds
   * Add a Linux non-GUI CI matrix entry running tests in double precision
   * Fix constructor of anisotropic Pseudo-Voigt profile (PR #93)
+  * PowderPatternDiffraction::SetFhklObsSq: recalculate the powder pattern
+    when the pattern was already calculated before
+  * Extraction mode: when a cell change adds reflections, start their
+    intensities at 100 instead of leaving them uninitialized, which could
+    produce NaN in the calculated pattern
   * Fix LSQ design matrix after automatically fixing a singular parameter (#113)
   * Fix the numerical LSQ derivative of a limited parameter at its bound
 
