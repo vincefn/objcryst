@@ -320,6 +320,40 @@ void TestPowderPatternLinearPolarRateRecalc()
    delete p;
 }
 
+// GetIntensityCorr() after raising the maximum sin(theta)/lambda, without
+// querying the number of reflections below it in between, must not return the
+// corrections of newly included reflections from an earlier calculation
+void TestPowderPatternDiffractionIntensityCorrMaxSinThetaOvLambda()
+{
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+
+   PowderPattern* p = MakePolarRatePattern(c, 0, false);
+   auto& phase = dynamic_cast<PowderPatternDiffraction&>(p->GetPowderPatternComponent(0));
+   p->SetMaxSinThetaOvLambda(0.5);
+   const long nbHigh = phase.GetNbReflBelowMaxSinThetaOvLambda();
+   phase.GetIntensityCorr();
+   // change the polarization while fewer reflections are included
+   p->SetMaxSinThetaOvLambda(0.25);
+   const long nbLow = phase.GetNbReflBelowMaxSinThetaOvLambda();
+   p->GetRadiation().SetLinearPolarRate(0.95);
+   phase.GetIntensityCorr();
+   p->SetMaxSinThetaOvLambda(0.5);
+   const CrystVector_REAL corr = phase.GetIntensityCorr();
+   Check(nbLow < nbHigh, "Test setup: lowering the maximum sin(theta)/lambda should exclude reflections");
+
+   PowderPattern* fresh = MakePolarRatePattern(c, 0.95, true);
+   auto& freshPhase = dynamic_cast<PowderPatternDiffraction&>(fresh->GetPowderPatternComponent(0));
+   fresh->SetMaxSinThetaOvLambda(0.5);
+   Check(freshPhase.GetNbReflBelowMaxSinThetaOvLambda() == nbHigh, "Test setup: reflection count mismatch");
+   const CrystVector_REAL expected = freshPhase.GetIntensityCorr();
+   for(long i = 0; i < nbHigh; ++i)
+      CheckNearAbs(corr(i), expected(i), 1e-6 * std::fabs(expected(i)),
+                   "Intensity correction after raising the maximum sin(theta)/lambda mismatch");
+   delete fresh;
+   delete p;
+}
+
 ObjCryst::TextureMarchDollase& GetMarchDollase(ObjCryst::PowderPatternDiffraction& diff)
 {
    using namespace ObjCryst;
@@ -1041,6 +1075,7 @@ int main(int argc, char* argv[])
    else if(testName == "powderpattern-diffraction-fhklobs-recalc") TestPowderPatternDiffractionSetFhklObsSqRecalc();
    else if(testName == "powderpattern-diffraction-fhklobs-new-reflections") TestPowderPatternDiffractionFhklObsSqNewReflections();
    else if(testName == "powderpattern-diffraction-refl-profiles") TestPowderPatternDiffractionReflProfiles();
+   else if(testName == "powderpattern-diffraction-intensity-corr-max-stol") TestPowderPatternDiffractionIntensityCorrMaxSinThetaOvLambda();
    else if(testName == "powderpattern-import") TestPowderPatternImport();
    else if(testName == "scatteringcorr-subclasses") TestScatteringCorrSubclasses();
    else if(testName == "reflectionprofile-pseudo-voigt") TestReflectionProfilePseudoVoigt();

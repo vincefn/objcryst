@@ -1651,6 +1651,7 @@ void PowderPatternDiffraction::SetFhklObsSq(const CrystVector_REAL &obs)
 
 const CrystVector_REAL& PowderPatternDiffraction::GetIntensityCorr() const
 {
+   this->GetNbReflBelowMaxSinThetaOvLambda();
    this->CalcIntensityCorr();
    return mIntensityCorr;
 }

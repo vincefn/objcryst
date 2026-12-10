@@ -96,6 +96,7 @@ run_test "unit::powderpattern-diffraction-lebail-fhklobs" "$SCRIPT_DIR/api_powde
 run_test "unit::powderpattern-diffraction-fhklobs-recalc" "$SCRIPT_DIR/api_powderpattern" "powderpattern-diffraction-fhklobs-recalc"
 run_test "unit::powderpattern-diffraction-fhklobs-new-reflections" "$SCRIPT_DIR/api_powderpattern" "powderpattern-diffraction-fhklobs-new-reflections"
 run_test "unit::powderpattern-diffraction-refl-profiles" "$SCRIPT_DIR/api_powderpattern" "powderpattern-diffraction-refl-profiles"
+run_test "unit::powderpattern-diffraction-intensity-corr-max-stol" "$SCRIPT_DIR/api_powderpattern" "powderpattern-diffraction-intensity-corr-max-stol"
 run_test "unit::powderpattern-import" "$SCRIPT_DIR/api_powderpattern" "powderpattern-import"
 run_test "unit::scatteringcorr-subclasses" "$SCRIPT_DIR/api_powderpattern" "scatteringcorr-subclasses"
 run_test "unit::reflectionprofile-pseudo-voigt" "$SCRIPT_DIR/api_powderpattern" "reflectionprofile-pseudo-voigt"
