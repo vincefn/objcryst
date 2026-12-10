@@ -61,8 +61,9 @@ BUG FIXES
     are stable in both single-precision (default) and double-precision builds
   * Add a Linux non-GUI CI matrix entry running tests in double precision
   * Fix constructor of anisotropic Pseudo-Voigt profile (PR #93)
-  * PowderPatternDiffraction::SetFhklObsSq: recalculate the powder pattern
-    when the pattern was already calculated before
+  * PowderPatternDiffraction::SetFhklObsSq: the next calculation of the
+    pattern now uses the new intensities, also when the pattern was already
+    calculated (before, the previously calculated pattern was returned)
   * Extraction mode: when a cell change adds reflections, start their
     intensities at 100 instead of leaving them uninitialized, which could
     produce NaN in the calculated pattern
