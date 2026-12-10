@@ -1663,13 +1663,17 @@ const CrystVector_REAL& PowderPatternDiffraction::GetReflProfile(const long i, l
    // The profile CalcPowderPattern() uses: with an isotropic profile,
    // reflections at the same position (sin(theta)/lambda within 1e-5 of the
    // first) are calculated with the profile of the first of them. Same
-   // grouping as there, from the start of the list.
+   // grouping as there. A reflection more than 1e-5 above the previous one
+   // can't be in an earlier group, so the grouping is replayed from the last
+   // such reflection at or below i.
    long start=i;
    if(!mpReflectionProfile->IsAnisotropic())
    {
       const long nbRefl=this->GetNbRefl();
+      long j0=i;
+      while((j0>0)&&(mSinThetaLambda(j0)<=(mSinThetaLambda(j0-1)+1e-5))) j0--;
       long step;
-      for(long j=0;j<=i;j+=step)
+      for(long j=j0;j<=i;j+=step)
       {
          step=1;
          if(mvReflProfile[j].profile.numElements()==0) continue;
