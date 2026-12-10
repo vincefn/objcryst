@@ -3078,18 +3078,34 @@ void PowderPattern::SetPowderPatternPar(const REAL min,
    mNbPoint=nbPoint;
    mX.resize(mNbPoint);
    for(unsigned long i=0;i<mNbPoint;i++) mX(i)=min+step*i;
+   // resizeAndPreserve() leaves added points uninitialized: no observed
+   // intensity, unit sigma and weight
+   const long nbObs0=mPowderPatternObs.numElements();
+   const long nbSigma0=mPowderPatternObsSigma.numElements();
+   const long nbWeight0=mPowderPatternWeight.numElements();
    mPowderPatternObs.resizeAndPreserve(mNbPoint);
    mPowderPatternObsSigma.resizeAndPreserve(mNbPoint);
    mPowderPatternWeight.resizeAndPreserve(mNbPoint);
+   for(long i=nbObs0;i<(long)mNbPoint;i++) mPowderPatternObs(i)=0;
+   for(long i=nbSigma0;i<(long)mNbPoint;i++) mPowderPatternObsSigma(i)=1;
+   for(long i=nbWeight0;i<(long)mNbPoint;i++) mPowderPatternWeight(i)=1;
    mClockPowderPatternPar.Click();
 }
 void PowderPattern::SetPowderPatternX(const CrystVector_REAL &x)
 {
    mNbPoint=x.numElements();
    if(&x != &mX) mX=x;
+   // resizeAndPreserve() leaves added points uninitialized: no observed
+   // intensity, unit sigma and weight
+   const long nbObs0=mPowderPatternObs.numElements();
+   const long nbSigma0=mPowderPatternObsSigma.numElements();
+   const long nbWeight0=mPowderPatternWeight.numElements();
    mPowderPatternObs.resizeAndPreserve(mNbPoint);
    mPowderPatternObsSigma.resizeAndPreserve(mNbPoint);
    mPowderPatternWeight.resizeAndPreserve(mNbPoint);
+   for(long i=nbObs0;i<(long)mNbPoint;i++) mPowderPatternObs(i)=0;
+   for(long i=nbSigma0;i<(long)mNbPoint;i++) mPowderPatternObsSigma(i)=1;
+   for(long i=nbWeight0;i<(long)mNbPoint;i++) mPowderPatternWeight(i)=1;
    mClockPowderPatternPar.Click();
    if(mNbPoint < 2 || mX(mNbPoint-1) > mX(0))  mIsXAscending=true;
    else mIsXAscending=false;

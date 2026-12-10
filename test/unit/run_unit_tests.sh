@@ -84,6 +84,7 @@ run_test "unit::cellexplorer-dicvol-monoclinic" "$SCRIPT_DIR/api_indexing" "cell
 run_test "unit::powderpattern-background" "$SCRIPT_DIR/api_powderpattern" "powderpattern-background"
 run_test "unit::powderpattern-background-hist" "$SCRIPT_DIR/api_powderpattern" "powderpattern-background-hist"
 run_test "unit::powderpattern-background-hist-xml" "$SCRIPT_DIR/api_powderpattern" "powderpattern-background-hist-xml"
+run_test "unit::powderpattern-obs-initialized" "$SCRIPT_DIR/api_powderpattern" "powderpattern-obs-initialized"
 run_test "unit::powderpattern-diffraction" "$SCRIPT_DIR/api_powderpattern" "powderpattern-diffraction"
 run_test "unit::powderpattern-fit-scale-begin-optimization" "$SCRIPT_DIR/api_powderpattern" "powderpattern-fit-scale-begin-optimization"
 run_test "unit::powderpattern-diffraction-mur" "$SCRIPT_DIR/api_powderpattern" "powderpattern-diffraction-mur"

@@ -66,6 +66,9 @@ BUG FIXES
   * Extraction mode: when a cell change adds reflections, start their
     intensities at 100 instead of leaving them uninitialized, which could
     produce NaN in the calculated pattern
+  * PowderPattern::SetPowderPatternPar and SetPowderPatternX: initialize
+    added points with observed intensity 0, sigma 1 and weight 1 instead of
+    leaving them uninitialized
   * Fix LSQ design matrix after automatically fixing a singular parameter (#113)
   * Fix the numerical LSQ derivative of a limited parameter at its bound
 

@@ -148,6 +148,40 @@ void TestPowderPatternBackgroundHistXML()
                    "Histogram background XML data mismatch");
 }
 
+void TestPowderPatternObsInitialized()
+{
+   using namespace ObjCryst;
+   // a new pattern has no observed intensity, unit sigma and weight, not
+   // uninitialized values
+   PowderPattern p;
+   p.SetPowderPatternPar(0, 0.01 * DEG2RAD, 100);
+   for(long i = 0; i < 100; ++i)
+   {
+      CheckNearAbs(p.GetPowderPatternObs()(i), 0, 1e-12, "New pattern: observed intensity is not 0");
+      CheckNearAbs(p.GetPowderPatternObsSigma()(i), 1, 1e-12, "New pattern: sigma is not 1");
+      CheckNearAbs(p.GetPowderPatternWeight()(i), 1, 1e-12, "New pattern: weight is not 1");
+   }
+
+   // extending the pattern keeps the observations and initializes the added points
+   CrystVector_REAL obs(100);
+   for(long i = 0; i < 100; ++i) obs(i) = 4 + i;
+   p.SetPowderPatternObs(obs);
+   CrystVector_REAL x(150);
+   for(long i = 0; i < 150; ++i) x(i) = 0.01 * DEG2RAD * i;
+   p.SetPowderPatternX(x);
+   for(long i = 0; i < 100; ++i)
+   {
+      CheckNearAbs(p.GetPowderPatternObs()(i), obs(i), 1e-12, "Extended pattern: observed intensity changed");
+      CheckNearAbs(p.GetPowderPatternObsSigma()(i), std::sqrt(obs(i)), 1e-6, "Extended pattern: sigma changed");
+   }
+   for(long i = 100; i < 150; ++i)
+   {
+      CheckNearAbs(p.GetPowderPatternObs()(i), 0, 1e-12, "Extended pattern: added observed intensity is not 0");
+      CheckNearAbs(p.GetPowderPatternObsSigma()(i), 1, 1e-12, "Extended pattern: added sigma is not 1");
+      CheckNearAbs(p.GetPowderPatternWeight()(i), 1, 1e-12, "Extended pattern: added weight is not 1");
+   }
+}
+
 void TestPowderPatternDiffraction()
 {
    using namespace ObjCryst;
@@ -995,6 +1029,7 @@ int main(int argc, char* argv[])
    if(testName == "powderpattern-background") TestPowderPatternBackground();
    else if(testName == "powderpattern-background-hist") TestPowderPatternBackgroundHist();
    else if(testName == "powderpattern-background-hist-xml") TestPowderPatternBackgroundHistXML();
+   else if(testName == "powderpattern-obs-initialized") TestPowderPatternObsInitialized();
    else if(testName == "powderpattern-diffraction") TestPowderPatternDiffraction();
    else if(testName == "powderpattern-fit-scale-begin-optimization") TestPowderPatternFitScaleBeginOptimization();
    else if(testName == "powderpattern-diffraction-mur") TestPowderPatternDiffractionMuRAbsorption();
