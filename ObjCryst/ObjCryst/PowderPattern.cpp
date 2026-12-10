@@ -1660,8 +1660,29 @@ const CrystVector_REAL& PowderPatternDiffraction::GetReflProfile(const long i, l
    this->CalcPowderReflProfile();
    if((i<0)||(i>=(long)mvReflProfile.size()))
       throw ObjCrystException("PowderPatternDiffraction::GetReflProfile(): reflection index out of range !");
-   first=mvReflProfile[i].first;
-   return mvReflProfile[i].profile;
+   // The profile CalcPowderPattern() uses: with an isotropic profile,
+   // reflections at the same position (sin(theta)/lambda within 1e-5 of the
+   // first) are calculated with the profile of the first of them. Same
+   // grouping as there, from the start of the list.
+   long start=i;
+   if(!mpReflectionProfile->IsAnisotropic())
+   {
+      const long nbRefl=this->GetNbRefl();
+      long step;
+      for(long j=0;j<=i;j+=step)
+      {
+         step=1;
+         if(mvReflProfile[j].profile.numElements()==0) continue;
+         while(((j+step)<nbRefl)&&(mSinThetaLambda(j+step)<=(mSinThetaLambda(j)+1e-5))) step++;
+         if(i<j+step)
+         {
+            start=j;
+            break;
+         }
+      }
+   }
+   first=mvReflProfile[start].first;
+   return mvReflProfile[start].profile;
 }
 
 void PowderPatternDiffraction::CalcPowderPattern() const

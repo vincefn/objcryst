@@ -515,7 +515,10 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
       /** \internal Profile of reflection \p i as used for the calculated pattern,
       * for unit integrated intensity, on the points \p first to
       * \p first+profile.numElements()-1 of the parent powder pattern. Empty for
-      * a reflection outside the pattern.
+      * a reflection outside the pattern. With an isotropic profile, reflections
+      * at the same position (sin(theta)/lambda within 1e-5 of the first of
+      * them) are calculated with the profile of the first: this returns that
+      * profile for all of them.
       *
       * This does not regenerate the list of reflections: after a change of the
       * cell, the spacegroup, the wavelength or the pattern's angle range, call

@@ -611,36 +611,47 @@ void TestPowderPatternDiffractionReflProfiles()
    const CrystVector_REAL calc = phase->GetPowderPatternCalc();
 
    // in extraction mode, the calculated pattern of the phase is the sum of
-   // |F|^2 * correction * multiplicity * profile over its reflections. As in
-   // CalcPowderPattern(), reflections at the same position (sin(theta)/lambda
-   // within 1e-5) are calculated with the profile of the first of them.
+   // |F|^2 * correction * multiplicity * profile over its reflections
    const CrystVector_REAL corr = phase->GetIntensityCorr();
    const CrystVector_int mult = phase->GetMultiplicity();
-   const CrystVector_REAL stol = phase->GetSinThetaOverLambda();
    CrystVector_REAL rebuilt(calc.numElements());
    rebuilt = 0;
    long nbprofiles = 0;
-   long step;
-   for(long i = 0; i < nbrefl; i += step)
+   for(long i = 0; i < nbrefl; ++i)
    {
       long first;
       const CrystVector_REAL& profile = phase->GetReflProfile(i, first);
-      REAL intensity = 0;
-      for(step = 0; (i + step < nbrefl) && ((step == 0) || (stol(i + step) <= stol(i) + 1e-5)); ++step)
-         intensity += f2(i + step) * corr(i + step) * mult(i + step);
-      if(profile.numElements() == 0)
-      {
-         step = 1;
-         continue;
-      }
       for(long j = 0; j < profile.numElements(); ++j)
-         rebuilt(first + j) += intensity * profile(j);
-      ++nbprofiles;
+         rebuilt(first + j) += f2(i) * corr(i) * mult(i) * profile(j);
+      if(profile.numElements() > 0) ++nbprofiles;
    }
    Check(nbprofiles > 5, "Too few reflection profiles on the pattern");
    for(long i = 0; i < calc.numElements(); ++i)
       CheckNearAbs(rebuilt(i), calc(i), 1e-4 * calc.max(),
                    "Pattern rebuilt from reflection profiles mismatch");
+
+   // Reflections at the same position are calculated with the profile of the
+   // first of them, which GetReflProfile() returns for all of them: with only
+   // the second of such a group non-zero, its profile still gives the pattern.
+   long second = -1;
+   for(long i = 1; (i < nbrefl) && (second < 0); ++i)
+   {
+      long first0, first1;
+      if(&phase->GetReflProfile(i - 1, first0) == &phase->GetReflProfile(i, first1)) second = i;
+   }
+   Check(second > 0, "Test setup: no reflections at the same position");
+   f2 = 0;
+   f2(second) = 1;
+   phase->SetFhklObsSq(f2);
+   const CrystVector_REAL calcSecond = phase->GetPowderPatternCalc();
+   long first;
+   const CrystVector_REAL profile = phase->GetReflProfile(second, first);
+   rebuilt = 0;
+   for(long j = 0; j < profile.numElements(); ++j)
+      rebuilt(first + j) = corr(second) * mult(second) * profile(j);
+   for(long i = 0; i < calcSecond.numElements(); ++i)
+      CheckNearAbs(rebuilt(i), calcSecond(i), 1e-6 * calcSecond.max(),
+                   "Pattern of the second reflection of a group mismatch");
 
    bool outOfRangeThrown = false;
    try
