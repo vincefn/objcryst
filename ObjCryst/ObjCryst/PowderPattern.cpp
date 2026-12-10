@@ -43,7 +43,9 @@
 
 #include <fstream>
 #include <iomanip>
+#include <map>
 #include <sstream>
+#include <tuple>
 
 #ifdef _MSC_VER // MS VC++ predefined macros....
 #undef min
@@ -1175,13 +1177,27 @@ void PowderPatternDiffraction::GenHKLFullSpace()const
    else
       stol=mpParentPowderPattern->X2STOL(mpParentPowderPattern->GetPowderPatternXMax());
    if(stol>2) stol=2; // Do not go beyond 0.25 A resolution (mostly for TOF data)
+   // In extraction mode, keep the intensities of the reflections which are in
+   // the new list too, matched by HKL: the list is sorted by sin(theta)/lambda,
+   // so a changed cell inserts and removes reflections anywhere in it, and
+   // ScatteringData::PrepareHKLarrays(), keeping them by position, would give
+   // them to other reflections. Not after a change of the spacegroup, as the
+   // unique HKL and multiplicities can change with it.
+   std::map<std::tuple<long,long,long>,REAL> oldFhklObsSq;
+   if(  (mExtractionMode)
+      &&(mFhklObsSq.numElements()==mIntH.numElements())
+      &&(this->GetCrystal().GetSpaceGroup().GetClockSpaceGroup()<mClockHKL))
+      for(long i=0;i<mFhklObsSq.numElements();i++)
+         oldFhklObsSq[std::make_tuple(mIntH(i),mIntK(i),mIntL(i))]=mFhklObsSq(i);
    this->ScatteringData::GenHKLFullSpace2(stol,true);
-   if((mExtractionMode) && (mFhklObsSq.numElements()!=this->GetNbRefl()))
-   {// Reflections changed, so ScatteringData::PrepareHKLarrays() probably reseted mFhklObsSq
-      VFN_DEBUG_ENTRY("PowderPatternDiffraction::GenHKLFullSpace(): need to resize observed intensities",7)
-      const int n0 = mFhklObsSq.numElements();
-      mFhklObsSq.resizeAndPreserve(this->GetNbRefl());
-      for(int i=n0;i<this->GetNbRefl();i++) mFhklObsSq(i)=100;
+   if(mExtractionMode)
+   {// new reflections start at 100, as with SetExtractionMode(true,true)
+      mFhklObsSq.resize(this->GetNbRefl());
+      for(long i=0;i<this->GetNbRefl();i++)
+      {
+         const auto pos=oldFhklObsSq.find(std::make_tuple(mIntH(i),mIntK(i),mIntL(i)));
+         mFhklObsSq(i)=(pos==oldFhklObsSq.end()) ? 100 : pos->second;
+      }
    }
    // Save the used Bmatrix
    mGenHKLBMatrix = this->GetBMatrix();

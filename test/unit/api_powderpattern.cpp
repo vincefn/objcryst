@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <map>
 #include <sstream>
 #include <string>
+#include <tuple>
 
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/DiffractionDataSingleCrystal.h"
@@ -541,28 +543,43 @@ void TestPowderPatternDiffractionFhklObsSqNewReflections()
    p.Prepare();
    phase->SetExtractionMode(true, true);
 
-   CrystVector_REAL f2(phase->GetNbReflBelowMaxSinThetaOvLambda());
-   f2 = 7;
+   const long nbrefl0 = phase->GetNbReflBelowMaxSinThetaOvLambda();
+   CrystVector_REAL f2(nbrefl0);
+   for(long i = 0; i < nbrefl0; ++i) f2(i) = 10 + i;
    phase->SetFhklObsSq(f2);
-   const long nbrefl0 = phase->GetNbRefl();
+   std::map<std::tuple<long, long, long>, REAL> f2ByHkl;
+   for(long i = 0; i < nbrefl0; ++i)
+      f2ByHkl[std::make_tuple(std::lround(phase->GetH()(i)), std::lround(phase->GetK()(i)),
+                              std::lround(phase->GetL()(i)))] = f2(i);
 
-   // A slightly larger cell has a few more reflections in the angle range,
-   // fewer than the 10% for which ScatteringData::PrepareHKLarrays() keeps
-   // the intensities: the added reflections must start at 100, not at
-   // uninitialized memory.
+   // A slightly larger cell has a few more reflections in the angle range, and
+   // since the list is sorted by sin(theta)/lambda, they are inserted inside
+   // it: the intensities must follow their HKL, not their position, and the
+   // new reflections start at 100.
    RefinablePar& a = c.GetPar("a");
    a.SetValue(1.02 * a.GetValue());
    const CrystVector_REAL calc = p.GetPowderPatternCalc();
    const long nbrefl1 = phase->GetNbRefl();
-   Check((nbrefl1 > nbrefl0) && (nbrefl1 - nbrefl0 < 0.1 * nbrefl1),
-         "Test setup: the cell change should add less than 10% reflections");
+   Check(nbrefl1 > nbrefl0, "Test setup: the cell change should add reflections");
 
    // the intensities used for the calculation, not the copy of the last
    // SetFhklObsSq that PowderPatternDiffraction::GetFhklObsSq() returns
    const CrystVector_REAL& f2new = phase->ScatteringData::GetFhklObsSq();
    Check(f2new.numElements() == nbrefl1, "FhklObsSq not resized to the new reflections");
-   for(long i = nbrefl0; i < nbrefl1; ++i)
-      CheckNearAbs(f2new(i), 100, 1e-10, "Added reflection does not start at FhklObsSq=100");
+   long nbNewInside = 0;
+   for(long i = 0; i < nbrefl1; ++i)
+   {
+      const auto pos = f2ByHkl.find(std::make_tuple(std::lround(phase->GetH()(i)), std::lround(phase->GetK()(i)),
+                                                    std::lround(phase->GetL()(i))));
+      if(pos == f2ByHkl.end())
+      {
+         CheckNearAbs(f2new(i), 100, 1e-10, "New reflection does not start at FhklObsSq=100");
+         if(i < nbrefl0) ++nbNewInside;
+      }
+      else
+         CheckNearAbs(f2new(i), pos->second, 1e-10, "FhklObsSq of a reflection changed with the reflection list");
+   }
+   Check(nbNewInside > 0, "Test setup: no new reflection inserted inside the list");
    for(long i = 0; i < calc.numElements(); ++i)
       Check(std::isfinite(calc(i)), "Calculated pattern is not finite after adding reflections");
 }
