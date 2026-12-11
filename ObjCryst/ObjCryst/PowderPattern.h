@@ -499,7 +499,8 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
       /** Set the extracted structure factors modulus (squared), e.g. using the Le Bail method.
       *
       * The supplied vector must match the number of reflections below the maximum
-      * sin(theta)/lambda value.
+      * sin(theta)/lambda value, and all values must be finite and >= 0. Otherwise
+      * an exception is raised and nothing is changed.
       */
       void SetFhklObsSq(const CrystVector_REAL &obs);
       /** Intensity correction of each reflection (Lorentz-polarization, absorption,
