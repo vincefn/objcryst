@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <map>
 #include <sstream>
 #include <string>
+#include <tuple>
 
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/DiffractionDataSingleCrystal.h"
@@ -146,6 +148,40 @@ void TestPowderPatternBackgroundHistXML()
                    "Histogram background XML data mismatch");
 }
 
+void TestPowderPatternObsInitialized()
+{
+   using namespace ObjCryst;
+   // a new pattern has no observed intensity, unit sigma and weight, not
+   // uninitialized values
+   PowderPattern p;
+   p.SetPowderPatternPar(0, 0.01 * DEG2RAD, 100);
+   for(long i = 0; i < 100; ++i)
+   {
+      CheckNearAbs(p.GetPowderPatternObs()(i), 0, 1e-12, "New pattern: observed intensity is not 0");
+      CheckNearAbs(p.GetPowderPatternObsSigma()(i), 1, 1e-12, "New pattern: sigma is not 1");
+      CheckNearAbs(p.GetPowderPatternWeight()(i), 1, 1e-12, "New pattern: weight is not 1");
+   }
+
+   // extending the pattern keeps the observations and initializes the added points
+   CrystVector_REAL obs(100);
+   for(long i = 0; i < 100; ++i) obs(i) = 4 + i;
+   p.SetPowderPatternObs(obs);
+   CrystVector_REAL x(150);
+   for(long i = 0; i < 150; ++i) x(i) = 0.01 * DEG2RAD * i;
+   p.SetPowderPatternX(x);
+   for(long i = 0; i < 100; ++i)
+   {
+      CheckNearAbs(p.GetPowderPatternObs()(i), obs(i), 1e-12, "Extended pattern: observed intensity changed");
+      CheckNearAbs(p.GetPowderPatternObsSigma()(i), std::sqrt(obs(i)), 1e-6, "Extended pattern: sigma changed");
+   }
+   for(long i = 100; i < 150; ++i)
+   {
+      CheckNearAbs(p.GetPowderPatternObs()(i), 0, 1e-12, "Extended pattern: added observed intensity is not 0");
+      CheckNearAbs(p.GetPowderPatternObsSigma()(i), 1, 1e-12, "Extended pattern: added sigma is not 1");
+      CheckNearAbs(p.GetPowderPatternWeight()(i), 1, 1e-12, "Extended pattern: added weight is not 1");
+   }
+}
+
 void TestPowderPatternDiffraction()
 {
    using namespace ObjCryst;
@@ -280,6 +316,40 @@ void TestPowderPatternLinearPolarRateRecalc()
          "SetLinearPolarRate did not trigger a powder pattern recalculation");
    Check(maxDiff <= 1e-5 * expected.max(),
          "Powder pattern after SetLinearPolarRate differs from a freshly built pattern");
+   delete fresh;
+   delete p;
+}
+
+// GetIntensityCorr() after raising the maximum sin(theta)/lambda, without
+// querying the number of reflections below it in between, must not return the
+// corrections of newly included reflections from an earlier calculation
+void TestPowderPatternDiffractionIntensityCorrMaxSinThetaOvLambda()
+{
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+
+   PowderPattern* p = MakePolarRatePattern(c, 0, false);
+   auto& phase = dynamic_cast<PowderPatternDiffraction&>(p->GetPowderPatternComponent(0));
+   p->SetMaxSinThetaOvLambda(0.5);
+   const long nbHigh = phase.GetNbReflBelowMaxSinThetaOvLambda();
+   phase.GetIntensityCorr();
+   // change the polarization while fewer reflections are included
+   p->SetMaxSinThetaOvLambda(0.25);
+   const long nbLow = phase.GetNbReflBelowMaxSinThetaOvLambda();
+   p->GetRadiation().SetLinearPolarRate(0.95);
+   phase.GetIntensityCorr();
+   p->SetMaxSinThetaOvLambda(0.5);
+   const CrystVector_REAL corr = phase.GetIntensityCorr();
+   Check(nbLow < nbHigh, "Test setup: lowering the maximum sin(theta)/lambda should exclude reflections");
+
+   PowderPattern* fresh = MakePolarRatePattern(c, 0.95, true);
+   auto& freshPhase = dynamic_cast<PowderPatternDiffraction&>(fresh->GetPowderPatternComponent(0));
+   fresh->SetMaxSinThetaOvLambda(0.5);
+   Check(freshPhase.GetNbReflBelowMaxSinThetaOvLambda() == nbHigh, "Test setup: reflection count mismatch");
+   const CrystVector_REAL expected = freshPhase.GetIntensityCorr();
+   for(long i = 0; i < nbHigh; ++i)
+      CheckNearAbs(corr(i), expected(i), 1e-6 * std::fabs(expected(i)),
+                   "Intensity correction after raising the maximum sin(theta)/lambda mismatch");
    delete fresh;
    delete p;
 }
@@ -483,6 +553,185 @@ void TestPowderPatternDiffractionLeBailFhklObsSq()
 
    phase->SetExtractionMode(false);
    Check(!phase->GetExtractionMode(), "Extraction mode should be disabled after request");
+}
+
+void TestPowderPatternDiffractionSetFhklObsSqRecalc()
+{
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+
+   PowderPattern p;
+   p.SetRadiationType(RAD_XRAY);
+   p.SetWavelength("CuA1");
+   p.SetPowderPatternPar(10 * DEG2RAD, 0.02 * DEG2RAD, 4000);
+   CrystVector_REAL obs(4000);
+   obs = 1;
+   p.SetPowderPatternObs(obs);
+
+   auto* phase = new PowderPatternDiffraction;
+   phase->SetCrystal(c);
+   phase->SetReflectionProfilePar(PROFILE_PSEUDO_VOIGT, .03 * DEG2RAD * DEG2RAD, 0, 0, 0.3, 0);
+   p.AddPowderPatternComponent(*phase);
+   p.Prepare();
+   phase->SetExtractionMode(true, true);
+
+   const long nbrefl = phase->GetNbReflBelowMaxSinThetaOvLambda();
+   CrystVector_REAL f2(nbrefl);
+   for(long i = 0; i < nbrefl; ++i) f2(i) = 10 + i % 7;
+   phase->SetFhklObsSq(f2);
+   const CrystVector_REAL before = p.GetPowderPatternCalc();
+   Check(before.max() > 0, "Calculated pattern from FhklObsSq is empty");
+
+   // the pattern was calculated already: it must follow the new intensities
+   for(long i = 0; i < nbrefl; ++i) f2(i) *= 2;
+   phase->SetFhklObsSq(f2);
+   const CrystVector_REAL after = p.GetPowderPatternCalc();
+   for(long i = 0; i < before.numElements(); ++i)
+      CheckNearAbs(after(i), 2 * before(i), 1e-4 * before.max(),
+                   "Calculated pattern did not follow SetFhklObsSq");
+}
+
+void TestPowderPatternDiffractionFhklObsSqNewReflections()
+{
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+
+   PowderPattern p;
+   p.SetRadiationType(RAD_XRAY);
+   p.SetWavelength("CuA1");
+   p.SetPowderPatternPar(10 * DEG2RAD, 0.02 * DEG2RAD, 4000);
+   CrystVector_REAL obs(4000);
+   obs = 1;
+   p.SetPowderPatternObs(obs);
+
+   auto* phase = new PowderPatternDiffraction;
+   phase->SetCrystal(c);
+   phase->SetReflectionProfilePar(PROFILE_PSEUDO_VOIGT, .03 * DEG2RAD * DEG2RAD, 0, 0, 0.3, 0);
+   p.AddPowderPatternComponent(*phase);
+   p.Prepare();
+   phase->SetExtractionMode(true, true);
+
+   const long nbrefl0 = phase->GetNbReflBelowMaxSinThetaOvLambda();
+   CrystVector_REAL f2(nbrefl0);
+   for(long i = 0; i < nbrefl0; ++i) f2(i) = 10 + i;
+   phase->SetFhklObsSq(f2);
+   std::map<std::tuple<long, long, long>, REAL> f2ByHkl;
+   for(long i = 0; i < nbrefl0; ++i)
+      f2ByHkl[std::make_tuple(std::lround(phase->GetH()(i)), std::lround(phase->GetK()(i)),
+                              std::lround(phase->GetL()(i)))] = f2(i);
+
+   // A slightly larger cell has a few more reflections in the angle range, and
+   // since the list is sorted by sin(theta)/lambda, they are inserted inside
+   // it: the intensities must follow their HKL, not their position, and the
+   // new reflections start at 100.
+   RefinablePar& a = c.GetPar("a");
+   a.SetValue(1.02 * a.GetValue());
+   const CrystVector_REAL calc = p.GetPowderPatternCalc();
+   const long nbrefl1 = phase->GetNbRefl();
+   Check(nbrefl1 > nbrefl0, "Test setup: the cell change should add reflections");
+
+   // the intensities used for the calculation, not the copy of the last
+   // SetFhklObsSq that PowderPatternDiffraction::GetFhklObsSq() returns
+   const CrystVector_REAL& f2new = phase->ScatteringData::GetFhklObsSq();
+   Check(f2new.numElements() == nbrefl1, "FhklObsSq not resized to the new reflections");
+   long nbNewInside = 0;
+   for(long i = 0; i < nbrefl1; ++i)
+   {
+      const auto pos = f2ByHkl.find(std::make_tuple(std::lround(phase->GetH()(i)), std::lround(phase->GetK()(i)),
+                                                    std::lround(phase->GetL()(i))));
+      if(pos == f2ByHkl.end())
+      {
+         CheckNearAbs(f2new(i), 100, 1e-10, "New reflection does not start at FhklObsSq=100");
+         if(i < nbrefl0) ++nbNewInside;
+      }
+      else
+         CheckNearAbs(f2new(i), pos->second, 1e-10, "FhklObsSq of a reflection changed with the reflection list");
+   }
+   Check(nbNewInside > 0, "Test setup: no new reflection inserted inside the list");
+   for(long i = 0; i < calc.numElements(); ++i)
+      Check(std::isfinite(calc(i)), "Calculated pattern is not finite after adding reflections");
+}
+
+void TestPowderPatternDiffractionReflProfiles()
+{
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+
+   PowderPattern p;
+   p.SetRadiationType(RAD_XRAY);
+   p.SetWavelength("CuA1");
+   p.SetPowderPatternPar(10 * DEG2RAD, 0.02 * DEG2RAD, 4000);
+   CrystVector_REAL obs(4000);
+   obs = 1;
+   p.SetPowderPatternObs(obs);
+
+   auto* phase = new PowderPatternDiffraction;
+   phase->SetCrystal(c);
+   phase->SetReflectionProfilePar(PROFILE_PSEUDO_VOIGT, .03 * DEG2RAD * DEG2RAD, 0, 0, 0.3, 0);
+   p.AddPowderPatternComponent(*phase);
+   p.Prepare();
+   phase->SetExtractionMode(true, true);
+
+   const long nbrefl = phase->GetNbReflBelowMaxSinThetaOvLambda();
+   CrystVector_REAL f2(nbrefl);
+   for(long i = 0; i < nbrefl; ++i) f2(i) = 1 + i % 5;
+   phase->SetFhklObsSq(f2);
+   const CrystVector_REAL calc = phase->GetPowderPatternCalc();
+
+   // in extraction mode, the calculated pattern of the phase is the sum of
+   // |F|^2 * correction * multiplicity * profile over its reflections
+   const CrystVector_REAL corr = phase->GetIntensityCorr();
+   const CrystVector_int mult = phase->GetMultiplicity();
+   CrystVector_REAL rebuilt(calc.numElements());
+   rebuilt = 0;
+   long nbprofiles = 0;
+   for(long i = 0; i < nbrefl; ++i)
+   {
+      long first;
+      const CrystVector_REAL& profile = phase->GetReflProfile(i, first);
+      for(long j = 0; j < profile.numElements(); ++j)
+         rebuilt(first + j) += f2(i) * corr(i) * mult(i) * profile(j);
+      if(profile.numElements() > 0) ++nbprofiles;
+   }
+   Check(nbprofiles > 5, "Too few reflection profiles on the pattern");
+   for(long i = 0; i < calc.numElements(); ++i)
+      CheckNearAbs(rebuilt(i), calc(i), 1e-4 * calc.max(),
+                   "Pattern rebuilt from reflection profiles mismatch");
+
+   // Reflections at the same position are calculated with the profile of the
+   // first of them, which GetReflProfile() returns for all of them: with only
+   // the second of such a group non-zero, its profile still gives the pattern.
+   long second = -1;
+   for(long i = 1; (i < nbrefl) && (second < 0); ++i)
+   {
+      long first0, first1;
+      if(&phase->GetReflProfile(i - 1, first0) == &phase->GetReflProfile(i, first1)) second = i;
+   }
+   Check(second > 0, "Test setup: no reflections at the same position");
+   f2 = 0;
+   f2(second) = 1;
+   phase->SetFhklObsSq(f2);
+   const CrystVector_REAL calcSecond = phase->GetPowderPatternCalc();
+   long first;
+   const CrystVector_REAL profile = phase->GetReflProfile(second, first);
+   rebuilt = 0;
+   for(long j = 0; j < profile.numElements(); ++j)
+      rebuilt(first + j) = corr(second) * mult(second) * profile(j);
+   for(long i = 0; i < calcSecond.numElements(); ++i)
+      CheckNearAbs(rebuilt(i), calcSecond(i), 1e-6 * calcSecond.max(),
+                   "Pattern of the second reflection of a group mismatch");
+
+   bool outOfRangeThrown = false;
+   try
+   {
+      long first;
+      phase->GetReflProfile(phase->GetNbRefl(), first);
+   }
+   catch(const ObjCrystException&)
+   {
+      outOfRangeThrown = true;
+   }
+   Check(outOfRangeThrown, "GetReflProfile should reject an out-of-range reflection");
 }
 
 void TestPowderPatternImport()
@@ -814,6 +1063,7 @@ int main(int argc, char* argv[])
    if(testName == "powderpattern-background") TestPowderPatternBackground();
    else if(testName == "powderpattern-background-hist") TestPowderPatternBackgroundHist();
    else if(testName == "powderpattern-background-hist-xml") TestPowderPatternBackgroundHistXML();
+   else if(testName == "powderpattern-obs-initialized") TestPowderPatternObsInitialized();
    else if(testName == "powderpattern-diffraction") TestPowderPatternDiffraction();
    else if(testName == "powderpattern-fit-scale-begin-optimization") TestPowderPatternFitScaleBeginOptimization();
    else if(testName == "powderpattern-diffraction-mur") TestPowderPatternDiffractionMuRAbsorption();
@@ -822,6 +1072,10 @@ int main(int argc, char* argv[])
    else if(testName == "texture-march-dollase-delete-phase") TestTextureMarchDollaseDeletePhase();
    else if(testName == "powderpattern-release-hook") TestPowderPatternReleaseHook();
    else if(testName == "powderpattern-diffraction-lebail-fhklobs") TestPowderPatternDiffractionLeBailFhklObsSq();
+   else if(testName == "powderpattern-diffraction-fhklobs-recalc") TestPowderPatternDiffractionSetFhklObsSqRecalc();
+   else if(testName == "powderpattern-diffraction-fhklobs-new-reflections") TestPowderPatternDiffractionFhklObsSqNewReflections();
+   else if(testName == "powderpattern-diffraction-refl-profiles") TestPowderPatternDiffractionReflProfiles();
+   else if(testName == "powderpattern-diffraction-intensity-corr-max-stol") TestPowderPatternDiffractionIntensityCorrMaxSinThetaOvLambda();
    else if(testName == "powderpattern-import") TestPowderPatternImport();
    else if(testName == "scatteringcorr-subclasses") TestScatteringCorrSubclasses();
    else if(testName == "reflectionprofile-pseudo-voigt") TestReflectionProfilePseudoVoigt();

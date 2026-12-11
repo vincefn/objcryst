@@ -436,6 +436,8 @@ class ScatteringData: virtual public RefinableObj
       ///  Set the vector of observed |F(hkl)|^2 for all reflections. The supplied vector must have the same size
       /// as the mH, mK, mL vectors.
       void SetFhklObsSq(const CrystVector_REAL &obs);
+      /// Multiplicity of each reflection.
+      const CrystVector_int& GetMultiplicity() const;
 
       /// Scattering factors for each ScatteringPower, as vectors with NbRefl elements
       const map<const ScatteringPower*,CrystVector_REAL> &GetScatteringFactor() const;

@@ -502,6 +502,32 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
       * sin(theta)/lambda value.
       */
       void SetFhklObsSq(const CrystVector_REAL &obs);
+      /** Intensity correction of each reflection (Lorentz-polarization, absorption,
+      * texture, ...), so that I(hkl) = |F(hkl)|^2 * correction * multiplicity.
+      *
+      * Only the reflections below the maximum sin(theta)/lambda are valid.
+      *
+      * The returned reference is only valid until the corrections are
+      * recalculated, e.g. after a change of the cell or the wavelength: copy
+      * the values to keep them.
+      */
+      const CrystVector_REAL& GetIntensityCorr() const;
+      /** \internal Profile of reflection \p i as used for the calculated pattern,
+      * for unit integrated intensity, on the points \p first to
+      * \p first+profile.numElements()-1 of the parent powder pattern. Empty for
+      * a reflection outside the pattern. With an isotropic profile, reflections
+      * at the same position (sin(theta)/lambda within 1e-5 of the first of
+      * them) are calculated with the profile of the first: this returns that
+      * profile for all of them.
+      *
+      * This does not regenerate the list of reflections: after a change of the
+      * cell, the spacegroup, the wavelength or the pattern's angle range, call
+      * Prepare() first, so that \p i refers to the current list. The returned
+      * reference is only valid until the profiles are recalculated or the list
+      * of reflections is regenerated, i.e. until the next change of any of
+      * these or of the profile parameters: copy the values to keep them.
+      */
+      const CrystVector_REAL& GetReflProfile(const long i, long &first) const;
       /// Apply pattern-global x corrections and one flat-detector correction
       /// using the sum of pattern and phase flat-detector ratios.
       REAL X2XCorrPhase(const REAL x) const;

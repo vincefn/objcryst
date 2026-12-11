@@ -43,7 +43,9 @@
 
 #include <fstream>
 #include <iomanip>
+#include <map>
 #include <sstream>
+#include <tuple>
 
 #ifdef _MSC_VER // MS VC++ predefined macros....
 #undef min
@@ -1175,13 +1177,27 @@ void PowderPatternDiffraction::GenHKLFullSpace()const
    else
       stol=mpParentPowderPattern->X2STOL(mpParentPowderPattern->GetPowderPatternXMax());
    if(stol>2) stol=2; // Do not go beyond 0.25 A resolution (mostly for TOF data)
+   // In extraction mode, keep the intensities of the reflections which are in
+   // the new list too, matched by HKL: the list is sorted by sin(theta)/lambda,
+   // so a changed cell inserts and removes reflections anywhere in it, and
+   // ScatteringData::PrepareHKLarrays(), keeping them by position, would give
+   // them to other reflections. Not after a change of the spacegroup, as the
+   // unique HKL and multiplicities can change with it.
+   std::map<std::tuple<long,long,long>,REAL> oldFhklObsSq;
+   if(  (mExtractionMode)
+      &&(mFhklObsSq.numElements()==mIntH.numElements())
+      &&(this->GetCrystal().GetSpaceGroup().GetClockSpaceGroup()<mClockHKL))
+      for(long i=0;i<mFhklObsSq.numElements();i++)
+         oldFhklObsSq[std::make_tuple(mIntH(i),mIntK(i),mIntL(i))]=mFhklObsSq(i);
    this->ScatteringData::GenHKLFullSpace2(stol,true);
-   if((mExtractionMode) && (mFhklObsSq.numElements()!=this->GetNbRefl()))
-   {// Reflections changed, so ScatteringData::PrepareHKLarrays() probably reseted mFhklObsSq
-      VFN_DEBUG_ENTRY("PowderPatternDiffraction::GenHKLFullSpace(): need to resize observed intensities",7)
-      const int n0 = mFhklObsSq.numElements();
-      mFhklObsSq.resizeAndPreserve(this->GetNbRefl());
-      for(int i=n0;i<this->GetNbRefl();i++) mFhklObsSq(i)=100;
+   if(mExtractionMode)
+   {// new reflections start at 100, as with SetExtractionMode(true,true)
+      mFhklObsSq.resize(this->GetNbRefl());
+      for(long i=0;i<this->GetNbRefl();i++)
+      {
+         const auto pos=oldFhklObsSq.find(std::make_tuple(mIntH(i),mIntK(i),mIntL(i)));
+         mFhklObsSq(i)=(pos==oldFhklObsSq.end()) ? 100 : pos->second;
+      }
    }
    // Save the used Bmatrix
    mGenHKLBMatrix = this->GetBMatrix();
@@ -1625,9 +1641,53 @@ void PowderPatternDiffraction::SetFhklObsSq(const CrystVector_REAL &obs)
 
    if(mpLeBailData==0) mpLeBailData=new DiffractionDataSingleCrystal(*mpCrystal,false);
    mpLeBailData->SetHklIobs(h,k,l,obs,sigma);
-   mClockFhklObsSq.Click();
+   // Click after the resets, as in SetExtractionMode(): mClockFhklObsSq is a
+   // child of mClockMaster, so resetting the master afterwards would hide the
+   // change, and an already calculated pattern would not be recalculated.
    mClockIhklCalc.Reset();
    mClockMaster.Reset();
+   mClockFhklObsSq.Click();
+}
+
+const CrystVector_REAL& PowderPatternDiffraction::GetIntensityCorr() const
+{
+   this->GetNbReflBelowMaxSinThetaOvLambda();
+   this->CalcIntensityCorr();
+   return mIntensityCorr;
+}
+
+const CrystVector_REAL& PowderPatternDiffraction::GetReflProfile(const long i, long &first) const
+{
+   this->CalcPowderReflProfile();
+   if((i<0)||(i>=(long)mvReflProfile.size()))
+      throw ObjCrystException("PowderPatternDiffraction::GetReflProfile(): reflection index out of range !");
+   // The profile CalcPowderPattern() uses: with an isotropic profile,
+   // reflections at the same position (sin(theta)/lambda within 1e-5 of the
+   // first) are calculated with the profile of the first of them. Same
+   // grouping as there. A reflection more than 1e-5 above the previous one
+   // can't be in an earlier group, so the grouping is replayed from the last
+   // such reflection at or below i.
+   long start=i;
+   if(!mpReflectionProfile->IsAnisotropic())
+   {
+      const long nbRefl=this->GetNbRefl();
+      long j0=i;
+      while((j0>0)&&(mSinThetaLambda(j0)<=(mSinThetaLambda(j0-1)+1e-5))) j0--;
+      long step;
+      for(long j=j0;j<=i;j+=step)
+      {
+         step=1;
+         if(mvReflProfile[j].profile.numElements()==0) continue;
+         while(((j+step)<nbRefl)&&(mSinThetaLambda(j+step)<=(mSinThetaLambda(j)+1e-5))) step++;
+         if(i<j+step)
+         {
+            start=j;
+            break;
+         }
+      }
+   }
+   first=mvReflProfile[start].first;
+   return mvReflProfile[start].profile;
 }
 
 void PowderPatternDiffraction::CalcPowderPattern() const
@@ -3023,18 +3083,34 @@ void PowderPattern::SetPowderPatternPar(const REAL min,
    mNbPoint=nbPoint;
    mX.resize(mNbPoint);
    for(unsigned long i=0;i<mNbPoint;i++) mX(i)=min+step*i;
+   // resizeAndPreserve() leaves added points uninitialized: no observed
+   // intensity, unit sigma and weight
+   const long nbObs0=mPowderPatternObs.numElements();
+   const long nbSigma0=mPowderPatternObsSigma.numElements();
+   const long nbWeight0=mPowderPatternWeight.numElements();
    mPowderPatternObs.resizeAndPreserve(mNbPoint);
    mPowderPatternObsSigma.resizeAndPreserve(mNbPoint);
    mPowderPatternWeight.resizeAndPreserve(mNbPoint);
+   for(long i=nbObs0;i<(long)mNbPoint;i++) mPowderPatternObs(i)=0;
+   for(long i=nbSigma0;i<(long)mNbPoint;i++) mPowderPatternObsSigma(i)=1;
+   for(long i=nbWeight0;i<(long)mNbPoint;i++) mPowderPatternWeight(i)=1;
    mClockPowderPatternPar.Click();
 }
 void PowderPattern::SetPowderPatternX(const CrystVector_REAL &x)
 {
    mNbPoint=x.numElements();
    if(&x != &mX) mX=x;
+   // resizeAndPreserve() leaves added points uninitialized: no observed
+   // intensity, unit sigma and weight
+   const long nbObs0=mPowderPatternObs.numElements();
+   const long nbSigma0=mPowderPatternObsSigma.numElements();
+   const long nbWeight0=mPowderPatternWeight.numElements();
    mPowderPatternObs.resizeAndPreserve(mNbPoint);
    mPowderPatternObsSigma.resizeAndPreserve(mNbPoint);
    mPowderPatternWeight.resizeAndPreserve(mNbPoint);
+   for(long i=nbObs0;i<(long)mNbPoint;i++) mPowderPatternObs(i)=0;
+   for(long i=nbSigma0;i<(long)mNbPoint;i++) mPowderPatternObsSigma(i)=1;
+   for(long i=nbWeight0;i<(long)mNbPoint;i++) mPowderPatternWeight(i)=1;
    mClockPowderPatternPar.Click();
    if(mNbPoint < 2 || mX(mNbPoint-1) > mX(0))  mIsXAscending=true;
    else mIsXAscending=false;

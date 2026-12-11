@@ -812,6 +812,8 @@ const CrystVector_REAL& ScatteringData::GetFhklObsSq() const
    return mFhklObsSq;
 }
 
+const CrystVector_int& ScatteringData::GetMultiplicity() const {return mMultiplicity;}
+
 void ScatteringData::SetFhklObsSq(const CrystVector_REAL &obs)
 {
    if(obs.numElements() != mNbRefl)
@@ -971,7 +973,13 @@ void ScatteringData::PrepareHKLarrays() const
    bool noSpgChange=false;
    if(mpCrystal!=0) noSpgChange = mpCrystal->GetSpaceGroup().GetClockSpaceGroup()<mClockFhklObsSq;
    if( (mFhklObsSq.numElements()>0) && (abs(mFhklObsSq.numElements()-mNbRefl)<(0.1*mNbRefl)) && (noSpgChange) )
+   {
+      // resizeAndPreserve() leaves added elements uninitialized: start added
+      // reflections at 100, as PowderPatternDiffraction::GenHKLFullSpace() does
+      const long n0=mFhklObsSq.numElements();
       mFhklObsSq.resizeAndPreserve(mNbRefl);
+      for(long i=n0;i<mNbRefl;i++) mFhklObsSq(i)=100;
+   }
    else mFhklObsSq.resize(0);
    mClockFhklObsSq.Click();
 
