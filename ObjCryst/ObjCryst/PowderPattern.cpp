@@ -1651,11 +1651,14 @@ void PowderPatternDiffraction::SetFhklObsSq(const CrystVector_REAL &obs)
    mClockFhklObsSq.Click();
 }
 
-const CrystVector_REAL& PowderPatternDiffraction::GetIntensityCorr() const
+CrystVector_REAL PowderPatternDiffraction::GetIntensityCorr() const
 {
-   this->GetNbReflBelowMaxSinThetaOvLambda();
+   const long nbrefl=this->GetNbReflBelowMaxSinThetaOvLambda();
    this->CalcIntensityCorr();
-   return mIntensityCorr;
+   // only the reflections below the maximum sin(theta)/lambda are calculated
+   CrystVector_REAL corr(nbrefl);
+   for(long i=0;i<nbrefl;++i) corr(i)=mIntensityCorr(i);
+   return corr;
 }
 
 const CrystVector_REAL& PowderPatternDiffraction::GetReflProfile(const long i, long &first) const

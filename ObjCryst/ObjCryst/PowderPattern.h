@@ -506,13 +506,10 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
       /** Intensity correction of each reflection (Lorentz-polarization, absorption,
       * texture, ...), so that I(hkl) = |F(hkl)|^2 * correction * multiplicity.
       *
-      * Only the reflections below the maximum sin(theta)/lambda are valid.
-      *
-      * The returned reference is only valid until the corrections are
-      * recalculated, e.g. after a change of the cell or the wavelength: copy
-      * the values to keep them.
+      * As for GetFhklObsSq(), only the reflections below the maximum
+      * sin(theta)/lambda are listed.
       */
-      const CrystVector_REAL& GetIntensityCorr() const;
+      CrystVector_REAL GetIntensityCorr() const;
       /** \internal Profile of reflection \p i as used for the calculated pattern,
       * for unit integrated intensity, on the points \p first to
       * \p first+profile.numElements()-1 of the parent powder pattern. Empty for

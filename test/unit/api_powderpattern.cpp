@@ -337,10 +337,13 @@ void TestPowderPatternDiffractionIntensityCorrMaxSinThetaOvLambda()
    p->SetMaxSinThetaOvLambda(0.25);
    const long nbLow = phase.GetNbReflBelowMaxSinThetaOvLambda();
    p->GetRadiation().SetLinearPolarRate(0.95);
-   phase.GetIntensityCorr();
+   Check(phase.GetIntensityCorr().numElements() == nbLow,
+         "GetIntensityCorr should list the reflections below the maximum sin(theta)/lambda");
    p->SetMaxSinThetaOvLambda(0.5);
    const CrystVector_REAL corr = phase.GetIntensityCorr();
    Check(nbLow < nbHigh, "Test setup: lowering the maximum sin(theta)/lambda should exclude reflections");
+   Check(corr.numElements() == nbHigh,
+         "GetIntensityCorr should list the reflections below the maximum sin(theta)/lambda");
 
    PowderPattern* fresh = MakePolarRatePattern(c, 0.95, true);
    auto& freshPhase = dynamic_cast<PowderPatternDiffraction&>(fresh->GetPowderPatternComponent(0));
