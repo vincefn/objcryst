@@ -1619,6 +1619,10 @@ void PowderPatternDiffraction::SetFhklObsSq(const CrystVector_REAL &obs)
    const unsigned long nbrefl=this->GetNbReflBelowMaxSinThetaOvLambda();
    if(obs.numElements() != nbrefl)
       throw ObjCrystException("PowderPatternDiffraction::SetFhklObsSq(): incorrect number of reflections !");
+   // check all values before changing anything
+   for(unsigned long i=0;i<nbrefl;++i)
+      if(!(std::isfinite(obs(i)) && (obs(i)>=0)))
+         throw ObjCrystException("PowderPatternDiffraction::SetFhklObsSq(): all intensities must be finite and >= 0");
 
    if(mFhklObsSq.numElements()!=this->GetNbRefl())
    {
@@ -1631,8 +1635,6 @@ void PowderPatternDiffraction::SetFhklObsSq(const CrystVector_REAL &obs)
    sigma=1;
    for(unsigned long i=0;i<nbrefl;++i)
    {
-      if(obs(i) < 0)
-         throw ObjCrystException("PowderPatternDiffraction::SetFhklObsSq(): all intensities must be >= 0");
       h(i)=mIntH(i);
       k(i)=mIntK(i);
       l(i)=mIntL(i);
@@ -1649,11 +1651,14 @@ void PowderPatternDiffraction::SetFhklObsSq(const CrystVector_REAL &obs)
    mClockFhklObsSq.Click();
 }
 
-const CrystVector_REAL& PowderPatternDiffraction::GetIntensityCorr() const
+CrystVector_REAL PowderPatternDiffraction::GetIntensityCorr() const
 {
-   this->GetNbReflBelowMaxSinThetaOvLambda();
+   const long nbrefl=this->GetNbReflBelowMaxSinThetaOvLambda();
    this->CalcIntensityCorr();
-   return mIntensityCorr;
+   // only the reflections below the maximum sin(theta)/lambda are calculated
+   CrystVector_REAL corr(nbrefl);
+   for(long i=0;i<nbrefl;++i) corr(i)=mIntensityCorr(i);
+   return corr;
 }
 
 const CrystVector_REAL& PowderPatternDiffraction::GetReflProfile(const long i, long &first) const

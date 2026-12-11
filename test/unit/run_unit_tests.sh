@@ -94,6 +94,7 @@ run_test "unit::texture-march-dollase-delete-phase" "$SCRIPT_DIR/api_powderpatte
 run_test "unit::powderpattern-release-hook" "$SCRIPT_DIR/api_powderpattern" "powderpattern-release-hook"
 run_test "unit::powderpattern-diffraction-lebail-fhklobs" "$SCRIPT_DIR/api_powderpattern" "powderpattern-diffraction-lebail-fhklobs"
 run_test "unit::powderpattern-diffraction-fhklobs-recalc" "$SCRIPT_DIR/api_powderpattern" "powderpattern-diffraction-fhklobs-recalc"
+run_test "unit::powderpattern-diffraction-fhklobs-invalid" "$SCRIPT_DIR/api_powderpattern" "powderpattern-diffraction-fhklobs-invalid"
 run_test "unit::powderpattern-diffraction-fhklobs-new-reflections" "$SCRIPT_DIR/api_powderpattern" "powderpattern-diffraction-fhklobs-new-reflections"
 run_test "unit::powderpattern-diffraction-refl-profiles" "$SCRIPT_DIR/api_powderpattern" "powderpattern-diffraction-refl-profiles"
 run_test "unit::powderpattern-diffraction-intensity-corr-max-stol" "$SCRIPT_DIR/api_powderpattern" "powderpattern-diffraction-intensity-corr-max-stol"

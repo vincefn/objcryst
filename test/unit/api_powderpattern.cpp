@@ -337,10 +337,13 @@ void TestPowderPatternDiffractionIntensityCorrMaxSinThetaOvLambda()
    p->SetMaxSinThetaOvLambda(0.25);
    const long nbLow = phase.GetNbReflBelowMaxSinThetaOvLambda();
    p->GetRadiation().SetLinearPolarRate(0.95);
-   phase.GetIntensityCorr();
+   Check(phase.GetIntensityCorr().numElements() == nbLow,
+         "GetIntensityCorr should list the reflections below the maximum sin(theta)/lambda");
    p->SetMaxSinThetaOvLambda(0.5);
    const CrystVector_REAL corr = phase.GetIntensityCorr();
    Check(nbLow < nbHigh, "Test setup: lowering the maximum sin(theta)/lambda should exclude reflections");
+   Check(corr.numElements() == nbHigh,
+         "GetIntensityCorr should list the reflections below the maximum sin(theta)/lambda");
 
    PowderPattern* fresh = MakePolarRatePattern(c, 0.95, true);
    auto& freshPhase = dynamic_cast<PowderPatternDiffraction&>(fresh->GetPowderPatternComponent(0));
@@ -589,6 +592,64 @@ void TestPowderPatternDiffractionSetFhklObsSqRecalc()
    for(long i = 0; i < before.numElements(); ++i)
       CheckNearAbs(after(i), 2 * before(i), 1e-4 * before.max(),
                    "Calculated pattern did not follow SetFhklObsSq");
+}
+
+// SetFhklObsSq() with a negative or non-finite value raises and changes nothing
+void TestPowderPatternDiffractionSetFhklObsSqInvalid()
+{
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+
+   PowderPattern p;
+   p.SetRadiationType(RAD_XRAY);
+   p.SetWavelength("CuA1");
+   p.SetPowderPatternPar(10 * DEG2RAD, 0.02 * DEG2RAD, 4000);
+   CrystVector_REAL obs(4000);
+   obs = 1;
+   p.SetPowderPatternObs(obs);
+
+   auto* phase = new PowderPatternDiffraction;
+   phase->SetCrystal(c);
+   phase->SetReflectionProfilePar(PROFILE_PSEUDO_VOIGT, .03 * DEG2RAD * DEG2RAD, 0, 0, 0.3, 0);
+   p.AddPowderPatternComponent(*phase);
+   p.Prepare();
+   phase->SetExtractionMode(true, true);
+
+   const long nbrefl = phase->GetNbReflBelowMaxSinThetaOvLambda();
+   CrystVector_REAL f2(nbrefl);
+   for(long i = 0; i < nbrefl; ++i) f2(i) = 10 + i % 7;
+   phase->SetFhklObsSq(f2);
+   const CrystVector_REAL calc = p.GetPowderPatternCalc();
+
+   // an invalid value in the middle, after valid ones. Without NaN and
+   // infinity with -ffast-math, which lets std::isfinite() always be true
+   std::vector<REAL> invalids = {-1};
+#ifndef __FAST_MATH__
+   invalids.push_back(NAN);
+   invalids.push_back(INFINITY);
+#endif
+   for(const REAL invalid : invalids)
+   {
+      CrystVector_REAL bad(nbrefl);
+      for(long i = 0; i < nbrefl; ++i) bad(i) = 2 * f2(i);
+      bad(nbrefl / 2) = invalid;
+      bool thrown = false;
+      try
+      {
+         phase->SetFhklObsSq(bad);
+      }
+      catch(const ObjCrystException&)
+      {
+         thrown = true;
+      }
+      Check(thrown, "SetFhklObsSq should reject a negative or non-finite intensity");
+      const CrystVector_REAL& stored = phase->ScatteringData::GetFhklObsSq();
+      for(long i = 0; i < nbrefl; ++i)
+         CheckNearAbs(stored(i), f2(i), 1e-12, "Rejected SetFhklObsSq changed the intensities");
+      const CrystVector_REAL after = p.GetPowderPatternCalc();
+      for(long i = 0; i < calc.numElements(); ++i)
+         CheckNearAbs(after(i), calc(i), 1e-6 * calc.max(), "Rejected SetFhklObsSq changed the pattern");
+   }
 }
 
 void TestPowderPatternDiffractionFhklObsSqNewReflections()
@@ -1073,6 +1134,7 @@ int main(int argc, char* argv[])
    else if(testName == "powderpattern-release-hook") TestPowderPatternReleaseHook();
    else if(testName == "powderpattern-diffraction-lebail-fhklobs") TestPowderPatternDiffractionLeBailFhklObsSq();
    else if(testName == "powderpattern-diffraction-fhklobs-recalc") TestPowderPatternDiffractionSetFhklObsSqRecalc();
+   else if(testName == "powderpattern-diffraction-fhklobs-invalid") TestPowderPatternDiffractionSetFhklObsSqInvalid();
    else if(testName == "powderpattern-diffraction-fhklobs-new-reflections") TestPowderPatternDiffractionFhklObsSqNewReflections();
    else if(testName == "powderpattern-diffraction-refl-profiles") TestPowderPatternDiffractionReflProfiles();
    else if(testName == "powderpattern-diffraction-intensity-corr-max-stol") TestPowderPatternDiffractionIntensityCorrMaxSinThetaOvLambda();
