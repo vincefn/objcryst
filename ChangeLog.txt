@@ -76,6 +76,7 @@ BUG FIXES
   * Fix LSQ design matrix after automatically fixing a singular parameter (#113)
   * Fix the numerical LSQ derivative of a limited parameter at its bound
   * Makefile build: replace a stale cctbx archive (Boost 1.68) from an older checkout
+  * Fix PowderPattern scale factors fit with several phases and excluded regions
 
 #### 2024.1 (August 2024)
 NEW FEATURES
