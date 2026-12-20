@@ -229,16 +229,34 @@ else
 libwx=
 endif
 
-#cctbx
-$(BUILD_DIR)/cctbx.tar.bz2:
-	cd $(BUILD_DIR) && $(DOWNLOAD_COMMAND) https://github.com/vincefn/objcryst/releases/download/v2024.1/cctbx.tar.bz2
+#cctbx, which also provides the Boost headers used by ObjCryst (Boost 1.86 in v2024.1).
+# The release tag is part of the local archive name and of the install stamp, so
+# changing CCTBX_RELEASE (or a stale cctbx.tar.bz2 left by an older checkout, which
+# could still ship Boost 1.68) cannot leave outdated headers in static-libs.
+CCTBX_RELEASE := v2024.1
+CCTBX_ARCHIVE := cctbx-$(CCTBX_RELEASE).tar.bz2
+CCTBX_STAMP := $(DIR_STATIC_LIBS)/lib/.cctbx-$(CCTBX_RELEASE).stamp
 
-$(DIR_STATIC_LIBS)/lib/libcctbx.a: $(BUILD_DIR)/cctbx.tar.bz2
+$(BUILD_DIR)/$(CCTBX_ARCHIVE):
+	rm -Rf $(BUILD_DIR)/.cctbx-download && mkdir -p $(BUILD_DIR)/.cctbx-download
+	cd $(BUILD_DIR)/.cctbx-download && $(DOWNLOAD_COMMAND) https://github.com/vincefn/objcryst/releases/download/$(CCTBX_RELEASE)/cctbx.tar.bz2
+	mv $(BUILD_DIR)/.cctbx-download/cctbx.tar.bz2 $@ && rmdir $(BUILD_DIR)/.cctbx-download
+
+# Marker for the installed release: when it is missing (new CCTBX_RELEASE, or a
+# static-libs from an older checkout), libcctbx.a and its headers are rebuilt.
+$(CCTBX_STAMP):
+	mkdir -p $(DIR_STATIC_LIBS)/lib/
+	rm -f $(DIR_STATIC_LIBS)/lib/.cctbx-*.stamp
+	touch $@
+
+# Start from fresh sources so no object built against older headers is reused,
+# and keep the repository's own cctbx/gnu.mak and mkcctbx.sh.
+$(DIR_STATIC_LIBS)/lib/libcctbx.a: $(CCTBX_STAMP) $(BUILD_DIR)/$(CCTBX_ARCHIVE)
 	mkdir -p $(DIR_STATIC_LIBS)/lib/ $(DIR_STATIC_LIBS)/include/
-	cd $(BUILD_DIR) && tar -xjf cctbx.tar.bz2
+	rm -Rf $(BUILD_DIR)/cctbx/cctbx $(BUILD_DIR)/cctbx/scitbx $(BUILD_DIR)/cctbx/include $(BUILD_DIR)/cctbx/libcctbx.a
+	cd $(BUILD_DIR) && tar --exclude=cctbx/gnu.mak --exclude=cctbx/mkcctbx.sh -xjf $(CCTBX_ARCHIVE)
 	$(MAKE) -f gnu.mak -C $(BUILD_DIR)/cctbx install CXXFLAGS='${CXX_STD_FLAG} -O3 -Wall -pedantic -Iinclude -Wno-long-long'
-	#ln -sf $(BUILD_DIR)/boost $(DIR_STATIC_LIBS)/include/
-	#rm -Rf $(BUILD_DIR)/cctbx
+	touch $@
 
 ifneq ($(shared-cctbx),1)
 libcctbx= $(DIR_STATIC_LIBS)/lib/libcctbx.a
@@ -264,15 +282,18 @@ else
 libfftw=
 endif
 
-# Boost library - used for cctbx and Fox.
-# TODO: clarify install to see if we use boost from cctbx or independently installed...
-$(BUILD_DIR)/boost_1_68_0.tar.bz2:
-	cd $(BUILD_DIR) && $(DOWNLOAD_COMMAND) https://dl.bintray.com/boostorg/release/1.68.0/source/boost_1_68_0.tar.bz2
+# Full Boost headers, if needed beyond those shipped in the cctbx archive (not used
+# by the default build). Keep BOOST_VERSION in step with cctbx/mkcctbx.sh.
+BOOST_VERSION := 1.86.0
+BOOST_DIR := boost_$(subst .,_,$(BOOST_VERSION))
 
-libboost:$(BUILD_DIR)/boost_1_68_0.tar.bz2
-	cd $(BUILD_DIR) && tar -xjf boost_1_68_0.tar.bz2
-	cd $(BUILD_DIR)/boost_1_68_0 && rsync -ar boost --exclude="accumulators/" --exclude="asio/" --exclude="asign/" --exclude="bimap/" --exclude="circular_buffer/" --exclude="concept_check/" --exclude="dynamic_bitset/" --exclude="filesystem/" --exclude="flyweight/" --exclude="function_types/" --exclude="gil/" --exclude="graph/" --exclude="interprocess/" --exclude="intrusive/" --exclude="iostreams/" --exclude="lambda/" --exclude="logic/" --exclude="mpi/" --exclude="parameter/" --exclude="pending/" --exclude="pool/" --exclude="program_options/" --exclude="proto/" --exclude="ptr_container/" --exclude="python/" --exclude="random/" --exclude="regex/" --exclude="signals/" --exclude="spirit/" --exclude="statechart/" --exclude="system/" --exclude="test/" --exclude="thread/" --exclude="units/" --exclude="unordered/" --exclude="wave/" --exclude="xpressive/" --filter="+ */" --filter="+ *.hpp"  --filter="+ *.ipp" $(DIR_STATIC_LIBS)/include/
-	rm -Rf $(BUILD_DIR)/boost_1_68_0
+$(BUILD_DIR)/$(BOOST_DIR).tar.bz2:
+	cd $(BUILD_DIR) && $(DOWNLOAD_COMMAND) https://archives.boost.io/release/$(BOOST_VERSION)/source/$(BOOST_DIR).tar.bz2
+
+libboost:$(BUILD_DIR)/$(BOOST_DIR).tar.bz2
+	cd $(BUILD_DIR) && tar -xjf $(BOOST_DIR).tar.bz2
+	cd $(BUILD_DIR)/$(BOOST_DIR) && rsync -ar boost --exclude="accumulators/" --exclude="asio/" --exclude="asign/" --exclude="bimap/" --exclude="circular_buffer/" --exclude="concept_check/" --exclude="dynamic_bitset/" --exclude="filesystem/" --exclude="flyweight/" --exclude="function_types/" --exclude="gil/" --exclude="graph/" --exclude="interprocess/" --exclude="intrusive/" --exclude="iostreams/" --exclude="lambda/" --exclude="logic/" --exclude="mpi/" --exclude="parameter/" --exclude="pending/" --exclude="pool/" --exclude="program_options/" --exclude="proto/" --exclude="ptr_container/" --exclude="python/" --exclude="random/" --exclude="regex/" --exclude="signals/" --exclude="spirit/" --exclude="statechart/" --exclude="system/" --exclude="test/" --exclude="thread/" --exclude="units/" --exclude="unordered/" --exclude="wave/" --exclude="xpressive/" --filter="+ */" --filter="+ *.hpp"  --filter="+ *.ipp" $(DIR_STATIC_LIBS)/include/
+	rm -Rf $(BUILD_DIR)/$(BOOST_DIR)
 
 #ObjCryst++
 libCryst: $(libwx) $(libcctbx)
