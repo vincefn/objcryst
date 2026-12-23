@@ -14,7 +14,7 @@ Use sequential bounded implementation checkpoints, normally one GPT-6.2 Sol/medi
 | Heap-allocated embedded objects | ownership/02-embedded | #124 | 86 unit, 6 integration, 1 regression pass, ordinary and strict ASan/UBSan |
 | Crystal, Atom, ZScatterer | ownership/03-crystal | #126 | Combined tests included in later checkpoints. |
 | Molecule children and restraints | ownership/04-molecule | #127 | 91 unit, 6 integration, 1 regression, Fox-nogui build, ordinary and strict ASan/UBSan. |
-| Parameter descriptors and shared value validity | ownership/05-parameters | #128 | 94 unit, 6 integration, 1 regression, Fox-nogui build, ordinary and strict ASan/UBSan. Further early invalidation required. |
+| Parameter descriptors and shared value validity | ownership/05-parameters | #128 | 96 unit, 6 integration, 1 regression, ordinary and strict ASan/UBSan. Early derived teardown and stable Radiation wavelength slot added at remote `029a7a3`. Fox-nogui build passed at prior checkpoint. |
 
 All PRs are drafts, stacked so that each can be reviewed independently. Their destination is this integration branch, not master. Core master has received unrelated changes since the original baseline; synchronize those before final integration.
 
@@ -23,16 +23,16 @@ All PRs are drafts, stacked so that each can be reviewed independently. Their de
 The persistent workspace uses a shared Git repository with separate worktrees. Local commit IDs below are checkpoints, not all available remotely. The remotely uploaded commit IDs differ from the locally authored IDs because the GitHub connector creates commits.
 
 - `objcryst-aggregate`, branch `issue107-aggregate`: validated native stack at `7c5f7fb`, including the ConnectAtoms fix: motion-cache invalidation no longer clears connectivity while adding angles. Both ordinary and strict suites pass (91 + 6 + 1).
-- `objcryst-parameter-merged`, branch `issue107-parameter-merged`: validated parameter checkpoint `f5e1740` (original WIP `15bfa23` preserved in `objcryst-parameters`). Fixed Molecule parameter removal and saved-set ID retention, added focused tests. Both ordinary and strict suites pass (94 + 6 + 1). Early derived-storage teardown audit is underway on separate `issue107-parameter-teardown` worktree.
+- `objcryst-parameter-merged`, branch `issue107-parameter-merged`: validated parameter checkpoint `f5e1740` (original WIP `15bfa23` preserved in `objcryst-parameters`). Fixed Molecule parameter removal and saved-set ID retention, added focused tests. Both ordinary and strict suites pass (94 + 6 + 1). Early derived-storage teardown checkpoint completed in `objcryst-parameter-teardown`, branch `issue107-parameter-teardown`, at `961607a`. Ordinary and strict suites pass (96 + 6 + 1); a regression fails at the preceding checkpoint and passes with the fix.
 - `pyobjcryst`, branch `refactor/intrusive-ownership`: `8803fa0` first production intrusive Radiation/texture binding slice; `30b7a78` updated AGENTS.md; WIP `7dc2f5d` Crystal/Atom/SP bindings, pinned to local core `cdc7627`. The first slice passed 224 tests plus two subtests; interim Crystal slice passed 227/228, with the old Atom copy source-retention test asserting obsolete keep-alive behavior. nanobind instance leak report fell from 56 to 6 (not a proof of leak-free behavior). Remote branch creation in diffpy/pyobjcryst failed with HTTP 403. Do not overwrite or bypass organization permissions.
 
 ## Gates still to complete
 
 1. Molecule and ZScatterer native integration validated; GUI and Python paths remain.
-2. Finish early parameter-value invalidation in derived destructors, dynamic storage reallocation (notably PowderPattern scale factors), and test reentrant access.
+2. Early invalidation added at the audited Crystal/Atom/Scatterer, UnitCell, Radiation/ScatteringData, and ScatteringPower levels, with regression coverage. Continue derived-storage audit and redesign dynamic storage (notably PowderPattern scale factors).
 3. PowderPattern component/profile/LeBail ownership; explicit root adoption before strong ScatteringData->Crystal edges; optimizers and recursive caches; remove legacy release/deletion hooks.
 4. Production nanobind migration synchronized to the final C++ APIs; full regression + leak/GC/identity and keep-alive tests.
-5. Fox/wxCryst build and interactive event/thread/queued destruction testing, not just Fox-nogui; scientific regression and performance checks across the full integrated branch.
+5. Cross-platform non-GUI CI passed through the original #128 checkpoint, but Fox CI failed at const-correctness and deleted molecule-child copy constructor call sites (workflow 51427527241). A focused compatibility patch is underway. Fox/wxCryst build and interactive event/thread/queued destruction testing, not just Fox-nogui; scientific regression and performance checks across the full integrated branch.
 6. C++ migration guide, Python compatibility report, final review.
 
 Strict ASan/UBSan checks here use `ASAN_OPTIONS=detect_leaks=0` (LSan unsupported in this sandbox); the final validation must include leak-capable infrastructure. Clean all affected Fox objects when switching build flags; mixed SSE/sanitized builds caused a false failure. Keep top-level make targets sequential because Fox-nogui must finish before the CLI regression.
