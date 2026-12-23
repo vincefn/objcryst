@@ -253,7 +253,7 @@ void XMLCrystFileLoadAllObject(istream &is)
    XMLCrystTag tag;
    do {is>>tag;} while(("ObjCryst"!=tag.GetName()) && (false==is.eof()));
 
-   while(true)
+   while(false==is.eof())
    {
       XMLCrystTag tag(is);
       if(true==is.eof()) break;

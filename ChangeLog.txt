@@ -83,9 +83,8 @@ BUG FIXES
     reflections, background points, background histogram or extracted
     structure factors, which never returned (or threw an exception for grouped
     reflections)
-  * Throw an exception instead of looping forever when a list of reflections,
-    powder data or background points in an .xml file is truncated or has an
-    invalid value. InputFloat() now stops at the end of the file
+  * Throw an exception instead of looping forever when loading a truncated .xml
+    file, or a list of reflections or background points with an invalid value
   * Fix a memory overflow and wrong groups when importing or loading grouped
     single crystal reflections, if the groups overlap in sin(theta)/lambda
   * Initialize the intensity, sigma and weight of individual reflections when

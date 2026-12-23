@@ -7,6 +7,7 @@
 
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/DiffractionDataSingleCrystal.h"
+#include "ObjCryst/ObjCryst/IO.h"
 #include "ObjCryst/RefinableObj/IO.h"
 
 #include "test_common.h"
@@ -329,6 +330,53 @@ void TestSingleCrystalXMLInterleavedGroups()
    }
 }
 
+// Return true if loading the file throws an exception. All loaded objects are deleted.
+bool LoadAllThrows(const std::string& xml)
+{
+   using namespace ObjCryst;
+   const long nbData = gDiffractionDataSingleCrystalRegistry.GetNb();
+   const long nbCrystal = gCrystalRegistry.GetNb();
+   bool thrown = false;
+   std::istringstream is(xml);
+   try { XMLCrystFileLoadAllObject(is); }
+   catch(const ObjCrystException&) { thrown = true; }
+   while(gDiffractionDataSingleCrystalRegistry.GetNb() > nbData)
+      delete &gDiffractionDataSingleCrystalRegistry.GetObj(gDiffractionDataSingleCrystalRegistry.GetNb() - 1);
+   while(gCrystalRegistry.GetNb() > nbCrystal)
+      delete &gCrystalRegistry.GetObj(gCrystalRegistry.GetNb() - 1);
+   return thrown;
+}
+
+// A file truncated anywhere inside an object must throw instead of looping forever
+void TestXMLTruncatedFile()
+{
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+   c.SetName("xml-truncated");
+   DiffractionDataSingleCrystal sc(c);
+   SetTestReflections(sc, 3);
+   std::ostringstream os;
+   os.imbue(std::locale::classic());
+   XMLCrystFileSaveGlobal(os);
+   const std::string xml = os.str();
+
+   Check(!LoadAllThrows(xml), "Complete XML file should be loaded");
+   Check(!LoadAllThrows(""), "Empty XML file should not throw");
+   const std::string vName[] = {"Crystal", "DiffractionDataSingleCrystal"};
+   for(const std::string& name : vName)
+   {
+      const std::string endTag = "</" + name + ">";
+      const std::size_t begin = xml.find("<" + name + " ");
+      const std::size_t end = xml.find(endTag, begin) + endTag.size();
+      Check((begin != std::string::npos) && (end > begin + endTag.size()), "Object missing in XML file");
+      Check(!LoadAllThrows(xml.substr(0, begin)), "XML file truncated before an object should not throw");
+      Check(!LoadAllThrows(xml.substr(0, end)), "XML file truncated after an object should not throw");
+      Check(LoadAllThrows(xml.substr(0, end - 1)), "XML file truncated in the end tag should throw");
+      for(std::size_t n = begin + 1; n < end; n += 13)
+         Check(LoadAllThrows(xml.substr(0, n)), "XML file truncated in an object should throw");
+   }
+}
+
 // Truncated or invalid lists must stop with an exception instead of looping forever
 void TestSingleCrystalXMLInvalidList()
 {
@@ -399,6 +447,7 @@ int main(int argc, char* argv[])
    else if(testName == "singlecrystal-xml-list") TestSingleCrystalXMLList();
    else if(testName == "singlecrystal-xml-interleaved-groups") TestSingleCrystalXMLInterleavedGroups();
    else if(testName == "singlecrystal-xml-invalid-list") TestSingleCrystalXMLInvalidList();
+   else if(testName == "xml-truncated-file") TestXMLTruncatedFile();
    else if(testName == "input-float") TestInputFloat();
    else
    {
