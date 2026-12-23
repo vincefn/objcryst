@@ -79,6 +79,18 @@ BUG FIXES
   * Fix the 3D crystal view using only a quarter of the window on Retina displays
   * Makefile build: replace a stale cctbx archive (Boost 1.68) from an older checkout
   * Fix PowderPattern scale factors fit with several phases and excluded regions
+  * Fix loading an .xml file which has an empty list of single crystal
+    reflections, background points, background histogram or extracted
+    structure factors, which never returned (or threw an exception for grouped
+    reflections)
+  * Throw an exception instead of looping forever when loading a truncated .xml
+    file, or a list of reflections or background points with an invalid value
+  * Fix a memory overflow and wrong groups when importing or loading grouped
+    single crystal reflections, if the groups overlap in sin(theta)/lambda
+  * Fix memory overflows when replacing grouped single crystal reflections by
+    ungrouped ones, and when importing a file where the last group has no intensity
+  * Initialize the intensity, sigma and weight of individual reflections when
+    loading grouped reflections from an .xml file
 
 #### 2024.1 (August 2024)
 NEW FEATURES

@@ -55,7 +55,7 @@ ObjRegistry<DiffractionDataSingleCrystal>
    gDiffractionDataSingleCrystalRegistry("Global DiffractionDataSingleCrystal Registry");
 
 DiffractionDataSingleCrystal::DiffractionDataSingleCrystal(const bool regist):
-mHasObservedData(false),mScaleFactor(1.)
+mHasObservedData(false),mScaleFactor(1.),mNbGroup(0)
 {
    VFN_DEBUG_MESSAGE("DiffractionDataSingleCrystal::DiffractionDataSingleCrystal()",5)
    this->InitRefParList();
@@ -66,7 +66,7 @@ mHasObservedData(false),mScaleFactor(1.)
    this->AddSubRefObj(mRadiation);
 }
 DiffractionDataSingleCrystal::DiffractionDataSingleCrystal(Crystal &cryst,const bool regist):
-mHasObservedData(false),mScaleFactor(1.)
+mHasObservedData(false),mScaleFactor(1.),mNbGroup(0)
 {
    VFN_DEBUG_MESSAGE("DiffractionDataSingleCrystal::DiffractionDataSingleCrystal()",5)
    this->InitRefParList();
@@ -80,7 +80,7 @@ mHasObservedData(false),mScaleFactor(1.)
 
 DiffractionDataSingleCrystal::DiffractionDataSingleCrystal(const DiffractionDataSingleCrystal &old):
 ScatteringData(old),
-mHasObservedData(old.mHasObservedData),mRadiation(old.mRadiation)
+mHasObservedData(old.mHasObservedData),mNbGroup(0),mRadiation(old.mRadiation)
 {
    mObsIntensity=old.mObsIntensity;
    // Keep a copy as squared F(hkl), to enable fourier maps
@@ -147,6 +147,8 @@ void DiffractionDataSingleCrystal::SetHklIobs(const CrystVector_long &h,
    this->CalcSinThetaLambda();
    this->SortReflectionBySinThetaOverLambda();
    this->SetWeightToInvSigma2(1e-4,0);
+   // Use the new weights for the groups
+   if(2==mGroupOption.GetChoice()) this->SetOneGroupPerReflection();
 
    mHasObservedData=true;
 
@@ -232,18 +234,7 @@ void DiffractionDataSingleCrystal::SetIobsToIcalc()
         // Simulated reflections have no imported user grouping metadata.
         // Keep the "sum according to user data" mode safe by treating each
         // generated reflection as its own group.
-        mNbGroup=mNbRefl;
-        mGroupIndex.resize(mNbGroup);
-        mGroupIobs.resize(mNbGroup);
-        mGroupSigma.resize(mNbGroup);
-        mGroupWeight.resize(mNbGroup);
-        for(long i=0;i<mNbGroup;i++)
-        {
-           mGroupIndex(i)=i+1;
-           mGroupIobs(i)=mObsIntensity(i);
-           mGroupSigma(i)=mObsSigma(i);
-           mGroupWeight(i)=mWeight(i);
-        }
+        this->SetOneGroupPerReflection();
      }
    // Keep a copy as squared F(hkl), to enable fourier maps
    // :TODO: stop using mObsIntensity and just keep mFhklObsSq ?
@@ -638,6 +629,14 @@ Error opening file for input:"+fileName);
          if(fin.eof()) break;
       }
       fin.close();
+   }
+   // Ignore the last reflections if they are not followed by the intensity of their group
+   while((mNbRefl>0) && (mGroupIndex(mNbRefl-1)==mNbGroup)) mNbRefl--;
+   if(mNbRefl==0)
+   {
+      this->ClearHklIobs();
+      throw ObjCrystException("DiffractionDataSingleCrystal::ImportHklIobsGroup() : \
+No group of reflections with an intensity in file:"+fileName);
    }
    // This must NOT be changed with this kind of data.
    mGroupOption.SetChoice(2);
@@ -1214,7 +1213,11 @@ CrystVector_long DiffractionDataSingleCrystal::SortReflectionBySinThetaOverLambd
       mFhklObsSq=mObsIntensity;
       mClockFhklObsSq.Click();
 
-      if(mGroupOption.GetChoice()==2)
+      // Just after importing groups, mGroupIndex has the group number of each reflection.
+      // Otherwise it has the limits of previous groups (the last is >=mNbGroup), now invalid.
+      const bool newGroups=(mGroupIndex.numElements()==mNbRefl) && (mGroupIndex.max()<mNbGroup);
+      if((mGroupOption.GetChoice()==2) && !newGroups) this->SetOneGroupPerReflection();
+      else if(mGroupOption.GetChoice()==2)
       {
          CrystVector_long tmp;//,oldgroup(mNbGroup);;
          tmp=mGroupIndex;
@@ -1259,7 +1262,8 @@ CrystVector_long DiffractionDataSingleCrystal::SortReflectionBySinThetaOverLambd
          // Now re-group the reflections
          index=SortSubs(mGroupIndex);
          {
-            CrystVector_long oldH,oldK,oldL,oldMult;
+            CrystVector_long oldH,oldK,oldL,oldMult,oldGroupIndex;
+            oldGroupIndex=mGroupIndex;
             oldH=mH;
             oldK=mK;
             oldL=mL;
@@ -1270,6 +1274,7 @@ CrystVector_long DiffractionDataSingleCrystal::SortReflectionBySinThetaOverLambd
             for(long i=0;i<mNbRefl;i++)
             {
                const long subs=index(i);
+               mGroupIndex(i)=oldGroupIndex(subs);
                mH(i)=oldH(subs);
                mK(i)=oldK(subs);
                mL(i)=oldL(subs);
@@ -1278,6 +1283,7 @@ CrystVector_long DiffractionDataSingleCrystal::SortReflectionBySinThetaOverLambd
                mObsSigma(i)=tmpSigma(subs);
                mWeight(i)=tmpWeight(subs);
             }
+            mFhklObsSq=mObsIntensity;
             mClockHKL.Click();
             this->PrepareHKLarrays();
             this->CalcSinThetaLambda();
@@ -1304,6 +1310,7 @@ CrystVector_long DiffractionDataSingleCrystal::SortReflectionBySinThetaOverLambd
       mWeight=1.;
       mFhklObsSq.resize(0);
       mClockFhklObsSq.Click();
+      if(mGroupOption.GetChoice()==2) this->SetOneGroupPerReflection();
    }
    VFN_DEBUG_EXIT("DiffractionDataSingleCrystal::SortReflectionBySinThetaOverLambda()",5)
    return index;
@@ -1325,6 +1332,41 @@ void DiffractionDataSingleCrystal::InitOptions()
    mGroupOption.Init(3,&GroupOption,GroupOptionChoices);
    mGroupOption.SetChoice(0);
    this->AddOption(&mGroupOption);
+}
+
+void DiffractionDataSingleCrystal::SetOneGroupPerReflection()
+{
+   mNbGroup=mNbRefl;
+   mGroupIndex.resize(mNbGroup);
+   for(long i=0;i<mNbGroup;i++) mGroupIndex(i)=i+1;
+   mGroupIobs=mObsIntensity;
+   mGroupSigma=mObsSigma;
+   mGroupWeight=mWeight;
+   mClockIcalc.Reset();// mGroupIcalc must be updated
+}
+
+void DiffractionDataSingleCrystal::ClearHklIobs()
+{
+   VFN_DEBUG_ENTRY("DiffractionDataSingleCrystal::ClearHklIobs()",5)
+   mNbRefl=0;
+   mH.resize(0);
+   mK.resize(0);
+   mL.resize(0);
+   mMultiplicity.resize(0);
+   mObsIntensity.resize(0);
+   mObsSigma.resize(0);
+   mWeight.resize(0);
+   mCalcIntensity.resize(0);
+   mNbGroup=0;
+   mGroupIndex.resize(0);
+   mGroupIobs.resize(0);
+   mGroupIcalc.resize(0);
+   mGroupSigma.resize(0);
+   mGroupWeight.resize(0);
+   mHasObservedData=false;
+   mFhklObsSq.resize(0);
+   this->PrepareHKLarrays();
+   VFN_DEBUG_EXIT("DiffractionDataSingleCrystal::ClearHklIobs()",5)
 }
 
 void DiffractionDataSingleCrystal::PrepareTwinningCalc() const
