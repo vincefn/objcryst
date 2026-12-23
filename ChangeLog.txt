@@ -75,6 +75,8 @@ BUG FIXES
     leaving them uninitialized
   * Fix LSQ design matrix after automatically fixing a singular parameter (#113)
   * Fix the numerical LSQ derivative of a limited parameter at its bound
+  * Fix the macOS Fox build with SDKs which no longer include AGL
+  * Fix the 3D crystal view using only a quarter of the window on Retina displays
   * Makefile build: replace a stale cctbx archive (Boost 1.68) from an older checkout
   * Fix PowderPattern scale factors fit with several phases and excluded regions
 
