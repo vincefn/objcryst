@@ -1,10 +1,12 @@
 // Extended unit tests for the CIF import machinery (CIF, CIFData classes).
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 
 #include "ObjCryst/ObjCryst/CIF.h"
 #include "ObjCryst/ObjCryst/Crystal.h"
+#include "cctbx/sgtbx/space_group.h"
 
 #include "test_common.h"
 
@@ -14,6 +16,8 @@ namespace
 {
 
 const char* const kCifPath = "../../test/data/cif/PbSO4-COD-1528837.cif";
+// Quartz, P3221 with the origin shifted by c/3, only given by _space_group_symop_operation_xyz
+const char* const kQuartzCifPath = "../../test/data/cif/quartz-COD-9000775.cif";
 
 void TestCifImport()
 {
@@ -97,6 +101,66 @@ void TestCifTruncatedValues()
                         "CIF parser accepted an unterminated quoted string");
 }
 
+void CheckQuartz(const ObjCryst::Crystal& c, const char* const where)
+{
+   using namespace ObjCryst;
+   const std::string w(where);
+   Check(c.GetSpaceGroup().GetSpaceGroupNumber() == 154, (w + ": quartz spacegroup number mismatch").c_str());
+   Check(c.GetSpaceGroup().GetCCTbxSpg().order_z() == 6, (w + ": quartz spacegroup order mismatch").c_str());
+   // The y,x,2/3-z operator must be present (non-standard origin)
+   const cctbx::sgtbx::rt_mx op("y,x,-z+2/3");
+   bool found = false;
+   for(unsigned int i = 0; i < c.GetSpaceGroup().GetCCTbxSpg().order_z(); i++)
+      if(c.GetSpaceGroup().GetCCTbxSpg()(i).mod_positive() == op.mod_positive()) found = true;
+   Check(found, (w + ": quartz CIF symmetry operator y,x,2/3-z is missing").c_str());
+   // Si3O6 per cell: Si at (x,0,0) must be on the 2-fold axis (3 Si), not in a general position (6 Si)
+   CheckNearAbs(c.GetWeight() * c.GetSpaceGroup().GetCCTbxSpg().order_z(), 180.25, 0.1,
+                w + ": quartz unit cell mass mismatch");
+}
+
+void TestCifSymopOrigin()
+{
+   using namespace ObjCryst;
+   std::ifstream cifIn(kQuartzCifPath);
+   Check(cifIn.good(), "Unable to open quartz COD CIF test file");
+   CIF cif(cifIn, true, false);
+   Crystal c;
+   CreateCrystalFromCIF(cif, false, true, false, false, &c);
+   CheckQuartz(c, "CIF import");
+
+   // Space group name must be usable to re-create it (e.g. when loading from XML)
+   Crystal c2(c.GetLatticePar(0), c.GetLatticePar(1), c.GetLatticePar(2),
+              c.GetLatticePar(3), c.GetLatticePar(4), c.GetLatticePar(5),
+              c.GetSpaceGroup().GetName());
+   Check(c2.GetSpaceGroup().GetCCTbxSpg() == c.GetSpaceGroup().GetCCTbxSpg(),
+         "Space group re-created from its name differs");
+
+   // CIF export and re-import
+   std::stringstream ss;
+   c.CIFOutput(ss);
+   CIF cif2(ss, true, false);
+   Crystal c3;
+   CreateCrystalFromCIF(cif2, false, true, false, false, &c3);
+   CheckQuartz(c3, "CIF export/re-import");
+}
+
+void TestSpaceGroupNonStandardOrigin()
+{
+   using namespace ObjCryst;
+   // P21/c (b-unique) with a shifted origin: not a tabulated setting
+   Crystal c(5., 6., 7., 1.6, 1.8, 1.6, "-P 2ybc (x+1/4,y,z)");
+   const SpaceGroup& spg = c.GetSpaceGroup();
+   Check(spg.GetSpaceGroupNumber() == 14, "Non-standard origin P21/c: wrong spacegroup number");
+   Check(spg.GetUniqueAxis() == 1, "Non-standard origin P21/c: unique axis should be b");
+   Check(spg.GetName() != "", "Non-standard origin P21/c: empty spacegroup name");
+   Crystal c2(5., 6., 7., 1.6, 1.8, 1.6, spg.GetName());
+   Check(c2.GetSpaceGroup().GetCCTbxSpg() == spg.GetCCTbxSpg(),
+         "Non-standard origin P21/c: re-created from name differs");
+   // Lattice constraints follow the monoclinic b-unique setting
+   CheckNearAbs(c.GetLatticePar(3), M_PI / 2, 1e-6, "Non-standard origin P21/c: alpha should be 90");
+   CheckNearAbs(c.GetLatticePar(5), M_PI / 2, 1e-6, "Non-standard origin P21/c: gamma should be 90");
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -113,6 +177,8 @@ int main(int argc, char* argv[])
    else if(testName == "cif-data-fields") TestCifDataFields();
    else if(testName == "cif-coordinate-conversion") TestCifCoordinateConversion();
    else if(testName == "cif-truncated-values") TestCifTruncatedValues();
+   else if(testName == "cif-symop-origin") TestCifSymopOrigin();
+   else if(testName == "spacegroup-nonstandard-origin") TestSpaceGroupNonStandardOrigin();
    else
    {
       std::cerr << "Unknown test case: " << testName << std::endl;

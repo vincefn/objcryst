@@ -40,6 +40,9 @@ IMPROVEMENTS
   * Clamp limited params to within their bounds before refinement
 
 BUG FIXES
+  * CIF import: use the list of symmetry operators for non-standard space group
+    settings (e.g. shifted origin), also reading the current
+    _space_group_symop_operation_xyz tag (PR #119)
   * Fix TextureEllipsoid implementation
   * Fix single-crystal simulation crashing when showing simulated data or when
     grouped reflection modes are enabled, and add regression tests for the
@@ -74,6 +77,7 @@ BUG FIXES
   * Fix the numerical LSQ derivative of a limited parameter at its bound
   * Fix the macOS Fox build with SDKs which no longer include AGL
   * Fix the 3D crystal view using only a quarter of the window on Retina displays
+  * Makefile build: replace a stale cctbx archive (Boost 1.68) from an older checkout
 
 #### 2024.1 (August 2024)
 NEW FEATURES
