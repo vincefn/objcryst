@@ -40,19 +40,9 @@ IMPROVEMENTS
   * Clamp limited params to within their bounds before refinement
 
 BUG FIXES
-  * CIF import: read the symmetry operators also from the current
-    _space_group_symop_operation_xyz (and DDLm _space_group_symop.operation_xyz)
-    tags, and if no tabulated setting of the space group symbol reproduces them
-    (e.g. a non-standard origin only described by the operators, as in quartz
-    COD 9000775), build the space group directly from the operators. Previously
-    such structures were imported with the standard origin, giving wrong atom
-    multiplicities and intensities.
-  * SpaceGroup: support non-tabulated settings (e.g. shifted origin): the name
-    is the universal Hermann-Mauguin symbol including the change-of-basis
-    (e.g. 'P 32 2 1 (a,b,c-1/3)'), the monoclinic unique axis and R/H extension
-    are derived from the operators, and the asymmetric unit is the whole cell.
-    Crystal::CIFOutput writes the corresponding symbols and the list of symmetry
-    operators.
+  * CIF import: use the list of symmetry operators for non-standard space group
+    settings (e.g. shifted origin), also reading the current
+    _space_group_symop_operation_xyz tag (PR #119)
   * Fix TextureEllipsoid implementation
   * Fix single-crystal simulation crashing when showing simulated data or when
     grouped reflection modes are enabled, and add regression tests for the
