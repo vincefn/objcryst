@@ -72,6 +72,7 @@ BUG FIXES
     leaving them uninitialized
   * Fix LSQ design matrix after automatically fixing a singular parameter (#113)
   * Fix the numerical LSQ derivative of a limited parameter at its bound
+  * Fix the macOS Fox build with SDKs which no longer include AGL
 
 #### 2024.1 (August 2024)
 NEW FEATURES

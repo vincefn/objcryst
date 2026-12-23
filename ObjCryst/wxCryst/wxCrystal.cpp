@@ -54,7 +54,6 @@
 
    #ifdef __WXMAC__ // For the wxMac version of wxWindows, i.e. with the "Aqua" look
       #include <OpenGL/glu.h>
-      #include "AGL/agl.h"
    #endif
 
    #ifdef __LINUX__
