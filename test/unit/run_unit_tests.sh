@@ -48,6 +48,8 @@ run_test "unit::singlecrystal-xml-empty-list" "$SCRIPT_DIR/api_scattering" "sing
 run_test "unit::singlecrystal-xml-list" "$SCRIPT_DIR/api_scattering" "singlecrystal-xml-list"
 run_test "unit::singlecrystal-xml-interleaved-groups" "$SCRIPT_DIR/api_scattering" "singlecrystal-xml-interleaved-groups"
 run_test "unit::singlecrystal-xml-invalid-list" "$SCRIPT_DIR/api_scattering" "singlecrystal-xml-invalid-list"
+run_test "unit::singlecrystal-replace-groups" "$SCRIPT_DIR/api_scattering" "singlecrystal-replace-groups"
+run_test "unit::singlecrystal-import-incomplete-group" "$SCRIPT_DIR/api_scattering" "singlecrystal-import-incomplete-group"
 run_test "unit::xml-truncated-file" "$SCRIPT_DIR/api_scattering" "xml-truncated-file"
 run_test "unit::input-float" "$SCRIPT_DIR/api_scattering" "input-float"
 

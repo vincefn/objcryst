@@ -87,6 +87,8 @@ BUG FIXES
     file, or a list of reflections or background points with an invalid value
   * Fix a memory overflow and wrong groups when importing or loading grouped
     single crystal reflections, if the groups overlap in sin(theta)/lambda
+  * Fix memory overflows when replacing grouped single crystal reflections by
+    ungrouped ones, and when importing a file where the last group has no intensity
   * Initialize the intensity, sigma and weight of individual reflections when
     loading grouped reflections from an .xml file
 

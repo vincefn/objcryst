@@ -1,6 +1,8 @@
 // Extended unit tests for the ScatteringData and DiffractionDataSingleCrystal classes.
 // Ground-truth regression checks are included here for radiation types
 // exercised via single-crystal simulation (X-ray, neutron).
+#include <cstdio>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -330,6 +332,116 @@ void TestSingleCrystalXMLInterleavedGroups()
    }
 }
 
+// Load 12 reflections in 3 groups
+void LoadTestGroups(ObjCryst::DiffractionDataSingleCrystal& sc)
+{
+   ObjCryst::DiffractionDataSingleCrystal sc0(sc.GetCrystal(), false);
+   sc0.GetOption("Group Reflections").SetChoice(2);
+   std::string xml = SaveXML(sc0);
+   std::ostringstream groups;
+   for(long g = 0; g < 3; ++g)
+   {
+      groups << "<HKLGroup Iobs=\"" << 10 + g << "\" IobsSigma=\"1\" Weight=\"1\">\n";
+      for(long l = 1; l <= 4; ++l) groups << " 0 0 " << 4 * g + l << " \n";
+      groups << "</HKLGroup>\n";
+   }
+   xml.insert(xml.find("</HKLIobsSigmaWeightGROUPList>"), groups.str());
+   LoadXML(sc, xml);
+   Check(sc.GetNbRefl() == 12, "Wrong number of grouped reflections");
+}
+
+long CountGroups(const std::string& xml)
+{
+   long nb = 0;
+   for(std::size_t p = xml.find("<HKLGroup "); p != std::string::npos; p = xml.find("<HKLGroup ", p + 1)) ++nb;
+   return nb;
+}
+
+// Ungrouped reflections replacing user groups: each one must be in its own group
+void TestSingleCrystalReplaceGroups()
+{
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+   c.SetName("replace-groups");
+   // Fewer, as many, and more reflections than before
+   const long vNb[] = {3, 12, 40};
+   for(const long nb : vNb)
+   {
+      DiffractionDataSingleCrystal sc(c, false);
+      LoadTestGroups(sc);
+      SetTestReflections(sc, nb);
+      Check(sc.GetNbRefl() == nb, "Replace groups: wrong number of reflections");
+      Check(sc.GetIcalc().numElements() == nb, "Replace groups: wrong number of Icalc");
+      Check(sc.GetChi2() >= 0, "Replace groups: invalid Chi2");
+      std::string xml = SaveXML(sc);
+      Check(CountGroups(xml) == nb, "Replace groups: there should be one group per reflection");
+      Check(xml.find("Iobs=\"10\" IobsSigma=\"1\" Weight=\"1\"") != std::string::npos, "Replace groups: wrong first group");
+
+      // Same from an ungrouped XML list, which has weights
+      DiffractionDataSingleCrystal ungrouped(c, false), sc2(c, false);
+      SetTestReflections(ungrouped, nb);
+      LoadTestGroups(sc2);
+      xml = SaveXML(ungrouped);
+      // This option is removed from objects with user groups
+      const std::size_t opt = xml.find("<Option Name=\"Group Reflections\"");
+      Check(opt != std::string::npos, "Replace groups: missing option in XML");
+      xml.erase(opt, xml.find(">", opt) + 1 - opt);
+      LoadXML(sc2, xml);
+      xml = SaveXML(sc2);
+      Check((sc2.GetNbRefl() == nb) && (CountGroups(xml) == nb), "Replace groups: wrong groups from XML list");
+      Check(xml.find("Iobs=\"10\" IobsSigma=\"1\" Weight=\"2\"") != std::string::npos, "Replace groups: wrong weight from XML list");
+   }
+   {// Simulated intensities, after computing Icalc for the groups
+      DiffractionDataSingleCrystal sc(c, false);
+      LoadTestGroups(sc);
+      sc.GetChi2();
+      sc.SetIobsToIcalc();
+      Check(sc.GetIcalc().numElements() == 12, "Replace groups: wrong number of simulated Icalc");
+      sc.FitScaleFactorForRw();
+      Check(sc.GetRw() < 1e-3, "Replace groups: Rw should be 0 for simulated intensities");
+   }
+   {// The (0,0,0) reflection is removed when sorting
+      DiffractionDataSingleCrystal sc(c, false);
+      LoadTestGroups(sc);
+      CrystVector_long h(4), k(4), l(4);
+      CrystVector_REAL iobs(4), sigma(4);
+      h = 0;
+      k = 0;
+      for(long i = 0; i < 4; ++i) l(i) = i;
+      iobs = 10;
+      sigma = 1;
+      sc.SetHklIobs(h, k, l, iobs, sigma);
+      Check(sc.GetIcalc().numElements() == 3, "Replace groups: wrong number of Icalc without (0,0,0)");
+      Check(CountGroups(SaveXML(sc)) == 3, "Replace groups: wrong number of groups without (0,0,0)");
+   }
+}
+
+// The last reflections of the file do not have an intensity, so they are not in a group
+void TestSingleCrystalImportIncompleteGroup()
+{
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+   const char* filename = "import_incomplete_group.hkl";
+   DiffractionDataSingleCrystal sc(c, false);
+   {
+      std::ofstream f(filename);
+      f << "0 0 1\n0 0 2 11\n0 0 3\n0 0 4 12 2\n0 0 5\n0 0 6\n";
+   }
+   sc.ImportHklIobsGroup(filename);
+   Check(sc.GetNbRefl() == 4, "Reflections of an incomplete group should be ignored");
+   Check(CountGroups(SaveXML(sc)) == 2, "Wrong number of imported groups");
+   Check(sc.GetChi2() >= 0, "Imported groups: invalid Chi2");
+
+   // No group at all
+   { std::ofstream f(filename); f << "0 0 1\n0 0 2\n"; }
+   bool thrown = false;
+   try { sc.ImportHklIobsGroup(filename); }
+   catch(const ObjCrystException&) { thrown = true; }
+   std::remove(filename);
+   Check(thrown, "Importing a file without any complete group should throw");
+   Check(sc.GetNbRefl() == 0, "There should not be any reflection after a failed import");
+}
+
 // Return true if loading the file throws an exception. All loaded objects are deleted.
 bool LoadAllThrows(const std::string& xml)
 {
@@ -447,6 +559,8 @@ int main(int argc, char* argv[])
    else if(testName == "singlecrystal-xml-list") TestSingleCrystalXMLList();
    else if(testName == "singlecrystal-xml-interleaved-groups") TestSingleCrystalXMLInterleavedGroups();
    else if(testName == "singlecrystal-xml-invalid-list") TestSingleCrystalXMLInvalidList();
+   else if(testName == "singlecrystal-replace-groups") TestSingleCrystalReplaceGroups();
+   else if(testName == "singlecrystal-import-incomplete-group") TestSingleCrystalImportIncompleteGroup();
    else if(testName == "xml-truncated-file") TestXMLTruncatedFile();
    else if(testName == "input-float") TestInputFloat();
    else
