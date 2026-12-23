@@ -10,11 +10,24 @@ else
 DOWNLOAD_COMMAND=wget
 endif
 
-../cctbx.tar.bz2:
-	cd .. && $(DOWNLOAD_COMMAND)  https://github.com/vincefn/objcryst/releases/download/v2024.1/cctbx.tar.bz2
+# cctbx, including the Boost headers - keep CCTBX_RELEASE in step with ObjCryst/rules-gnu.mak
+CCTBX_RELEASE := v2024.1
+CCTBX_ARCHIVE := cctbx-$(CCTBX_RELEASE).tar.bz2
+# Marks the unpacked release, so sources from an older archive are replaced
+CCTBX_UNPACKED := ../cctbx/.unpacked-$(CCTBX_RELEASE)
 
-../cctbx: ../cctbx.tar.bz2
-	cd .. && tar -xjf cctbx.tar.bz2
+../$(CCTBX_ARCHIVE):
+	rm -Rf ../.cctbx-download && mkdir -p ../.cctbx-download
+	cd ../.cctbx-download && $(DOWNLOAD_COMMAND) https://github.com/vincefn/objcryst/releases/download/$(CCTBX_RELEASE)/cctbx.tar.bz2
+	mv ../.cctbx-download/cctbx.tar.bz2 $@ && rmdir ../.cctbx-download
+
+# Xcode searches static-libs/include first, so also remove the headers installed there by
+# the gnu.mak build (removing the .stamp makes that build install them again if needed).
+$(CCTBX_UNPACKED): ../$(CCTBX_ARCHIVE)
+	rm -Rf ../cctbx/cctbx ../cctbx/scitbx ../cctbx/include ../cctbx/libcctbx.a ../cctbx/.unpacked-*
+	rm -Rf ../static-libs/include/boost ../static-libs/include/cctbx ../static-libs/include/scitbx ../static-libs/lib/.cctbx-*.stamp
+	cd .. && tar --exclude=cctbx/gnu.mak --exclude=cctbx/mkcctbx.sh -xjf $(CCTBX_ARCHIVE)
+	touch $@
 
 ../newmat.tar.bz2:
 	cd .. && $(DOWNLOAD_COMMAND)  https://github.com/vincefn/objcryst/releases/download/v2021-3rdPartyLibs/newmat.tar.bz2
@@ -46,10 +59,10 @@ libwx: ../static-libs/bin/wx-config
 
 default: Fox
 
-Fox: libfftw libwx ../cctbx ../newmat
+Fox: libfftw libwx $(CCTBX_UNPACKED) ../newmat
 	xcodebuild -project Fox.xcodeproj -target Fox -configuration Deployment
 
-Fox-nogui: ../cctbx ../newmat
+Fox-nogui: $(CCTBX_UNPACKED) ../newmat
 	make -f gnu.mak Fox-nogui
 
 dist:Fox
