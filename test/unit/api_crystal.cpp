@@ -100,112 +100,110 @@ void TestUnitCellGeometry()
    CheckNearAbs(mx, 1, 1e-4, "Miller/orthonormal round-trip failed for h");
 }
 
-std::vector<ObjCryst::RefinableObj*> gReleasedObj;
-bool gKeepReleasedObj = false;
-
-bool RecordReleasedObj(ObjCryst::RefinableObj* obj)
-{
-   gReleasedObj.push_back(obj);
-   return gKeepReleasedObj;
-}
-
-// Crystal::RemoveScatterer(.., true) must go through the release hook.
-void TestCrystalReleaseHookRemoveScatterer()
+// A retained scatterer remains usable after both removal and parent destruction.
+void TestCrystalRetainedScatterer()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
-   Scatterer* const o3 = &const_cast<Scatterer&>(c.GetScatt("O3"));
-   gReleasedObj.clear();
-   gKeepReleasedObj = true;
-   const RefinableObjReleaseHook previous = SetReleaseObjHook(&RecordReleasedObj);
-   Check(previous == 0, "No RefinableObj release hook should be installed by default");
-   c.RemoveScatterer(o3, true);
-   SetReleaseObjHook(RefinableObjReleaseHook(0));
-   Check(gReleasedObj.size() == 1, "RemoveScatterer(del=true) should call the release hook once");
-   // Scatterer uses virtual inheritance from RefinableObj: the most-derived
-   // object is recovered with dynamic_cast<void*>.
-   Check(dynamic_cast<void*>(gReleasedObj[0]) == dynamic_cast<void*>(o3),
-         "Release hook should receive the removed scatterer");
-   Check(dynamic_cast<Atom*>(gReleasedObj[0]) != 0, "Released scatterer should still be an Atom");
-   Check(o3->GetName() == "O3", "Scatterer kept by the release hook should still be alive");
-   delete o3;
+   auto c=make_ref<Crystal>(MakePbso4Crystal());
+   ObjCryst::ref<Atom> o3(dynamic_cast<Atom*>(&c->GetScatt("O3")));
+   ObjCryst::ref<const ScatteringPower> power(&o3->GetScatteringPower());
+   Check(o3->ref_count()==2, "Crystal and caller each own one reference");
+   c->AddScatterer(o3.get());
+   Check(o3->ref_count()==2, "Duplicate add must not retain twice");
+   bool rejected=false;
+   try { c->RemoveScatteringPower(const_cast<ScatteringPower*>(power.get())); }
+   catch(const ObjCrystException&) { rejected=true; }
+   Check(rejected, "Cannot remove scattering power used by an attached scatterer");
+   // Public registry must not bypass owner detachment.
+   rejected=false;
+   try { c->GetScattererRegistry().DeRegister(*o3); }
+   catch(const ObjCrystException&) { rejected=true; }
+   Check(rejected && c->GetNbScatterer()==5, "Mutation of owner-managed registry prevented");
+   Crystal other;
+   rejected=false;
+   try { other.AddScatterer(o3.get()); }
+   catch(const ObjCrystException&) { rejected=true; }
+   Check(rejected, "Cannot attach a scatterer to two crystals");
+   c->RemoveScatterer(o3.get(),false); // legacy flag now has no ownership semantics
+   Check(o3->ref_count()==1 && !o3->HasCrystal(), "Remove detaches and releases just one ref");
+   c.reset();
+   Check(o3->GetName()=="O3" && power->GetName()=="O", "Detached atom and power remain alive");
+   Check(&o3->GetScatteringPower()==power.get(), "Atom retains its own dependency");
+   o3->SetX(.22);
+   CheckNearAbs(o3->GetX(),.22,1e-6,"Detached atom coordinates remain usable");
+   rejected=false;
+   try { o3->GetCrystal(); }
+   catch(const ObjCrystException&) { rejected=true; }
+   Check(rejected, "Parent-dependent access fails safely after detachment");
+   power.reset(); // the atom now owns the last reference
+   Check(o3->GetScatteringPower().GetSymbol()=="O", "Atom keeps power after external ref release");
 }
 
-// Crystal::ConnectAtoms() must respect SetDeleteSubObjInDestructor(false),
-// and release the replaced atoms through the hook otherwise.
-void TestCrystalConnectAtomsRelease(const bool deleteSubObj)
+void TestCrystalConnectAtomsRetained(bool legacyFlag)
 {
    using namespace ObjCryst;
-   auto* spC = new ScatteringPowerAtom("C", "C");
-   auto* c = new Crystal(10, 10, 10, "P1");
-   c->SetDeleteSubObjInDestructor(deleteSubObj);
-   c->AddScatteringPower(spC);
-   Atom* atoms[3] = {new Atom(0.10, 0.10, 0.10, "C1", spC),
-                     new Atom(0.25, 0.10, 0.10, "C2", spC),
-                     new Atom(0.25, 0.25, 0.10, "C3", spC)};
-   for(Atom* a : atoms) c->AddScatterer(a);
-
-   gReleasedObj.clear();
-   gKeepReleasedObj = false;
-   SetReleaseObjHook(&RecordReleasedObj);
+   auto spC=make_ref<ScatteringPowerAtom>("C","C");
+   auto c=make_ref<Crystal>(10,10,10,"P1");
+   c->SetDeleteSubObjInDestructor(legacyFlag);
+   c->AddScatteringPower(spC.get());
+   ObjCryst::ref<Atom> atoms[] = {make_ref<Atom>(0.10,0.10,0.10,"C1",spC.get()),
+                        make_ref<Atom>(0.25,0.10,0.10,"C2",spC.get()),
+                        make_ref<Atom>(0.25,0.25,0.10,"C3",spC.get())};
+   for(auto& a:atoms) c->AddScatterer(a.get());
    c->ConnectAtoms();
-   SetReleaseObjHook(RefinableObjReleaseHook(0));
-
-   Check(c->GetNbScatterer() == 1, "ConnectAtoms should replace the 3 atoms by a single Molecule");
-   Molecule* const mol = dynamic_cast<Molecule*>(&const_cast<Scatterer&>(c->GetScatt(0)));
-   Check(mol != 0, "ConnectAtoms should create a Molecule");
-   Check(mol->GetNbComponent() == 3, "ConnectAtoms Molecule should have 3 atoms");
-   if(deleteSubObj)
-   {
-      Check(gReleasedObj.size() == 3, "ConnectAtoms should release the 3 atoms through the hook");
-      delete c;
-   }
-   else
-   {
-      Check(gReleasedObj.empty(), "ConnectAtoms should not release atoms if SetDeleteSubObjInDestructor(false)");
-      for(Atom* a : atoms) Check(a->GetName().size() == 2, "Atom should still be alive");
-      delete c;
-      delete mol;
-      for(Atom* a : atoms) delete a;
-      delete spC;
-   }
+   Check(c->GetNbScatterer()==1,"ConnectAtoms replaces atoms by a Molecule");
+   auto* mol=dynamic_cast<Molecule*>(&c->GetScatt(0));
+   Check(mol && mol->GetNbComponent()==3,"ConnectAtoms creates a 3-atom molecule");
+   for(auto& a:atoms)
+      Check(a->ref_count()==1 && !a->HasCrystal() && a->GetName().size()==2,
+            "External atom survives ConnectAtoms, detached");
+   c.reset();
+   for(auto& a:atoms)
+      Check(&a->GetScatteringPower()==spC.get(),"Detached atom retains dependency");
 }
 
-// Crystal::XMLInput() on a non-empty Crystal must release the scatterers
-// before the scattering powers they reference.
-void TestCrystalXMLInputReleaseOrder()
+void TestCrystalXMLInputRetained()
 {
    using namespace ObjCryst;
    std::stringstream xml;
-   MakePbso4Crystal().XMLOutput(xml, 0);
-   const std::string xmlText = xml.str();
-
-   Crystal restored;
-   for(int i = 0; i < 2; ++i)
-   {
-      std::stringstream is(xmlText);
+   MakePbso4Crystal().XMLOutput(xml,0);
+   auto restored=make_ref<Crystal>();
+   auto reload=[&](){
+      std::stringstream is(xml.str());
       XMLCrystTag tag(is);
-      restored.XMLInput(is, tag);
-   }
-   Check(restored.GetNbScatterer() == 5, "Crystal::XMLInput should restore the 5 PbSO4 atoms");
+      restored->XMLInput(is,tag);
+   };
+   reload();
+   ObjCryst::ref<Atom> old(dynamic_cast<Atom*>(&restored->GetScatt("O3")));
+   ObjCryst::ref<const ScatteringPower> power(&old->GetScatteringPower());
+   reload();
+   Check(restored->GetNbScatterer()==5,"Reload restores five atoms");
+   Check(&restored->GetScatt("O3")!=old.get() && !old->HasCrystal(),"Old atom safely detached");
+   Check(old->GetScatteringPower().GetSymbol()=="O","Old power retained by old atom");
+   ObjCryst::ref<ScatteringPower> reused(&restored->GetScatteringPower("O"));
+   restored->SetDeleteSubObjInDestructor(false);
+   reload();
+   Check(&restored->GetScatteringPower("O")==reused.get(),"Legacy reuse switch preserves equivalent power identity");
+   restored.reset();
+   Check(old->GetScatteringPower().GetSymbol()=="O" && reused->GetSymbol()=="O","Both old and reused powers survive root deletion");
+}
 
-   gReleasedObj.clear();
-   gKeepReleasedObj = true;
-   SetReleaseObjHook(&RecordReleasedObj);
+void TestCrystalContext()
+{
+   using namespace ObjCryst;
+   auto sp=make_ref<ScatteringPowerAtom>("C","C");
+   auto a=make_ref<Atom>(0,0,0,"C1",sp.get());
    {
-      std::stringstream is(xmlText);
-      XMLCrystTag tag(is);
-      restored.XMLInput(is, tag);
+      Crystal c;
+      a->SetCrystal(c); // Context without membership.
+      Check(a->HasCrystal(),"Unattached construction context is live");
    }
-   SetReleaseObjHook(RefinableObjReleaseHook(0));
-   Check(gReleasedObj.size() == 5 + 3, "Crystal::XMLInput should release 5 atoms and 3 scattering powers");
-   bool seenPower = false;
-   for(RefinableObj* obj : gReleasedObj)
-   {
-      if(dynamic_cast<ScatteringPower*>(obj) != 0) seenPower = true;
-      else Check(!seenPower, "Crystal::XMLInput should release scatterers before scattering powers");
-   }
-   for(RefinableObj* obj : gReleasedObj) delete obj;
+   Check(!a->HasCrystal(),"Unattached context token expires on Crystal destruction");
+   auto c=make_ref<Crystal>();
+   c->AddScatteringPower(sp.get());
+   c->AddScatterer(a.get());
+   c.reset(); // no explicit removal
+   Check(!a->HasCrystal() && a->GetScatteringPower().GetName()=="C","Root destruction detaches surviving child");
 }
 
 } // namespace
@@ -224,10 +222,11 @@ int main(int argc, char* argv[])
    else if(testName == "crystal-atom") TestCrystalAndAtom();
    else if(testName == "crystal-scatterer-management") TestCrystalScattererManagement();
    else if(testName == "unitcell-geometry") TestUnitCellGeometry();
-   else if(testName == "crystal-release-hook-remove-scatterer") TestCrystalReleaseHookRemoveScatterer();
-   else if(testName == "crystal-connectatoms-release") TestCrystalConnectAtomsRelease(true);
-   else if(testName == "crystal-connectatoms-no-delete") TestCrystalConnectAtomsRelease(false);
-   else if(testName == "crystal-xmlinput-release-order") TestCrystalXMLInputReleaseOrder();
+   else if(testName == "crystal-retained-scatterer") TestCrystalRetainedScatterer();
+   else if(testName == "crystal-connectatoms-retained") TestCrystalConnectAtomsRetained(true);
+   else if(testName == "crystal-connectatoms-legacy-flag") TestCrystalConnectAtomsRetained(false);
+   else if(testName == "crystal-xmlinput-retained") TestCrystalXMLInputRetained();
+   else if(testName == "crystal-context") TestCrystalContext();
    else
    {
       std::cerr << "Unknown test case: " << testName << std::endl;

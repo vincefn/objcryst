@@ -55,16 +55,16 @@ namespace ObjCryst
 //
 ////////////////////////////////////////////////////////////////////////
 Atom::Atom()
-:mScattCompList(1),mpScattPowAtom(0)
+:mScattCompList(1),mpScattPowAtom(nullptr)
 {
    VFN_DEBUG_MESSAGE("Atom::Atom()",5)
    this->InitRefParList();
-   mScattCompList(0).mpScattPow=mpScattPowAtom;
+   mScattCompList(0).mpScattPow=mpScattPowAtom.get();
 }
 
 Atom::Atom( const REAL x, const REAL y, const REAL z,
             const string &name,const ScatteringPower *pow)
-:mScattCompList(1),mpScattPowAtom(pow)
+:mScattCompList(1),mpScattPowAtom(nullptr)
 {
    VFN_DEBUG_MESSAGE("Atom::Atom(x,y,z,name,ScatteringPower):"<<name,5)
    this->Init(x,y,z,name,pow,1);
@@ -72,19 +72,19 @@ Atom::Atom( const REAL x, const REAL y, const REAL z,
 
 Atom::Atom( const REAL x, const REAL y, const REAL z, const string &name,
             const ScatteringPower *pow,const REAL popu)
-:mScattCompList(1),mpScattPowAtom(pow)
+:mScattCompList(1),mpScattPowAtom(nullptr)
 {
    VFN_DEBUG_MESSAGE("Atom::Atom(x,y,z,P,B,name,ScatteringPower):"<<name,5)
-   this->Init(x,y,z,name,mpScattPowAtom,popu);
+   this->Init(x,y,z,name,pow,popu);
 }
 
 Atom::Atom(const Atom &old)
-:Scatterer(old),mScattCompList(1),mpScattPowAtom(old.mpScattPowAtom)
+:Scatterer(old),mScattCompList(1),mpScattPowAtom(nullptr)
 {
    VFN_DEBUG_MESSAGE("Atom::Atom(&old):/Name="<<old.mName,5)
    //:TODO: Check if this is enough (copy constructor for Scatterer ??)
    this->Init(old.mXYZ(0),old.mXYZ(1),old.mXYZ(2),
-              old.mName,mpScattPowAtom,
+              old.mName,old.mpScattPowAtom.get(),
               old.mOccupancy);
    this->GetPar(mXYZ.data()).  CopyAttributes(old.GetPar(old.mXYZ.data()));
    this->GetPar(mXYZ.data()+1).CopyAttributes(old.GetPar(old.mXYZ.data()+1));
@@ -102,7 +102,7 @@ Atom* Atom::CreateCopy() const
 Atom::~Atom()
 {
    VFN_DEBUG_MESSAGE("Atom::~Atom():("<<mName<<")",5)
-   if(mpScattPowAtom!=0) mpScattPowAtom->DeRegisterClient(*this);
+   if(mpScattPowAtom) mpScattPowAtom->DeRegisterClient(*this);
 }
 
 const string& Atom::GetClassName()const
@@ -119,7 +119,7 @@ void Atom::operator=(const Atom &rhs)
    ++mScattCompList;
 
    this->Init(rhs.mXYZ(0),rhs.mXYZ(1),rhs.mXYZ(2),
-              rhs.mName,rhs.mpScattPowAtom,
+              rhs.mName,rhs.mpScattPowAtom.get(),
               rhs.mOccupancy);
    this->GetPar(mXYZ.data()).  CopyAttributes(rhs.GetPar(rhs.mXYZ.data()));
    this->GetPar(mXYZ.data()+1).CopyAttributes(rhs.GetPar(rhs.mXYZ.data()+1));
@@ -133,18 +133,23 @@ void Atom::Init(const REAL x, const REAL y, const REAL z,
 {
    VFN_DEBUG_MESSAGE("Atom::Init():"<<name,3)
    mName=name;
-   mpScattPowAtom=pow;
-   mScattCompList(0).mpScattPow=mpScattPowAtom;
+   if(mpScattPowAtom.get()!=pow)
+   {
+      ref<const ScatteringPower> next(pow);
+      if(mpScattPowAtom) mpScattPowAtom->DeRegisterClient(*this);
+      mpScattPowAtom=std::move(next);
+      if(mpScattPowAtom) mpScattPowAtom->RegisterClient(*this);
+   }
+   mScattCompList(0).mpScattPow=mpScattPowAtom.get();
    mXYZ(0)=x;
    mXYZ(1)=y;
    mXYZ(2)=z;
-   if(0==mpScattPowAtom)
+   if(!mpScattPowAtom)
    {//Dummy atom
       VFN_DEBUG_MESSAGE("Atom::Init()Dummy Atom:/Name="<<this->GetName(),5)
       mOccupancy=0;
       return;
    }
-   mpScattPowAtom->RegisterClient(*this);
    mOccupancy=popu;
 
    if(this->GetNbPar()<4) this->InitRefParList();
@@ -482,17 +487,18 @@ void Atom::GLInitDisplayList(const bool onlyIndependentAtoms,
 bool Atom::IsDummy()const { if(0==mScattCompList(0).mpScattPow) return true; return false;}
 
 const ScatteringPower& Atom::GetScatteringPower()const
-{ return *mpScattPowAtom;}
+{ if(!mpScattPowAtom) throw ObjCrystException("Dummy Atom has no ScatteringPower"); return *mpScattPowAtom; }
 
 void Atom::SetScatteringPower(const ScatteringPower &p)
 {
    if(mpScattPowAtom!=&p)
    {
-      if(mpScattPowAtom!=0) mpScattPowAtom->DeRegisterClient(*this);
-      mpScattPowAtom = &p;
-      mScattCompList(0).mpScattPow=mpScattPowAtom;
+      ref<const ScatteringPower> next(&p);
+      if(mpScattPowAtom) mpScattPowAtom->DeRegisterClient(*this);
+      mpScattPowAtom = std::move(next);
+      mScattCompList(0).mpScattPow=mpScattPowAtom.get();
       mClockScatterer.Click();
-      if(mpScattPowAtom!=0) mpScattPowAtom->RegisterClient(*this);
+      if(mpScattPowAtom) mpScattPowAtom->RegisterClient(*this);
    }
 }
 

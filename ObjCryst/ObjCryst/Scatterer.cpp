@@ -79,7 +79,7 @@ Scatterer::Scatterer(const Scatterer &old):
 //RefinableObj(),
 mXYZ(old.mXYZ),
 mOccupancy(old.mOccupancy),
-mColourName(old.mColourName),mpCryst(old.mpCryst)
+mColourName(old.mColourName),mpCryst(old.mpCryst),mCrystalLifetime(old.mCrystalLifetime)
 {
    VFN_DEBUG_MESSAGE("Scatterer::Scatterer(&old)",5)
    mName=old.GetName();
@@ -133,9 +133,32 @@ const float* Scatterer::GetColourRGB()const{ return mColourRGB;}
 const RefinableObjClock& Scatterer::GetClockScatterer()const {return mClockScatterer;}
 RefinableObjClock& Scatterer::GetClockScatterer() {return mClockScatterer;}
 
-void Scatterer::SetCrystal(Crystal &cryst){mpCryst=&cryst;}
-const Crystal& Scatterer::GetCrystal()const{return *mpCryst;}
-Crystal& Scatterer::GetCrystal(){return *mpCryst;}
+void Scatterer::SetCrystal(Crystal &cryst)
+{
+   if(mAttachedToCrystal && HasCrystal() && mpCryst!=&cryst)
+      throw ObjCrystException("Scatterer is already attached to another Crystal");
+   mpCryst=&cryst;
+   mCrystalLifetime=cryst.mContextLifetime;
+}
+bool Scatterer::HasCrystal() const noexcept
+{
+   return mpCryst && !mCrystalLifetime.expired();
+}
+void Scatterer::DetachCrystal() noexcept
+{
+   mAttachedToCrystal=false;
+   mpCryst=nullptr;
+   mCrystalLifetime.reset();
+}
+const Crystal& Scatterer::GetCrystal() const
+{
+   if(!HasCrystal()) throw ObjCrystException("Scatterer has no live Crystal context");
+   return *mpCryst;
+}
+Crystal& Scatterer::GetCrystal()
+{
+   return const_cast<Crystal&>(static_cast<const Scatterer&>(*this).GetCrystal());
+}
 
 void Scatterer::InitRGBColour()
 {

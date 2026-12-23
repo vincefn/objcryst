@@ -161,7 +161,7 @@ class Atom: public Scatterer
       /// The list of scattering components.
       mutable ScatteringComponentList mScattCompList;
       /// The ScatteringPowerAtom associated to that atom
-      const ScatteringPower *mpScattPowAtom;
+      ref<const ScatteringPower> mpScattPowAtom;
    #ifdef __WX__CRYST__
    public:
       virtual WXCrystObjBasic* WXCreate(wxWindow*);

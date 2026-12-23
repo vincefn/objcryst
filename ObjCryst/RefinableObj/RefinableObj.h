@@ -706,7 +706,7 @@ template<class T> class ObjRegistry
 {
    public:
       ObjRegistry();
-      ObjRegistry(const string &name);
+      ObjRegistry(const string &name, bool ownerManaged=false);
       ~ObjRegistry();
       /// Register a new object. Already registered objects are skipped.
       void Register(T &obj);
@@ -806,6 +806,13 @@ template<class T> class ObjRegistry
        */
       typename std::list<T*>::const_iterator list_end() const;
    private:
+      // Crystal owns the lifetime edges; its public registries provide a
+      // mutable object view, but membership can only change through Crystal.
+      friend class Crystal;
+      void RegisterManaged(T &obj);
+      void DeRegisterManaged(T &obj);
+      void CheckMembershipMutation() const;
+      const bool mOwnerManaged;
       /// The registry of objects
       vector<T*> mvpRegistry;
       /// Another view of the registry of objects - this time as a std::list, which

@@ -1049,7 +1049,7 @@ bool operator==(const string&str,const wxString&wx)
 #endif
 
 template<class T> ObjRegistry<T>::ObjRegistry():
-mName(""),mAutoUpdateUI(true)
+mOwnerManaged(false),mName(""),mAutoUpdateUI(true)
 #ifdef __WX__CRYST__
 ,mpWXRegistry(0)
 #endif
@@ -1057,8 +1057,8 @@ mName(""),mAutoUpdateUI(true)
    VFN_DEBUG_MESSAGE("ObjRegistry::ObjRegistry()",5)
 }
 
-template<class T> ObjRegistry<T>::ObjRegistry(const string &name):
-mName(name),mAutoUpdateUI(true)
+template<class T> ObjRegistry<T>::ObjRegistry(const string &name, bool ownerManaged):
+mOwnerManaged(ownerManaged),mName(name),mAutoUpdateUI(true)
 #ifdef __WX__CRYST__
 ,mpWXRegistry(0)
 #endif
@@ -1075,7 +1075,19 @@ template<class T> ObjRegistry<T>::~ObjRegistry()
    #endif
 }
 
+template<class T> void ObjRegistry<T>::CheckMembershipMutation() const
+{
+   if(mOwnerManaged)
+      throw ObjCrystException("Registry membership is managed by its owner; use the owner's Add/Remove methods");
+}
+
 template<class T> void ObjRegistry<T>::Register(T &obj)
+{
+   CheckMembershipMutation();
+   RegisterManaged(obj);
+}
+
+template<class T> void ObjRegistry<T>::RegisterManaged(T &obj)
 {
    VFN_DEBUG_ENTRY("ObjRegistry("<<mName<<")::Register():"<<obj.GetName(),2)
    typename vector<T*>::iterator pos=find(mvpRegistry.begin(),mvpRegistry.end(),&obj);
@@ -1096,6 +1108,12 @@ template<class T> void ObjRegistry<T>::Register(T &obj)
 }
 
 template<class T> void ObjRegistry<T>::DeRegister(T &obj)
+{
+   CheckMembershipMutation();
+   DeRegisterManaged(obj);
+}
+
+template<class T> void ObjRegistry<T>::DeRegisterManaged(T &obj)
 {
    VFN_DEBUG_ENTRY("ObjRegistry("<<mName<<")::Deregister(&obj)"<<mvpRegistry.size(),2)
    if (mvpRegistry.size() == 0)
@@ -1126,6 +1144,7 @@ template<class T> void ObjRegistry<T>::DeRegister(T &obj)
 
 template<class T> void ObjRegistry<T>::DeRegister(const string &objName)
 {
+   CheckMembershipMutation();
    VFN_DEBUG_ENTRY("ObjRegistry("<<mName<<")::Deregister(name):"<<objName,2)
 
    const long i=this->Find(objName);
@@ -1134,23 +1153,12 @@ template<class T> void ObjRegistry<T>::DeRegister(const string &objName)
       VFN_DEBUG_EXIT("ObjRegistry("<<mName<<")::Deregister(name): NOT FOUND !!!",2)
       return; //:TODO: throw something ?
    }
-   //:KLUDGE: should directly do an iterator search on the name...
-   typename vector<T*>::iterator pos=find(mvpRegistry.begin(),mvpRegistry.end(),mvpRegistry[i]);
-
-   #ifdef __WX__CRYST__
-   if(0!=mpWXRegistry) mpWXRegistry->Remove((*pos)->WXGet());
-   #endif
-   mvpRegistry.erase(pos);
-
-   typename list<T*>::iterator pos2=find(mvpRegistryList.begin(),mvpRegistryList.end(),mvpRegistry[i]);
-   mvpRegistryList.erase(pos2);
-
-   mListClock.Click();
-   VFN_DEBUG_EXIT("ObjRegistry("<<mName<<")::Deregister(name):",2)
+   DeRegisterManaged(*mvpRegistry[i]);
 }
 
 template<class T> void ObjRegistry<T>::DeRegisterAll()
 {
+   CheckMembershipMutation();
    VFN_DEBUG_ENTRY("ObjRegistry("<<mName<<")::DeRegisterAll():",5)
    #ifdef __WX__CRYST__
    if(0!=mpWXRegistry)
@@ -1168,6 +1176,7 @@ template<class T> void ObjRegistry<T>::DeRegisterAll()
 
 template<class T> void ObjRegistry<T>::DeleteAll()
 {
+   CheckMembershipMutation();
    VFN_DEBUG_ENTRY("ObjRegistry("<<mName<<")::DeleteAll():",5)
    vector<T*> reg=mvpRegistry;//mvpRegistry will be modified as objects are deleted, so use a copy
    typename vector<T*>::iterator pos;

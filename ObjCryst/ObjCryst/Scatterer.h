@@ -19,6 +19,8 @@
 #ifndef _OBJCRYST_SCATTERER_H_
 #define _OBJCRYST_SCATTERER_H_
 
+#include <memory>
+
 #include "ObjCryst/CrystVector/CrystVector.h"
 
 #include "ObjCryst/ObjCryst/General.h"
@@ -265,6 +267,8 @@ class Scatterer:virtual public RefinableObj
       RefinableObjClock& GetClockScatterer();
       /// Set the crystal in which is included this Scatterer
       void SetCrystal(Crystal&);
+      /// True while the non-owning Crystal context is live.
+      bool HasCrystal() const noexcept;
       /// In which crystal is this Scatterer included ?
       const Crystal& GetCrystal()const;
       /// In which crystal is this Scatterer included ?
@@ -301,9 +305,13 @@ class Scatterer:virtual public RefinableObj
       /// coordinates (for some scatterers only).
       /// It cannot be const since some scatterers may want to modify
       /// the list of scattering powers of the crystal...
-      Crystal *mpCryst;
-
    private:
+      friend class Crystal;
+      Crystal *mpCryst;
+      std::weak_ptr<const int> mCrystalLifetime;
+      bool mAttachedToCrystal = false;
+      void DetachCrystal() noexcept;
+
    #ifdef __WX__CRYST__
    public:
       virtual WXCrystObjBasic* WXCreate(wxWindow*);

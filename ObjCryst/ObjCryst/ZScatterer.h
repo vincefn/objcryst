@@ -135,7 +135,7 @@ class ZAtom
       void XMLInput(istream &is,const XMLCrystTag &tag);
    private:
       /// The ScatteringPower corresponding to this atom.
-      const ScatteringPower *mpScattPow;
+      ref<const ScatteringPower> mpScattPow;
       /// The index (in the ZScatterer) of the atoms which are used to define the
       /// position of this atom.
       long mAtomBond,mAtomAngle,mAtomDihed;

@@ -31,6 +31,7 @@
 
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/Molecule.h"
+#include "ObjCryst/ObjCryst/ZScatterer.h"
 #include "ObjCryst/ObjCryst/Atom.h"
 
 #include "ObjCryst/Quirks/VFNStreamFormat.h" //simple formatting of integers, REALs..
@@ -55,13 +56,13 @@ long NiftyStaticGlobalObjectsInitializer_Crystal::mCount=0;
 ObjRegistry<Crystal> gCrystalRegistry("List of all Crystals");
 
 Crystal::Crystal():
-mScattererRegistry("List of Crystal Scatterers"),
+mScattererRegistry("List of Crystal Scatterers",true),
 mBumpMergeCost(0.0),mBumpMergeScale(1.0),
 mDistTableMaxDistance(1.0),
 mDistTableForInterMolMaxDistance(1.0),
 mDistMaxMultiplier(2),
-mScatteringPowerRegistry("List of Crystal ScatteringPowers"),
-mBondValenceCost(0.0),mBondValenceCostScale(1.0),mDeleteSubObjInDestructor(1),
+mScatteringPowerRegistry("List of Crystal ScatteringPowers",true),
+mBondValenceCost(0.0),mBondValenceCostScale(1.0),mReuseScatteringPowers(false),
 mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolDistListNeedsInit(true)
 {
    VFN_DEBUG_MESSAGE("Crystal::Crystal()",10)
@@ -75,13 +76,13 @@ mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolD
 }
 
 Crystal::Crystal(const REAL a, const REAL b, const REAL c, const string &SpaceGroupId):
-mScattererRegistry("List of Crystal Scatterers"),
+mScattererRegistry("List of Crystal Scatterers",true),
 mBumpMergeCost(0.0),mBumpMergeScale(1.0),
 mDistTableMaxDistance(1.0),
 mDistTableForInterMolMaxDistance(1.0),
 mDistMaxMultiplier(2),
-mScatteringPowerRegistry("List of Crystal ScatteringPowers"),
-mBondValenceCost(0.0),mBondValenceCostScale(1.0),mDeleteSubObjInDestructor(1),
+mScatteringPowerRegistry("List of Crystal ScatteringPowers",true),
+mBondValenceCost(0.0),mBondValenceCostScale(1.0),mReuseScatteringPowers(false),
 mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolDistListNeedsInit(true)
 {
    VFN_DEBUG_MESSAGE("Crystal::Crystal(a,b,c,Sg)",10)
@@ -96,13 +97,13 @@ mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolD
 
 Crystal::Crystal(const REAL a, const REAL b, const REAL c, const REAL alpha,
               const REAL beta, const REAL gamma,const string &SpaceGroupId):
-mScattererRegistry("List of Crystal Scatterers"),
+mScattererRegistry("List of Crystal Scatterers",true),
 mBumpMergeCost(0.0),mBumpMergeScale(1.0),
 mDistTableMaxDistance(1.0),
 mDistTableForInterMolMaxDistance(1.0),
 mDistMaxMultiplier(2),
-mScatteringPowerRegistry("List of Crystal ScatteringPowers"),
-mBondValenceCost(0.0),mBondValenceCostScale(1.0),mDeleteSubObjInDestructor(1),
+mScatteringPowerRegistry("List of Crystal ScatteringPowers",true),
+mBondValenceCost(0.0),mBondValenceCostScale(1.0),mReuseScatteringPowers(false),
 mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolDistListNeedsInit(true)
 {
    VFN_DEBUG_MESSAGE("Crystal::Crystal(a,b,c,alpha,beta,gamma,Sg)",10)
@@ -116,13 +117,13 @@ mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolD
 }
 
 Crystal::Crystal(const Crystal &old):
-mScattererRegistry("List of Crystal Scatterers"),
+mScattererRegistry("List of Crystal Scatterers",true),
 mBumpMergeCost(0.0),mBumpMergeScale(1.0),
 mDistTableMaxDistance(1.0),
 mDistTableForInterMolMaxDistance(1.0),
 mDistMaxMultiplier(2),
-mScatteringPowerRegistry("List of Crystal ScatteringPowers"),
-mBondValenceCost(0.0),mBondValenceCostScale(1.0),mDeleteSubObjInDestructor(1),
+mScatteringPowerRegistry("List of Crystal ScatteringPowers",true),
+mBondValenceCost(0.0),mBondValenceCostScale(1.0),mReuseScatteringPowers(false),
 mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolDistListNeedsInit(true)
 {
    VFN_DEBUG_MESSAGE("Crystal::Crystal()",10)
@@ -145,35 +146,13 @@ mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolD
 Crystal::~Crystal()
 {
    VFN_DEBUG_ENTRY("Crystal::~Crystal()",5)
-   for(long i=0;i<mScattererRegistry.GetNb();i++)
-   {
-      VFN_DEBUG_MESSAGE("Crystal::~Crystal(&scatt):1:"<<i,5)
-      this->RemoveSubRefObj(mScattererRegistry.GetObj(i));
-      mScattererRegistry.GetObj(i).DeRegisterClient(*this);
-   }
-   if( mDeleteSubObjInDestructor )
-   {
-       mScattererRegistry.DeleteAll();
-   }
-   else
-   {
-       mScattererRegistry.DeRegisterAll();
-   }
-   for(long i=0;i<mScatteringPowerRegistry.GetNb();i++)
-   {
-      VFN_DEBUG_MESSAGE("Crystal::~Crystal(&scatt):2:"<<i,5)
-      this->RemoveSubRefObj(mScatteringPowerRegistry.GetObj(i));
-      mScatteringPowerRegistry.GetObj(i).DeRegisterClient(*this);
-      // :TODO: check if it is not used by another Crystal (forbidden!)
-   }
-   if( mDeleteSubObjInDestructor )
-   {
-       mScatteringPowerRegistry.DeleteAll();
-   }
-   else
-   {
-       mScatteringPowerRegistry.DeRegisterAll();
-   }
+   // Detach every child before dropping its reference. Scatterers can
+   // themselves retain scattering powers, so clear them first.
+   while(mScattererRegistry.GetNb())
+      RemoveScatterer(&mScattererRegistry.GetObj(mScattererRegistry.GetNb()-1));
+   while(mScatteringPowerRegistry.GetNb())
+      RemoveScatteringPower(&mScatteringPowerRegistry.GetObj(mScatteringPowerRegistry.GetNb()-1));
+   mContextLifetime.reset();
    gCrystalRegistry.DeRegister(*this);
    gTopRefinableObjRegistry.DeRegister(*this);
    VFN_DEBUG_EXIT("Crystal::~Crystal()",5)
@@ -188,21 +167,32 @@ const string& Crystal::GetClassName() const
 void Crystal::AddScatterer(Scatterer *scatt)
 {
    VFN_DEBUG_ENTRY("Crystal::AddScatterer(&scatt)",5)
-   mScattererRegistry.Register(*scatt);
+   if(!scatt) throw ObjCrystException("Cannot add a null Scatterer");
+   if(mOwnedScatterers.count(scatt)) return;
+   if(scatt->mAttachedToCrystal && scatt->HasCrystal())
+      throw ObjCrystException("Scatterer is already attached to another Crystal");
+   // Retain before exposing the new child through any observing registry.
+   mOwnedScatterers.emplace(scatt,ref<Scatterer>(scatt));
+   scatt->SetCrystal(*this);
+   scatt->mAttachedToCrystal=true;
+   mScattererRegistry.RegisterManaged(*scatt);
    scatt->RegisterClient(*this);
    this->AddSubRefObj(*scatt);
-   scatt->SetCrystal(*this);
    mClockScattererList.Click();
    VFN_DEBUG_EXIT("Crystal::AddScatterer(&scatt):Finished",5)
 }
 
-void Crystal::RemoveScatterer(Scatterer *scatt, const bool del)
+void Crystal::RemoveScatterer(Scatterer *scatt, const bool /*del*/)
 {
    VFN_DEBUG_MESSAGE("Crystal::RemoveScatterer(&scatt)",5)
-   mScattererRegistry.DeRegister(*scatt);
+   auto owned=mOwnedScatterers.find(scatt);
+   if(owned==mOwnedScatterers.end()) return;
+   ref<Scatterer> pin=std::move(owned->second);
+   mOwnedScatterers.erase(owned);
+   mScattererRegistry.DeRegisterManaged(*scatt);
    scatt->DeRegisterClient(*this);
    this->RemoveSubRefObj(*scatt);
-   if(del) ReleaseObj(scatt);
+   scatt->DetachCrystal();
    mClockScattererList.Click();
    VFN_DEBUG_MESSAGE("Crystal::RemoveScatterer(&scatt):Finished",5)
 }
@@ -240,7 +230,10 @@ const ObjRegistry<ScatteringPower>& Crystal::GetScatteringPowerRegistry() const
 
 void Crystal::AddScatteringPower(ScatteringPower *scattPow)
 {
-   mScatteringPowerRegistry.Register(*scattPow);
+   if(!scattPow) throw ObjCrystException("Cannot add a null ScatteringPower");
+   if(mOwnedScatteringPowers.count(scattPow)) return;
+   mOwnedScatteringPowers.emplace(scattPow,ref<ScatteringPower>(scattPow));
+   mScatteringPowerRegistry.RegisterManaged(*scattPow);
    scattPow->RegisterClient(*this);//:TODO: Should register as (unique) 'owner'.
    this->AddSubRefObj(*scattPow);
    mClockMaster.AddChild(scattPow->GetClockMaster());
@@ -248,10 +241,29 @@ void Crystal::AddScatteringPower(ScatteringPower *scattPow)
    mMasterClockScatteringPower.AddChild(scattPow->GetClockMaster());
 }
 
-void Crystal::RemoveScatteringPower(ScatteringPower *scattPow, const bool del)
+void Crystal::RemoveScatteringPower(ScatteringPower *scattPow, const bool /*del*/)
 {
    VFN_DEBUG_ENTRY("Crystal::RemoveScatteringPower()",2)
-   mScatteringPowerRegistry.DeRegister(*scattPow);
+   auto owned=mOwnedScatteringPowers.find(scattPow);
+   if(owned==mOwnedScatteringPowers.end()) return;
+   // Removing a registered dependency while it is used would break
+   // scattering calculations which iterate the registry.
+   for(auto* scatterer : mScattererRegistry)
+   {
+      if(auto* z=dynamic_cast<ZScatterer*>(scatterer))
+      {
+         for(auto* atom : z->GetZAtomRegistry())
+            if(atom->GetScatteringPower()==scattPow)
+               throw ObjCrystException("Cannot remove a ScatteringPower used by an attached ZScatterer");
+      }
+      const auto& components=scatterer->GetScatteringComponentList();
+      for(long i=0;i<components.GetNbComponent();++i)
+         if(components(i).mpScattPow==scattPow)
+            throw ObjCrystException("Cannot remove a ScatteringPower used by an attached Scatterer");
+   }
+   ref<ScatteringPower> pin=std::move(owned->second);
+   mOwnedScatteringPowers.erase(owned);
+   mScatteringPowerRegistry.DeRegisterManaged(*scattPow);
    this->RemoveSubRefObj(*scattPow);
    mClockMaster.RemoveChild(scattPow->GetClockMaster());
    mClockMaster.RemoveChild(scattPow->GetMaximumLikelihoodParClock());
@@ -278,7 +290,7 @@ void Crystal::RemoveScatteringPower(ScatteringPower *scattPow, const bool del)
       }
       else ++pos;// See Josuttis Std C++ Lib p.205 for safe method
    }
-   if(del) ReleaseObj(scattPow);
+
    VFN_DEBUG_EXIT("Crystal::RemoveScatteringPower()",2)
 }
 
@@ -1963,7 +1975,7 @@ void Crystal::ConnectAtoms(const REAL min_relat_dist, const REAL max_relat_dist,
    while(vpAtom.size()>0)
    {
       VFN_DEBUG_MESSAGE("Crystal::ConnectAtoms(...): remove atom:"<<(*vpAtom.begin())->GetName()<<","<<vpAtom.size()<<" remaining...",6)
-      this->RemoveScatterer(*vpAtom.begin(),mDeleteSubObjInDestructor);
+      this->RemoveScatterer(*vpAtom.begin());
       vpAtom.erase(vpAtom.begin());
    }
    VFN_DEBUG_EXIT("Crystal::ConnectAtoms(...)",10)
@@ -2031,7 +2043,7 @@ void Crystal::MergeEqualScatteringPowers(const bool oneScatteringPowerPerElement
             if(p->GetClassName()=="Atom")
             {
                Atom *pat=dynamic_cast<Atom*>(p);
-               if(&(pat->GetScatteringPower()) == (*pos2))
+               if(!pat->IsDummy() && &(pat->GetScatteringPower()) == (*pos2))
                {
                   VFN_DEBUG_MESSAGE("Crystal:MergeEqualScatteringPowers() Atom "<<pat->GetName()<<": "<<pat->GetScatteringPower().GetName()<<"->"<<pos->first->GetName(), 10)
                   pat->SetScatteringPower(*(pos->first));
@@ -2042,9 +2054,15 @@ void Crystal::MergeEqualScatteringPowers(const bool oneScatteringPowerPerElement
                Molecule *pmol=dynamic_cast<Molecule*>(p);
                for(std::vector<MolAtom*>::iterator pat=pmol->GetAtomList().begin();pat!=pmol->GetAtomList().end();++pat)
                {
-                  if(&((*pat)->GetScatteringPower()) ==  (*pos2))
+                  if(!(*pat)->IsDummy() && &((*pat)->GetScatteringPower()) ==  (*pos2))
                      (*pat)->SetScatteringPower(*(pos->first));
                }
+            }
+            else if(auto* z=dynamic_cast<ZScatterer*>(p))
+            {
+               for(auto* atom : z->GetZAtomRegistry())
+                  if(atom->GetScatteringPower()==*pos2)
+                     atom->SetScatteringPower(pos->first);
             }
             else
             {
@@ -2069,7 +2087,7 @@ void Crystal::MergeEqualScatteringPowers(const bool oneScatteringPowerPerElement
          }
       }
       #endif
-      this->RemoveScatteringPower(*pos,mDeleteSubObjInDestructor);
+      this->RemoveScatteringPower(*pos);
    }
    this->UpdateDisplay();
    VFN_DEBUG_EXIT("Crystal::MergeEqualScatteringPowers()", 10)
@@ -2684,7 +2702,7 @@ void Crystal::CalcDistTable(const bool fast) const
 }
 
 void Crystal::SetDeleteSubObjInDestructor(const bool b) {
-    mDeleteSubObjInDestructor=b;
+    mReuseScatteringPowers=!b;
 }
 
 #ifdef __WX__CRYST__
