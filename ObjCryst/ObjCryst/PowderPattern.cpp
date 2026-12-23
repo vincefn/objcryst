@@ -269,7 +269,10 @@ mMaxSinThetaOvLambda(10),mModelVariance(0)
    mInterpolationModel.SetChoice(old.mInterpolationModel.GetChoice());
 }
 
-PowderPatternBackground::~PowderPatternBackground(){}
+PowderPatternBackground::~PowderPatternBackground()
+{
+   InvalidateOwnedParValues();
+}
 const string& PowderPatternBackground::GetClassName() const
 {
    const static string className="PowderPatternBackground";
@@ -338,7 +341,6 @@ Error opening file for input:"+filename);
    } else bckgd2Theta*= DEG2RAD;
 
    this->SetInterpPoints(bckgd2Theta,bckgd);
-   this->InitRefParList();
    mClockBackgroundPoint.Click();
    {
       char buf [200];
@@ -358,6 +360,7 @@ void PowderPatternBackground::SetInterpPoints(const CrystVector_REAL tth,
       throw ObjCrystException("PowderPatternBackground::SetInterpPoints() : \
 number of points differ or less than 2 points !");
    }
+   InvalidateOwnedParValues(); // before the backing vectors can be reallocated
    mBackgroundNbPoint=tth.numElements();
    mBackgroundInterpPointX.resize(mBackgroundNbPoint);
    mBackgroundInterpPointIntensity.resize(mBackgroundNbPoint);
@@ -809,7 +812,10 @@ mMaxSinThetaOvLambda(old.mMaxSinThetaOvLambda)
    this->InitRefParList();
 }
 
-PowderPatternBackgroundHist::~PowderPatternBackgroundHist(){}
+PowderPatternBackgroundHist::~PowderPatternBackgroundHist()
+{
+   InvalidateOwnedParValues();
+}
 
 const string& PowderPatternBackgroundHist::GetClassName() const
 {
@@ -1084,6 +1090,8 @@ mpLeBailData(0),m2ThetaPhaseFlatDetDispRatio(old.Get2ThetaPhaseFlatDetDispRatio(
 
 PowderPatternDiffraction::~PowderPatternDiffraction()
 {
+   InvalidateOwnedParValues();
+
    // A texture may outlive this diffraction component. Unhook the raw
    // sub-object/clock relationship before releasing the owning reference.
    this->RemoveSubRefObj(*mCorrTextureMarchDollase);
@@ -2952,6 +2960,8 @@ mMaxSinThetaOvLambda(old.mMaxSinThetaOvLambda),mNbPointUsed(old.mNbPointUsed)
 
 PowderPattern::~PowderPattern()
 {
+   InvalidateOwnedParValues();
+
    mClockPowderPatternRadiation.RemoveChild(mRadiation->GetClockMaster());
    this->RemoveSubRefObj(*mRadiation);
    gPowderPatternRegistry.DeRegister(*this);

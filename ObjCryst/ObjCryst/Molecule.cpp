@@ -2406,8 +2406,7 @@ Molecule::~Molecule()
 #ifdef __WX__CRYST__
    this->WXDelete();
 #endif
-   // Remove borrowed descriptor storage before releasing the owning atoms/groups.
-   // Parameter storage invalidation and ownership are migrated separately (#107).
+   // Detach parameter descriptors before releasing the owning atoms and groups.
    for(auto* atom:mvpAtom)
    {
       atom->DetachFromMolecule();
@@ -2429,6 +2428,7 @@ Molecule::~Molecule()
       RemoveChildPar(&group->mQuat.Q2());
       RemoveChildPar(&group->mQuat.Q3());
    }
+   InvalidateOwnedParValues();
    mChildParent.reset();
    mvpRestraint.clear();
    // Owning member containers release automatically, after derived caches.
@@ -2480,19 +2480,13 @@ void Molecule::RequireMember(const MolAtom& at) const
 
 void Molecule::RemoveChildPar(REAL* value)
 {
-   // Descriptor destruction is still legacy-owned in this PR. Follow-up
-   // parameter migration invalidates shared backing state and owns list entries.
    for(auto it=mvpRefPar.begin();it!=mvpRefPar.end();)
    {
-      RefinablePar* par=*it;
-      if(par->GetPointer()==value)
-      {
-         it=this->RemovePar(par);
-         ReleaseObj(par);
-      }
+      if((*it)->GetPointer()==value)
+         it=RemovePar(it->get());
       else ++it;
    }
-   mRefParListClock.Click();
+   InvalidateOwnedParValue(value);
 }
 
 Molecule* Molecule::CreateCopy() const

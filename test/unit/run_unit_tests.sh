@@ -64,6 +64,8 @@ run_test "unit::refinableobj-proxy-two-parent-prefix" "$SCRIPT_DIR/api_refinable
 run_test "unit::refinableobj-proxy-delegation" "$SCRIPT_DIR/api_refinableobj" "proxy-delegation"
 run_test "unit::refinableobj-proxy-deep-hierarchy" "$SCRIPT_DIR/api_refinableobj" "proxy-deep-hierarchy"
 run_test "unit::refinableobj-proxy-collision-fallback" "$SCRIPT_DIR/api_refinableobj" "proxy-collision-fallback"
+run_test "unit::borrowed-parameter-lifetime" "$SCRIPT_DIR/api_refinableobj" "borrowed-parameter-lifetime"
+run_test "unit::owned-parameter-lifetime" "$SCRIPT_DIR/api_refinableobj" "owned-parameter-lifetime"
 run_test "unit::refinableobj-lsq-deriv-at-limit" "$SCRIPT_DIR/api_refinableobj" "lsq-deriv-at-limit"
 
 # --- api_optimization ---
@@ -91,6 +93,7 @@ run_test "unit::cellexplorer-dicvol-monoclinic" "$SCRIPT_DIR/api_indexing" "cell
 # --- api_powderpattern ---
 run_test "unit::heap-backed-radiation-textures" "$SCRIPT_DIR/api_powderpattern" "heap-backed-radiation-textures"
 run_test "unit::powderpattern-background" "$SCRIPT_DIR/api_powderpattern" "powderpattern-background"
+run_test "unit::background-parameter-lifetime" "$SCRIPT_DIR/api_powderpattern" "background-parameter-lifetime"
 run_test "unit::powderpattern-background-hist" "$SCRIPT_DIR/api_powderpattern" "powderpattern-background-hist"
 run_test "unit::powderpattern-background-hist-xml" "$SCRIPT_DIR/api_powderpattern" "powderpattern-background-hist-xml"
 run_test "unit::powderpattern-obs-initialized" "$SCRIPT_DIR/api_powderpattern" "powderpattern-obs-initialized"

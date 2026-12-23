@@ -368,8 +368,7 @@ void TestLsqNumObjFixSingularParOneLeft()
 void TestHeapBackedCompiledLists()
 {
    using namespace ObjCryst;
-   // The parameter's source stays alive for the lifetime of the test; safe
-   // source expiration is the separate RefinablePar migration.
+   // The compiled descriptor list may outlive both optimizer and source.
    auto source=make_ref<LinearLsqModel>();
    ObjCryst::ref<RefinableObj> compiled;
    {
@@ -398,6 +397,9 @@ void TestHeapBackedCompiledLists()
    CheckNearAbs(source->GetPar((long)0).GetValue(),.75,1e-6,"Retained optimizer alias should reach live source");
    full->SetName("retained compiled object");
    Check(full->GetName()=="retained compiled object","Retained compiled object should remain accessible");
+   source.reset();
+   Check(full->GetPar(0L).GetPointer()==nullptr && compiled->GetPar(0L).GetPointer()==nullptr,
+         "Compiled aliases must fail safely after their source model dies");
 }
 
 void TestLsqNumObjPreservesOriginalParameterNames()

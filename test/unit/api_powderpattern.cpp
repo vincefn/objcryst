@@ -53,6 +53,34 @@ void TestPowderPatternBackground()
    Check(p.GetPowderPatternCalc().numElements() == p.GetNbPoint(), "PowderPattern calc size mismatch");
 }
 
+void TestBackgroundParameterLifetime()
+{
+   using namespace ObjCryst;
+   auto bg=make_ref<PowderPatternBackground>();
+   CrystVector_REAL x(2), y(2);
+   x(0)=0.; x(1)=.1; y=10.;
+   bg->SetInterpPoints(x,y);
+   ObjCryst::ref<RefinablePar> old(&bg->GetPar(0L));
+   RefinableObj proxies;
+   proxies.AddPar(*bg,false);
+   ObjCryst::ref<RefinablePar> proxy(&proxies.GetPar(0L));
+   // Rebuilding at the same size changes logical interpolation point identity.
+   y=20.; bg->SetInterpPoints(x,y);
+   Check(old->GetPointer()==nullptr && proxy->GetPointer()==nullptr,
+         "Previous interpolation parameters and their aliases must invalidate on rebuild");
+   ObjCryst::ref<RefinablePar> resized(&bg->GetPar(0L));
+   x.resize(3); y.resize(3); x(0)=0.; x(1)=.1; x(2)=.2; y=30.;
+   bg->SetInterpPoints(x,y);
+   Check(resized->GetPointer()==nullptr,"Resizing interpolation data must invalidate old backing values");
+   ObjCryst::ref<RefinablePar> retained(&bg->GetPar(0L));
+   CheckNearAbs(retained->GetValue(),30.,1e-6,"New interpolation parameter must use current backing storage");
+   bg.reset();
+   Check(retained->GetPointer()==nullptr,"Owner destruction must invalidate remaining parameter values");
+   bool rejected=false;
+   try{retained->SetValue(31.);}catch(const ObjCrystException&){rejected=true;}
+   Check(rejected,"Expired interpolation parameter mutation must be rejected");
+}
+
 void TestPowderPatternBackgroundHist()
 {
    using namespace ObjCryst;
@@ -515,7 +543,13 @@ void TestTextureMarchDollaseDeletePhase()
 
    // Delete the middle phase: the last one must be renamed to index 1
    CrystVector_REAL before = p->GetPowderPatternCalc();
+   ObjCryst::ref<RefinablePar> deleted(&texture.GetPar("MarchCoeff_1"));
+   RefinableObj proxyHolder;
+   proxyHolder.AddPar(texture,false);
+   ObjCryst::ref<RefinablePar> deletedProxy(&proxyHolder.GetPar(deleted->GetPointer()));
    texture.DeletePhase(1);
+   Check(deleted->GetPointer()==nullptr && deletedProxy->GetPointer()==nullptr,
+         "Deleting a texture phase must invalidate retained parameter and aliases");
    Check(texture.GetNbPhase() == 2, "DeletePhase did not remove the phase");
    Check(texture.GetNbPar() == nbPar - 5, "DeletePhase did not remove the 5 phase parameters");
    CheckNearAbs(texture.GetMarchCoeff(1), 0.8, 1e-6, "DeletePhase removed the wrong phase");
@@ -1118,8 +1152,8 @@ bool CountReleasedPar(ObjCryst::RefinablePar*)
    return false;
 }
 
-// Sub-objects discarded by PowderPatternDiffraction::SetProfile() and
-// PowderPatternBackground::SetInterpPoints() must go through the release hooks.
+// Profiles still use their legacy release hook. Background parameters use
+// intrusive list ownership and expire independently of descriptor retention.
 void TestPowderPatternReleaseHook()
 {
    using namespace ObjCryst;
@@ -1160,7 +1194,7 @@ void TestPowderPatternReleaseHook()
       x(2) = 8.0 * DEG2RAD;
       y = 6;
       bg.SetInterpPoints(x, y);
-      Check(gNbReleasedPar > nbPar0, "SetInterpPoints should release the previous parameters");
+      Check(gNbReleasedPar == nbPar0, "Intrusive parameter memberships bypass the legacy release hook");
    }
    SetReleaseObjHook(RefinableParReleaseHook(0));
 }
@@ -1178,6 +1212,7 @@ int main(int argc, char* argv[])
    const std::string testName = argv[1];
 
    if(testName == "powderpattern-background") TestPowderPatternBackground();
+   else if(testName == "background-parameter-lifetime") TestBackgroundParameterLifetime();
    else if(testName == "powderpattern-background-hist") TestPowderPatternBackgroundHist();
    else if(testName == "powderpattern-background-hist-xml") TestPowderPatternBackgroundHistXML();
    else if(testName == "powderpattern-obs-initialized") TestPowderPatternObsInitialized();

@@ -325,6 +325,7 @@ ScatteringCorr(data),mNbReflUsed(0)
 
 TextureMarchDollase::~TextureMarchDollase()
 {
+   InvalidateOwnedParValues();
    // The texture owns its phases. Destroy their widgets before the base class
    // releases the associated RefinablePar objects (as in DeletePhase).
    while(mPhaseRegistry.GetNb()>0)
@@ -424,16 +425,21 @@ void TextureMarchDollase::DeletePhase(const unsigned int i)
    if(i>=this->GetNbPhase())
       throw ObjCrystException("TextureMarchDollase::DeletePhase(): invalid phase index");
    TexturePhaseMarchDollase *phase=&(mPhaseRegistry.GetObj(i));
-   RefinablePar *pars[5]={&(this->GetPar(&(phase->mFraction))),
-                          &(this->GetPar(&(phase->mMarchCoeff))),
-                          &(this->GetPar(&(phase->mH))),
-                          &(this->GetPar(&(phase->mK))),
-                          &(this->GetPar(&(phase->mL)))};
-   for(unsigned int j=0;j<5;j++) this->RemovePar(pars[j]);
-   // Delete the phase (and its widgets) before its parameters
+   ref<RefinablePar> pars[5]={ref<RefinablePar>(&GetPar(&phase->mFraction)),
+                             ref<RefinablePar>(&GetPar(&phase->mMarchCoeff)),
+                             ref<RefinablePar>(&GetPar(&phase->mH)),
+                             ref<RefinablePar>(&GetPar(&phase->mK)),
+                             ref<RefinablePar>(&GetPar(&phase->mL))};
+   for(auto& par:pars)
+   {
+      InvalidateOwnedParValue(par->GetPointer());
+      par->InvalidateValue();
+      RemovePar(par.get());
+   }
+   // Delete the phase (and its widgets) before our local parameter handles
+   // release. Retained descriptors can inspect metadata, but not dead values.
    mPhaseRegistry.DeRegister(*phase);
    delete phase;
-   for(unsigned int j=0;j<5;j++) ReleaseObj(pars[j]);
    // Rename the parameters of the following phases so that their
    // suffix keeps matching their index
    for(unsigned int k=i;k<this->GetNbPhase();k++)
@@ -808,6 +814,7 @@ ScatteringCorr(data),mNbReflUsed(0)
 
 TextureEllipsoid::~TextureEllipsoid()
 {
+   InvalidateOwnedParValues();
    #ifdef __WX__CRYST__
    if(mpWXCrystObj!=0)
    {

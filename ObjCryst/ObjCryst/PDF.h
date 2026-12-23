@@ -120,6 +120,7 @@ class PDFCrystal:public PDFPhase
    public:
       /// Constructor
       PDFCrystal(const PDF &pdf, const Crystal &cryst);
+      ~PDFCrystal() override { InvalidateOwnedParValues(); }
    private:
       /// Initialize all parameters
       void Init(const PDF &pdf, const Crystal &cryst);

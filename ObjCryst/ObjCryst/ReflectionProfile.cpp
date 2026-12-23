@@ -114,6 +114,7 @@ mAsym0(old.mAsym0),mAsym1(old.mAsym1),mAsym2(old.mAsym2)
 
 ReflectionProfilePseudoVoigt::~ReflectionProfilePseudoVoigt()
 {
+   InvalidateOwnedParValues();
    #ifdef __WX__CRYST__
    if(mpWXCrystObj!=0)
    {
@@ -503,6 +504,7 @@ mScherrerP(old.mScherrerP),mScherrerLGmix(old.mScherrerLGmix)
 
 ReflectionProfilePseudoVoigtTCH::~ReflectionProfilePseudoVoigtTCH()
 {
+   InvalidateOwnedParValues();
    #ifdef __WX__CRYST__
    if(mpWXCrystObj!=0)
    {
@@ -788,6 +790,7 @@ mPseudoVoigtEta0(old.mPseudoVoigtEta0),mPseudoVoigtEta1(old.mPseudoVoigtEta1),mA
 }
 ReflectionProfilePseudoVoigtAnisotropic::~ReflectionProfilePseudoVoigtAnisotropic()
 {
+   InvalidateOwnedParValues();
    #ifdef __WX__CRYST__
    if(mpWXCrystObj!=0)
    {
@@ -1330,6 +1333,7 @@ mpCell(old.mpCell)
 
 ReflectionProfileDoubleExponentialPseudoVoigt::~ReflectionProfileDoubleExponentialPseudoVoigt()
 {
+   InvalidateOwnedParValues();
    #ifdef __WX__CRYST__
    if(mpWXCrystObj!=0)
    {

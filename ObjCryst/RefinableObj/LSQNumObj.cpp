@@ -938,7 +938,6 @@ void LSQNumObj::PrepareRefParList(const bool copy_param)
 void LSQNumObj::PrepareRefParList(const bool copy_param,const bool verbose)
 {
    mRefParList->ResetParList();
-   mRefParList->SetDeleteRefParInDestructor(copy_param);
    for(map<RefinableObj*,unsigned int>::iterator pos=mvRefinedObjMap.begin();pos!=mvRefinedObjMap.end();++pos)
    {
       VFN_DEBUG_MESSAGE("LSQNumObj::PrepareRefParList():"<<pos->first->GetName(),4);

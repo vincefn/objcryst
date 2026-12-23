@@ -86,6 +86,7 @@ void TestMoleculeRetainedChildren()
    ObjCryst::ref<MolBondAngle> angle;
    ObjCryst::ref<MolDihedralAngle> dihedral;
    ObjCryst::ref<RigidGroup> group;
+   ObjCryst::ref<RefinablePar> removedCoordinate, remainingCoordinate;
    {
       Molecule m = MakeWaterLikeMolecule(c);
       m.AddAtom(1.,1.,1.,&m.GetAtom(0).GetScatteringPower(),"O4",false);
@@ -104,7 +105,19 @@ void TestMoleculeRetainedChildren()
       group.reset(m.GetRigidGroupList().front());
       Check(atom->ref_count()==6,"Atom held by molecule, bond, angle, dihedral, group and external ref");
       Check(group->ref_count()==2,"Group held by molecule and external reference");
+      removedCoordinate=&m.GetPar(&atom->X());
+      remainingCoordinate=&m.GetPar(&m.GetAtom(1).X());
+      const std::string removedName=removedCoordinate->GetName();
+      const auto saved=m.CreateParamSet("topology test");
       m.RemoveAtom(*atom,false);
+      Check(removedCoordinate->ref_count()==1 && !removedCoordinate->GetPointer(),
+            "Atom removal drops membership and invalidates the coordinate");
+      Check(removedCoordinate->GetName()==removedName,"Removed coordinate retains its name");
+      bool staleSet=false;
+      try {m.RestoreParamSet(saved);} catch(const ObjCrystException&) {staleSet=true;}
+      Check(staleSet,"Old snapshot cannot restore a changed parameter list");
+      m.SaveParamSet(saved);
+      m.RestoreParamSet(saved);
       Check(m.GetAtomList().size()==3,"RemoveAtom updates membership");
       Check(m.GetBondList().empty() && m.GetBondAngleList().empty() && m.GetDihedralAngleList().empty(),
             "RemoveAtom detaches incident restraints");
@@ -118,6 +131,8 @@ void TestMoleculeRetainedChildren()
       m.RemoveRigidGroup(*group,false);
       Check(group->ref_count()==1 && group->size()==1,"Detached group retains its atoms");
    }
+   Check(!remainingCoordinate->GetPointer() && !remainingCoordinate->GetName().empty(),
+         "Molecule destruction expires surviving coordinate parameters and retains metadata");
    Check(!atom->HasMolecule() && !bond->GetAtom2().HasMolecule(),"Molecule destruction detaches surviving atoms");
    Check(!angle->HasMolecule() && !dihedral->HasMolecule(),"Retained restraints remain detached");
    atom->SetX(-1.);

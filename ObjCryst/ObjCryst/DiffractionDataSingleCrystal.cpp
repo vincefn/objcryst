@@ -102,6 +102,7 @@ mHasObservedData(old.mHasObservedData),mRadiation(make_ref<Radiation>(*old.mRadi
 
 DiffractionDataSingleCrystal::~DiffractionDataSingleCrystal()
 {
+   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("DiffractionDataSingleCrystal::~DiffractionDataSingleCrystal()",5)
    this->RemoveSubRefObj(*mRadiation);
    gDiffractionDataSingleCrystalRegistry.DeRegister(*this);

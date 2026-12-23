@@ -316,6 +316,7 @@ mpZMoveMinimizer(0)
 
 ZScatterer::~ZScatterer()
 {
+   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ZScatterer::~ZScatterer():("<<mName<<")",5)
    // Expire backlinks before releasing structural ownership.
    mAtomParentLifetime.reset();
@@ -2824,6 +2825,7 @@ GlobalScatteringPower::GlobalScatteringPower(const GlobalScatteringPower& old):m
 
 GlobalScatteringPower::~GlobalScatteringPower()
 {
+   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("GlobalScatteringPower::~GlobalScatteringPower():"<<mName,5)
    mpZScatterer.reset();
 }

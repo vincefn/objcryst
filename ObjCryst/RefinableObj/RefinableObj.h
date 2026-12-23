@@ -31,6 +31,7 @@
 #include <list>
 #include <map>
 #include <set>
+#include <memory>
 
 #include "ObjCryst/CrystVector/CrystVector.h"
 #include "ObjCryst/ObjCryst/General.h"
@@ -141,6 +142,8 @@ class RefinableObjClock
 {
    public:
       RefinableObjClock();
+      /// A copy begins with the same tick, but no links or observers.
+      RefinableObjClock(const RefinableObjClock&);
       ~RefinableObjClock();
       bool operator< (const RefinableObjClock &rhs)const;
       bool operator<=(const RefinableObjClock &rhs)const;
@@ -179,6 +182,11 @@ class RefinableObjClock
       /// is a mutable list since reporting to parent clocks does not change
       /// the vlaue of the clock.
       mutable std::set<RefinableObjClock*> mvParent;
+      // Lazily allocated lifetime notification for parameters. The token is
+      // a separate resource, not a second strong counter for a model object.
+      std::shared_ptr<RefinableObjClock*> mLifetime;
+      std::shared_ptr<RefinableObjClock*> GetLifetime();
+      friend class RefinablePar;
 };
 
 /** Restraint: generic class for a restraint of a given model. This
@@ -268,6 +276,22 @@ class RefinablePar:public Restraint
       */
       RefinablePar(const RefinablePar &ref);
       virtual ~RefinablePar();
+      RefinablePar& operator=(const RefinablePar&);
+      /** Allocate an independent scalar. All descriptor copies and proxies
+       * share its lifetime and can use it after a containing list is removed.
+       * Borrowed scalar constructors/Init instead require the storage owner
+       * to invalidate before expiration or reallocation.
+       */
+      void InitOwnedValue(const string &name, REAL value,
+                     const REAL min, const REAL max, const RefParType *type,
+                     RefParDerivStepModel derivMode=REFPAR_DERIV_STEP_RELATIVE,
+                     const bool hasLimits=true, const bool isFixed=false,
+                     const bool isUsed=true, const bool isPeriodic=false,
+                     const REAL humanScale=1., REAL period=1.);
+      /// Invalidate a borrowed backing value for all copies and proxies.
+      /// Call before its storage is released/reallocated, not just on removal
+      /// from an alias list. Metadata remains accessible after invalidation.
+      void InvalidateValue() noexcept;
       /** \brief Constructor
       *\par name: the name of the parameter
       *\par refPar: the address of the refined parameter
@@ -318,7 +342,9 @@ class RefinablePar:public Restraint
 
          /** Access to a const pointer to the refined value
          *
-         * This can be used to identify the parameter
+         * This can be used to identify the parameter. Returns nullptr for an
+         * invalidated value. The pointer is borrowed; never cache it across a
+         * storage mutation or owner destruction.
          */
          virtual const REAL* GetPointer()const;
 
@@ -489,8 +515,21 @@ class RefinablePar:public Restraint
    private:
       ///name of the refinable parameter
       string mName;
-      /// Pointer to the refinable value
-      REAL *mpValue;
+      // Each input parameter has one backing record. A copied descriptor can
+      // have independent metadata but shares the same value-validity record.
+      struct ValueState
+      {
+         explicit ValueState(REAL* p) : value(p) {}
+         explicit ValueState(REAL v) : value(&owned), owned(v), ownsValue(true) {}
+         REAL *value;
+         REAL owned=0.;
+         bool ownsValue=false;
+         bool declared=false;
+      };
+      std::shared_ptr<ValueState> mValueState;
+      virtual const std::shared_ptr<ValueState>& SharedValueState() const noexcept;
+      virtual const RefinablePar& MetadataSource() const noexcept;
+      REAL& RequireValue() const;
       /// Hard lower and upper limits.
       REAL mMin,mMax;
       /// Does the refinable parameter need limits (min and max) ?
@@ -532,8 +571,7 @@ class RefinablePar:public Restraint
       #endif
       /// Is there a clock associated with this parameter ? If yes, then it must Click() it
       /// each time it is modified
-         bool mHasAssignedClock;
-         RefinableObjClock* mpClock;
+         std::shared_ptr<RefinableObjClock*> mClockState;
 
    #ifdef __WX__CRYST__
    public:
@@ -546,6 +584,7 @@ class RefinablePar:public Restraint
       WXFieldRefPar * mpWXFieldRefPar;
    #endif
    friend class RefinableObj;
+   friend class RefinableParProxy;
 };
 
 /** A refinable parameter alias with a local name and delegated attributes/value.
@@ -556,7 +595,9 @@ class RefinablePar:public Restraint
 class RefinableParProxy: public RefinablePar
 {
    public:
+      /// srcPar must be heap-backed; the proxy retains it.
       RefinableParProxy(RefinablePar &srcPar, const string &proxyName);
+      RefinableParProxy& operator=(const RefinableParProxy&)=delete;
       ~RefinableParProxy();
 
       REAL GetValue()const;
@@ -603,7 +644,9 @@ class RefinableParProxy: public RefinablePar
       void SetLimitsRelative(const REAL min, const REAL max);
       void SetLimitsProportional(const REAL min, const REAL max);
    private:
-      RefinablePar *mpSrcPar;
+      const std::shared_ptr<ValueState>& SharedValueState() const noexcept override;
+      const RefinablePar& MetadataSource() const noexcept override;
+      ref<RefinablePar> mpSrcPar;
       string mProxyName;
 };
 /** Base class for options
@@ -940,22 +983,24 @@ class RefinableObj : public IntrusiveBase
       /// Access all parameters in the order they were inputed,
       /// skipping fixed parameters. Must call PrepareForRefinement() before !
       const RefinablePar& GetParNotFixed(const long i)const;
-      /** Add a refinable parameter. The parameter is copied, so
-      * it need only be allocated temporarily.
-      *
-      * \deprecated Use the next function, which supplies the parameter as
-      * a pointer, and avoids a useless copy.
+      /** Add a refinable parameter descriptor copy. The descriptor may be
+      * a stack temporary. The first model to declare a borrowed scalar this
+      * way tracks its lifetime, independent of list membership. Copying an
+      * already declared or independently owned scalar shares its backing state.
       * \note: if a parameter is added and its name is already used by another,
       * its name will be automatically appended with an ~
       */
       void AddPar(const RefinablePar &newRefPar);
-      /** Add a refinable parameter. The parameter is \e not copied, so
-      * it should be allocated in the heap.
+      /** Retain a parameter descriptor allocated on the heap. The first
+      * declaration of a borrowed scalar is tracked by this model, as for
+      * AddPar(const RefinablePar&). For explicitly external storage, pass
+      * trackBorrowedValue=false and invalidate via the actual storage owner.
       *
       * \note: if a parameter is added and its name is already used by another,
       * its name will be automatically appended with an ~
       */
       void AddPar(RefinablePar *newRefPar);
+      void AddPar(RefinablePar *newRefPar, bool trackBorrowedValue);
       /** Add all the parameters in another RefinableObj.
       *
       * \param copyParam: if false (default), then parameters are not copied
@@ -979,7 +1024,7 @@ class RefinableObj : public IntrusiveBase
       *
       * This returns an iterator to the next parameter in the vector.
       */
-      vector<RefinablePar *>::iterator RemovePar(RefinablePar *refPar);
+      vector<ref<RefinablePar>>::iterator RemovePar(RefinablePar *refPar);
 
       virtual void Print() const;
 
@@ -1222,9 +1267,9 @@ class RefinableObj : public IntrusiveBase
          */
          virtual std::map<RefinablePar*, CrystVector_REAL> & GetLSQ_FullDeriv(const unsigned int,std::set<RefinablePar *> &vPar);
 
-      /// Re-init the list of refinable parameters, removing all parameters.
-      /// This does \e not delete the RefinablePar if
-      /// RefinableObj::mDeleteRefParInDestructor is false
+      /// Re-init the list of refinable parameters, releasing membership refs.
+      /// This does not invalidate backing storage; call InvalidateOwnedParValues
+      /// before changing the underlying model's storage when needed.
       void ResetParList();
 
       /** \brief Output to stream in well-formed XML
@@ -1286,11 +1331,8 @@ class RefinableObj : public IntrusiveBase
          virtual void GetGeneGroup(const RefinableObj &obj,
                                    CrystVector_uint & groupIndex,
                                    unsigned int &firstGroup) const;
-      /** Set this object not to delete its list of parameters when destroyed.
-      *
-      * This is used for the RefinableObj in algorithms objects (OptimizationObj),
-      * which only hold copies of parameters from the refined objects.
-      */
+      /** Legacy compatibility shim. All parameter lists now release their
+       * own strong references; no deletion flag is needed. */
       void SetDeleteRefParInDestructor(const bool b);
       /** What was the last time a RefinablePar was added/removed ?
       *
@@ -1336,6 +1378,15 @@ class RefinableObj : public IntrusiveBase
       void AddSubRefObj(RefinableObj &);
       /// \internal Remove an object in the registry of used objects.
       void RemoveSubRefObj(RefinableObj &);
+      /// Invalidate every borrowed value first declared by this model. Call
+      /// at the start of derived destruction, or before storage reallocation.
+      void InvalidateOwnedParValues() noexcept;
+      /// Invalidate all declarations (even removed descriptors) for a single
+      /// storage address that is about to disappear.
+      void InvalidateOwnedParValue(const REAL *value) noexcept;
+      /// Explicitly track borrowed storage. AddPar does this automatically
+      /// for first declarations unless external borrowing was requested.
+      void TrackOwnedParValue(const RefinablePar&);
 
       /// \internal Add an option for this parameter
       void AddOption(RefObjOpt *opt);
@@ -1348,8 +1399,11 @@ class RefinableObj : public IntrusiveBase
       ///Name for this RefinableObject. Should be unique, at least in the same scope.+
       string mName;
       // Parameters
-         /// Vector of pointers to the refinable parameters
-         vector<RefinablePar *> mvpRefPar;
+         /// Each membership entry owns a single reference to its descriptor.
+         vector<ref<RefinablePar>> mvpRefPar;
+         // Weak records cover prior descriptors no longer in the list too.
+         // A compiled alias list does not own the source values.
+         vector<std::weak_ptr<RefinablePar::ValueState>> mDeclaredParValues;
       // Restraints
          /// Vector of pointers to the restraints for this object. This excludes
          /// all RefinablePar declared in RefinableObj::mpRefPar, which also
@@ -1387,10 +1441,6 @@ class RefinableObj : public IntrusiveBase
          /// to options allocated by the object, to have a simple global access to
          /// all options
          ObjRegistry<RefObjOpt> mOptionRegistry;
-      /// If true (the default), then all RefinablePar will be deleted when the
-      /// the object is deleted. The opposite option (false) should only be used
-      /// in RefinableObj holding 'copies' of other objects, such as in algorithms.
-      bool mDeleteRefParInDestructor;
       /// Last time the RefinableParList was modified (a parameter added or removed).
       RefinableObjClock mRefParListClock;
       /// \internal This true is false if RefinableObj::GlobalOptRandomMove() has been called
@@ -1462,10 +1512,9 @@ extern ObjRegistry<RefinableObj> gTopRefinableObjRegistry;
 * ScatteringPower or PowderPatternComponent), and \c typeid(*p) to get its dynamic type.
 * \note The hook can be called from the destructor of the owner, so it must not
 * access the owner.
-* \note A RefinablePar points to a value stored in its owner (RefinablePar::mpValue),
-* which may be destroyed or reallocated when the parameter is released (e.g. after
-* PowderPatternBackground::SetInterpPoints()). If a RefinablePar hook takes over
-* a parameter, it must make sure the parameter is not used anymore.
+* \note RefinablePar memberships now use intrusive references and do not call
+* legacy release hooks. Their backing values are separately invalidated by the
+* actual storage owner when necessary.
 * \note The hook must not throw. There is one global hook per base type, which should be set
 * once (it is not thread-safe). SetReleaseObjHook() returns the previous hook, if any.
 * To restore the default behaviour, pass a typed null pointer, e.g.
