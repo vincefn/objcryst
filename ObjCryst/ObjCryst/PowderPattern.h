@@ -21,6 +21,8 @@
 
 #include <utility>
 #include <list>
+#include <memory>
+#include <vector>
 #include <string>
 
 #include "ObjCryst/CrystVector/CrystVector.h"
@@ -1075,10 +1077,9 @@ class PowderPattern : public RefinableObj
          REAL STOL2Pixel(const REAL stol)const;
       /// Find peaks in the pattern
       PeakList FindPeaks(const float dmin=2.0,const float maxratio=0.01,const unsigned int maxpeak=100);
-      /// Access the scale factors (see PowderPattern::mScaleFactor)
-      const CrystVector_REAL &GetScaleFactor() const;
-      /// Access the scale factors (see PowderPattern::mScaleFactor)
-      CrystVector_REAL &GetScaleFactor();
+      /// Return a snapshot of the scale factors in component order.
+      /// Use SetScaleFactor() to change an individual factor.
+      CrystVector_REAL GetScaleFactor() const;
       /** Export powder pattern & crystal structure in Fullprof format.
       *
       * This will create two files - the .pcr file (including the crystal structure
@@ -1204,12 +1205,11 @@ class PowderPattern : public RefinableObj
       // Components of the powder pattern
          /// The components (crystalline phases, background,...) of the powder pattern
          ObjRegistry<PowderPatternComponent> mPowderPatternComponentRegistry;
-         /// The scale factors for each component. For unscalable phases,
-         /// this is set to 1 (constant).
-         ///
-         /// This is mutable because generally we use the 'best' scale factor, but
-         /// it should not be...
-         mutable CrystVector_REAL mScaleFactor;
+         /// One stable address per component, in registry order. Each scale
+         /// descriptor borrows its component's independently allocated value.
+         std::vector<std::unique_ptr<REAL>> mScaleFactors;
+         REAL& ScaleFactorValue(const int i) const;
+         void RemoveScaleFactor(const int i);
 
       /// Mu*R parameter for cylinder absorption correction
       REAL mMuR;

@@ -8,6 +8,7 @@
 #include <sstream>
 #include <string>
 #include <tuple>
+#include <vector>
 
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/DiffractionDataSingleCrystal.h"
@@ -232,6 +233,76 @@ void TestPowderPatternDiffraction()
    Check(p.GetNbPowderPatternComponent() == 1, "PowderPatternDiffraction component not added");
    Check(phase->GetNbRefl() > 0, "PowderPatternDiffraction reflection list is empty");
    Check(p.GetPowderPatternCalc().max() > 0, "PowderPattern diffraction calc is empty");
+}
+
+void TestPowderPatternScaleFactorLifetime()
+{
+   using namespace ObjCryst;
+   Crystal crystal = MakePbso4Crystal();
+   auto pattern = make_ref<PowderPattern>();
+   std::vector<PowderPatternComponent*> components;
+   std::vector<ObjCryst::ref<RefinablePar>> scales;
+   for(int i=0;i<24;++i)
+   {
+      auto* phase = new PowderPatternDiffraction;
+      phase->SetName("phase_"+std::to_string(i));
+      phase->SetCrystal(crystal);
+      pattern->AddPowderPatternComponent(*phase);
+      pattern->SetScaleFactor(i,i+1.);
+      components.push_back(phase);
+      scales.emplace_back(&pattern->GetPar("Scale_"+phase->GetName()));
+   }
+   auto* background = new PowderPatternBackground;
+   pattern->AddPowderPatternComponent(*background);
+   Check(pattern->GetNbPowderPatternComponent()==25,"All components must be added beyond the old slot limit");
+   const CrystVector_REAL snapshot=pattern->GetScaleFactor();
+   Check(snapshot.numElements()==25,"Scale snapshot must match component count");
+   for(int i=0;i<24;++i)
+      CheckNearAbs(scales[i]->GetValue(),i+1.,0.,"Adding components must preserve all existing scales");
+
+   RefinableObj proxies;
+   proxies.AddPar(*pattern,false);
+   constexpr int middle=8;
+   scales[middle]->SetIsFixed(false);
+   const std::string removedName=scales[middle]->GetName();
+   const REAL *nextValue=scales[middle+1]->GetPointer();
+   pattern->RemovePowderPatternComponent(*components[middle]);
+   ReleaseObj(components[middle]);
+   Check(scales[middle]->GetPointer()==nullptr,"Removing a phase must invalidate its scale");
+   Check(scales[middle]->GetName()==removedName && !scales[middle]->IsFixed(),
+         "The removed scale descriptor must retain its metadata");
+   bool invalidMutation=false;
+   try{scales[middle]->SetValue(5.);}catch(const ObjCrystException&){invalidMutation=true;}
+   Check(invalidMutation,"Removed scale must reject value mutation");
+   const auto &proxy=proxies.GetPar(proxies.GetNbPar()-24+middle);
+   Check(proxy.GetPointer()==nullptr,"Compiled scale aliases must invalidate on removal");
+   Check(&pattern->GetPowderPatternComponent(middle)==components[middle+1],
+         "Removing a phase must shift registry positions");
+   Check(&pattern->GetPar(scales[middle+1]->GetName())==scales[middle+1].get()
+         && scales[middle+1]->GetPointer()==nextValue,
+         "Moving a phase's index must preserve its scale descriptor and address");
+   CheckNearAbs(pattern->GetScaleFactor(middle),middle+2.,0.,"Moved scale must keep its value");
+   CheckNearAbs(pattern->GetScaleFactor(*components[23]),24.,0.,"Last phase must retain its scale");
+
+   pattern->RemovePowderPatternComponent(23);
+   ReleaseObj(background);
+   pattern->RemovePowderPatternComponent(22);
+   ReleaseObj(components.back());
+   Check(scales.back()->GetPointer()==nullptr,"Removing the final phase must invalidate its scale");
+   bool invalidIndex=false;
+   try{pattern->GetScaleFactor(22);}catch(const ObjCrystException&){invalidIndex=true;}
+   Check(invalidIndex,"Removed scale index must be out of range");
+
+   auto* replacement = new PowderPatternDiffraction;
+   replacement->SetName("replacement");
+   replacement->SetCrystal(crystal);
+   pattern->AddPowderPatternComponent(*replacement);
+   CheckNearAbs(pattern->GetScaleFactor(*replacement),1.,0.,"Replacement phase must receive a fresh scale");
+   Check(scales[middle]->GetPointer()==nullptr && scales.back()->GetPointer()==nullptr,
+         "A new scale must never reactivate a removed descriptor");
+   CheckNearAbs(snapshot(23),24.,0.,"A previous scale snapshot must be independent of component edits");
+   pattern.reset();
+   Check(scales[middle+1]->GetPointer()==nullptr,"Pattern destruction must invalidate remaining scales");
 }
 
 void TestPowderPatternFitScaleBeginOptimization()
@@ -1217,6 +1288,7 @@ int main(int argc, char* argv[])
    else if(testName == "powderpattern-background-hist-xml") TestPowderPatternBackgroundHistXML();
    else if(testName == "powderpattern-obs-initialized") TestPowderPatternObsInitialized();
    else if(testName == "powderpattern-diffraction") TestPowderPatternDiffraction();
+   else if(testName == "powderpattern-scale-factor-lifetime") TestPowderPatternScaleFactorLifetime();
    else if(testName == "powderpattern-fit-scale-begin-optimization") TestPowderPatternFitScaleBeginOptimization();
    else if(testName == "powderpattern-diffraction-mur") TestPowderPatternDiffractionMuRAbsorption();
    else if(testName == "powderpattern-linear-polar-rate") TestPowderPatternLinearPolarRateRecalc();

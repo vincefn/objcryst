@@ -1733,7 +1733,6 @@ void PowderPatternBackground::XMLInput(istream &is,const XMLCrystTag &tagg)
          if(this->GetParentPowderPattern().GetRadiation().GetWavelengthType()!=WAVELENGTH_TOF)
             bckgd2Theta*= DEG2RAD;
          this->SetInterpPoints(bckgd2Theta,bckgd);
-         this->InitRefParList();
          //read closing tag
          XMLCrystTag junkEndTag(is);
       }
@@ -2278,7 +2277,7 @@ void PowderPattern::XMLOutput(ostream &os,int indent)const
       XMLCrystTag tagg("PowderPatternComponent",false,true);
       {
          stringstream ss;
-         ss<<mScaleFactor(j);
+         ss<<this->GetScaleFactor(j);
          tagg.AddAttribute("Scale",ss.str());
       }
       tagg.AddAttribute("Name",mPowderPatternComponentRegistry.GetObj(j).GetName());
@@ -2444,8 +2443,9 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
             }
             if("Name"==tag.GetAttributeName(i)) name=tag.GetAttributeValue(i);
          }
-         this->AddPowderPatternComponent(gPowderPatternComponentRegistry.GetObj(name));
-         mScaleFactor(mPowderPatternComponentRegistry.GetNb()-1)=scale;
+         auto &component=gPowderPatternComponentRegistry.GetObj(name);
+         this->AddPowderPatternComponent(component);
+         this->SetScaleFactor(component,scale);
          VFN_DEBUG_MESSAGE("->Adding Component :"<<name<<"with scale="<<scale,8);
          continue;
       }
