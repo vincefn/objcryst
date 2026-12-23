@@ -40,6 +40,9 @@ IMPROVEMENTS
   * Clamp limited params to within their bounds before refinement
 
 BUG FIXES
+  * CIF import: use the list of symmetry operators for non-standard space group
+    settings (e.g. shifted origin), also reading the current
+    _space_group_symop_operation_xyz tag (PR #119)
   * Fix TextureEllipsoid implementation
   * Fix single-crystal simulation crashing when showing simulated data or when
     grouped reflection modes are enabled, and add regression tests for the

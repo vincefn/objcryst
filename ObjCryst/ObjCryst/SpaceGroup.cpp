@@ -27,6 +27,7 @@
 
 #include "cctbx/sgtbx/space_group.h"
 #include "cctbx/sgtbx/brick.h"
+#include "cctbx/sgtbx/rot_mx_info.h"
 #include "cctbx/miller/sym_equiv.h"
 #include <boost/rational.hpp>
 
@@ -177,6 +178,13 @@ void AsymmetricUnit::SetSpaceGroup(const SpaceGroup &spg)
        <<"     0 <= y <= "<< mYmax<<endl
        <<"     0 <= z <= "<< mZmax<<endl<<endl;
    #else
+   if(spg.GetCCTbxSpg().match_tabulated_settings().number()==0)
+   {// cctbx::sgtbx::brick is only available for tabulated settings
+    // (not e.g. with a non-standard origin): use the whole unit cell
+      mXmin=0;mYmin=0;mZmin=0;
+      mXmax=1;mYmax=1;mZmax=1;
+      return;
+   }
    const cctbx::sgtbx::brick b(spg.GetCCTbxSpg().type());
    #ifdef __DEBUG__
    cout<<"->>Parallelepipedic Asymmetric Unit, from cctbx::sgtbx::brick:"<<endl
@@ -627,15 +635,36 @@ void SpaceGroup::InitSpaceGroup(const string &spgId)
       //initialize asymmetric unit
       mAsymmetricUnit.SetSpaceGroup(*this);
 
+      // A setting which is not tabulated can occur e.g. when the space group
+      // is built from a CIF list of symmetry operators with a non-standard origin.
+      const cctbx::sgtbx::space_group_symbols tabsymbols=this->GetCCTbxSpg().match_tabulated_settings();
+      const bool isTabulated= tabsymbols.number()!=0;
+
       mUniqueAxisId=0;
       if(  (this->GetCCTbxSpg().type().number() >2)
          &&(this->GetCCTbxSpg().type().number() <16))
       {
-         string ch=this->GetCCTbxSpg().match_tabulated_settings().hall();
-         if(ch.find("x")!=std::string::npos) {mUniqueAxisId=0;}
+         if(isTabulated)
+         {
+            string ch=tabsymbols.hall();
+            if(ch.find("x")!=std::string::npos) {mUniqueAxisId=0;}
+            else
+               if(ch.find("y")!=std::string::npos) {mUniqueAxisId=1;}
+               else mUniqueAxisId=2;
+         }
          else
-            if(ch.find("y")!=std::string::npos) {mUniqueAxisId=1;}
-            else mUniqueAxisId=2;
+         {// Use the direction of the 2-fold axis
+            mUniqueAxisId=2;
+            for(unsigned int i=0;i<this->GetCCTbxSpg().n_smx();i++)
+            {
+               const cctbx::sgtbx::rot_mx_info info(this->GetCCTbxSpg().smx(i).r());
+               if(std::abs(info.type())!=2) continue;
+               const scitbx::vec3<int> ev=info.ev();
+               if((ev[1]==0)&&(ev[2]==0)) mUniqueAxisId=0;
+               else if((ev[0]==0)&&(ev[2]==0)) mUniqueAxisId=1;
+               break;
+            }
+         }
       }
 
       mNbSym    =this->GetCCTbxSpg().n_smx();
@@ -657,11 +686,27 @@ void SpaceGroup::InitSpaceGroup(const string &spgId)
       throw invalid_argument(emsg);
    }
 
-   mExtension=this->GetCCTbxSpg().match_tabulated_settings().extension();
-
-   // Force using the H-M symbol
-   if(mExtension=='\0') mId=this->GetCCTbxSpg().match_tabulated_settings().hermann_mauguin();
-   else                 mId=this->GetCCTbxSpg().match_tabulated_settings().hermann_mauguin()+":"+mExtension;
+   const cctbx::sgtbx::space_group_symbols tabsymbols=this->GetCCTbxSpg().match_tabulated_settings();
+   if(tabsymbols.number()!=0)
+   {
+      mExtension=tabsymbols.extension();
+      // Force using the H-M symbol
+      if(mExtension=='\0') mId=tabsymbols.hermann_mauguin();
+      else                 mId=tabsymbols.hermann_mauguin()+":"+mExtension;
+   }
+   else
+   {// Not a tabulated setting (e.g. non-standard origin): use the universal H-M symbol,
+    // which includes the change-of-basis, e.g. 'P 32 2 1 (a,b,c-1/3)'
+      mExtension='\0';
+      switch(mSpgNumber)
+      {// Rhombohedral space groups: hexagonal or rhombohedral axes ?
+         case 146: case 148: case 155: case 160: case 161: case 166: case 167:
+            mExtension = (mNbTrans==3) ? 'H' : 'R';
+            break;
+         default: break;
+      }
+      mId=this->GetCCTbxSpg().type().universal_hermann_mauguin_symbol();
+   }
 
    // Store rotation matrices & translation vectors
    mvTrans.resize(mNbTrans);

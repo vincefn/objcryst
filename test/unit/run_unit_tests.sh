@@ -50,6 +50,8 @@ run_test "unit::cif-import" "$SCRIPT_DIR/api_cif" "cif-import"
 run_test "unit::cif-data-fields" "$SCRIPT_DIR/api_cif" "cif-data-fields"
 run_test "unit::cif-coordinate-conversion" "$SCRIPT_DIR/api_cif" "cif-coordinate-conversion"
 run_test "unit::cif-truncated-values" "$SCRIPT_DIR/api_cif" "cif-truncated-values"
+run_test "unit::cif-symop-origin" "$SCRIPT_DIR/api_cif" "cif-symop-origin"
+run_test "unit::spacegroup-nonstandard-origin" "$SCRIPT_DIR/api_cif" "spacegroup-nonstandard-origin"
 
 # --- api_refinableobj ---
 run_test "unit::refinableobj-proxy-one-parent-prefix" "$SCRIPT_DIR/api_refinableobj" "proxy-one-parent-prefix"
