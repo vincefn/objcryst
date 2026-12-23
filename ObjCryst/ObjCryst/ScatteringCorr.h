@@ -54,6 +54,13 @@ class ScatteringCorr
       virtual void CalcCorr() const=0;
       /// The associated ScatteringData object
       const ScatteringData *mpData;
+      /// Return the associated data or report that this correction was detached.
+      const ScatteringData& RequireData() const;
+   private:
+      // Called by the owner before releasing heap-backed correction objects.
+      friend class PowderPatternDiffraction;
+      void DetachData() noexcept { mpData=nullptr; }
+   protected:
       /// The vector of correction to intensities.
       mutable CrystVector_REAL mCorr;
       /// The clock marking the last time the correction was calculated

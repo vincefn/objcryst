@@ -55,7 +55,7 @@ ObjRegistry<DiffractionDataSingleCrystal>
    gDiffractionDataSingleCrystalRegistry("Global DiffractionDataSingleCrystal Registry");
 
 DiffractionDataSingleCrystal::DiffractionDataSingleCrystal(const bool regist):
-mHasObservedData(false),mScaleFactor(1.)
+mHasObservedData(false),mScaleFactor(1.),mRadiation(make_ref<Radiation>())
 {
    VFN_DEBUG_MESSAGE("DiffractionDataSingleCrystal::DiffractionDataSingleCrystal()",5)
    this->InitRefParList();
@@ -63,10 +63,10 @@ mHasObservedData(false),mScaleFactor(1.)
    if(regist) gDiffractionDataSingleCrystalRegistry.Register(*this);
    if(regist) gTopRefinableObjRegistry.Register(*this);
    mClockMaster.AddChild(mClockScaleFactor);
-   this->AddSubRefObj(mRadiation);
+   this->AddSubRefObj(*mRadiation);
 }
 DiffractionDataSingleCrystal::DiffractionDataSingleCrystal(Crystal &cryst,const bool regist):
-mHasObservedData(false),mScaleFactor(1.)
+mHasObservedData(false),mScaleFactor(1.),mRadiation(make_ref<Radiation>())
 {
    VFN_DEBUG_MESSAGE("DiffractionDataSingleCrystal::DiffractionDataSingleCrystal()",5)
    this->InitRefParList();
@@ -75,12 +75,12 @@ mHasObservedData(false),mScaleFactor(1.)
    if(regist) gDiffractionDataSingleCrystalRegistry.Register(*this);
    if(regist) gTopRefinableObjRegistry.Register(*this);
    mClockMaster.AddChild(mClockScaleFactor);
-   this->AddSubRefObj(mRadiation);
+   this->AddSubRefObj(*mRadiation);
 }
 
 DiffractionDataSingleCrystal::DiffractionDataSingleCrystal(const DiffractionDataSingleCrystal &old):
 ScatteringData(old),
-mHasObservedData(old.mHasObservedData),mRadiation(old.mRadiation)
+mHasObservedData(old.mHasObservedData),mRadiation(make_ref<Radiation>(*old.mRadiation))
 {
    mObsIntensity=old.mObsIntensity;
    // Keep a copy as squared F(hkl), to enable fourier maps
@@ -97,12 +97,13 @@ mHasObservedData(old.mHasObservedData),mRadiation(old.mRadiation)
    gDiffractionDataSingleCrystalRegistry.Register(*this);
    gTopRefinableObjRegistry.Register(*this);
    mClockMaster.AddChild(mClockScaleFactor);
-   this->AddSubRefObj(mRadiation);
+   this->AddSubRefObj(*mRadiation);
 }
 
 DiffractionDataSingleCrystal::~DiffractionDataSingleCrystal()
 {
    VFN_DEBUG_MESSAGE("DiffractionDataSingleCrystal::~DiffractionDataSingleCrystal()",5)
+   this->RemoveSubRefObj(*mRadiation);
    gDiffractionDataSingleCrystalRegistry.DeRegister(*this);
    gTopRefinableObjRegistry.DeRegister(*this);
 }
@@ -1085,12 +1086,12 @@ std::map<RefinablePar*, CrystVector_REAL> & DiffractionDataSingleCrystal::GetLSQ
    return this->GetIcalc_FullDeriv(vPar);
 }
 
-const Radiation& DiffractionDataSingleCrystal::GetRadiation()const { return mRadiation;}
-Radiation& DiffractionDataSingleCrystal::GetRadiation() { return mRadiation;}
+const Radiation& DiffractionDataSingleCrystal::GetRadiation()const { return *mRadiation;}
+Radiation& DiffractionDataSingleCrystal::GetRadiation() { return *mRadiation;}
 void DiffractionDataSingleCrystal::SetRadiationType(const RadiationType radiation)
 {
    VFN_DEBUG_MESSAGE("DiffractionDataSingleCrystal::SetRadiationType():End",5)
-   mRadiation.SetRadiationType(radiation);
+   mRadiation->SetRadiationType(radiation);
 }
 
 void DiffractionDataSingleCrystal::SetWavelength(const REAL lambda)

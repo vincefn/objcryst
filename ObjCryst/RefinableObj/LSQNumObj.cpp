@@ -63,44 +63,44 @@ LSQNumObj::~LSQNumObj()
 
 void LSQNumObj::SetParIsFixed(const string& parName,const bool fix)
 {
-   if(mRefParList.GetNbPar()==0) this->PrepareRefParList();
-   mRefParList.SetParIsFixed(parName,fix);
+   if(mRefParList->GetNbPar()==0) this->PrepareRefParList();
+   mRefParList->SetParIsFixed(parName,fix);
 }
 void LSQNumObj::SetParIsFixed(const RefParType *type,const bool fix)
 {
-   if(mRefParList.GetNbPar()==0) this->PrepareRefParList();
-   mRefParList.SetParIsFixed(type,fix);
+   if(mRefParList->GetNbPar()==0) this->PrepareRefParList();
+   mRefParList->SetParIsFixed(type,fix);
 }
 
 void LSQNumObj::SetParIsFixed(RefinablePar &par,const bool fix)
 {
-   if(mRefParList.GetNbPar()==0) this->PrepareRefParList();
-   mRefParList.GetPar(par.GetPointer()).SetIsFixed(fix);
+   if(mRefParList->GetNbPar()==0) this->PrepareRefParList();
+   mRefParList->GetPar(par.GetPointer()).SetIsFixed(fix);
 }
 
 void LSQNumObj::SetParIsFixed(RefinableObj &obj,const bool fix)
 
 {
-   if(mRefParList.GetNbPar()==0) this->PrepareRefParList();
+   if(mRefParList->GetNbPar()==0) this->PrepareRefParList();
    for(unsigned int i=0;i<obj.GetNbPar();++i)
       this->SetParIsFixed(obj.GetPar(i),fix);
 }
 
 void LSQNumObj::UnFixAllPar()
 {
-   if(mRefParList.GetNbPar()==0) this->PrepareRefParList();
-   mRefParList.UnFixAllPar();
+   if(mRefParList->GetNbPar()==0) this->PrepareRefParList();
+   mRefParList->UnFixAllPar();
 }
 
 void LSQNumObj::SetParIsUsed(const string& parName,const bool use)
 {
-   if(mRefParList.GetNbPar()==0) this->PrepareRefParList();
-   mRefParList.SetParIsUsed(parName,use);
+   if(mRefParList->GetNbPar()==0) this->PrepareRefParList();
+   mRefParList->SetParIsUsed(parName,use);
 }
 void LSQNumObj::SetParIsUsed(const RefParType *type,const bool use)
 {
-   if(mRefParList.GetNbPar()==0) this->PrepareRefParList();
-   mRefParList.SetParIsUsed(type,use);
+   if(mRefParList->GetNbPar()==0) this->PrepareRefParList();
+   mRefParList->SetParIsUsed(type,use);
 }
 
 void LSQNumObj::Refine (int nbCycle,bool useLevenbergMarquardt,
@@ -129,21 +129,21 @@ void LSQNumObj::Refine (int nbCycle,bool useLevenbergMarquardt,
 
    if(!silent) cout << "LSQNumObj::Refine():Beginning "<<endl;
    //Prepare for refinement (get non-fixed parameters)
-      if(mRefParList.GetNbPar()==0) this->PrepareRefParList();
-      mRefParList.PrepareForRefinement();
-      //if(!silent) mRefParList.Print();
-      if(mRefParList.GetNbPar()==0) throw ObjCrystException("LSQNumObj::Refine():no parameter to refine !");
+      if(mRefParList->GetNbPar()==0) this->PrepareRefParList();
+      mRefParList->PrepareForRefinement();
+      //if(!silent) mRefParList->Print();
+      if(mRefParList->GetNbPar()==0) throw ObjCrystException("LSQNumObj::Refine():no parameter to refine !");
       // Clamp limited params to within their limits
-      for(long i=0;i<mRefParList.GetNbParNotFixed();i++)
+      for(long i=0;i<mRefParList->GetNbParNotFixed();i++)
       {
-         RefinablePar &par=mRefParList.GetParNotFixed(i);
+         RefinablePar &par=mRefParList->GetParNotFixed(i);
          if(!par.IsLimited()) continue;
          if(par.GetValue()<par.GetMin()) par.MutateTo(par.GetMin());
          else if(par.GetValue()>par.GetMax()) par.MutateTo(par.GetMax());
       }
 
    //variables
-      long nbVar=mRefParList.GetNbParNotFixed();
+      long nbVar=mRefParList->GetNbParNotFixed();
       const long nbObs=mObs.numElements();
       CrystVector_REAL calc,calc0,calc1,tmpV1,tmpV2;
       CrystMatrix_REAL M(nbVar,nbVar);
@@ -161,15 +161,15 @@ void LSQNumObj::Refine (int nbCycle,bool useLevenbergMarquardt,
    this->CalcChiSquare();
    mvRwHistory.clear();
    //store old values
-   mIndexValuesSetInitial=mRefParList.CreateParamSet("LSQ Refinement-Initial Values");
-   mIndexValuesSetLast=mRefParList.CreateParamSet("LSQ Refinement-Last Cycle Values");
+   mIndexValuesSetInitial=mRefParList->CreateParamSet("LSQ Refinement-Initial Values");
+   mIndexValuesSetLast=mRefParList->CreateParamSet("LSQ Refinement-Last Cycle Values");
    TAU_PROFILE_STOP(timer1);
    //refine
    for(int cycle=1 ; cycle <=nbCycle;cycle++)
    {
       TAU_PROFILE_START(timer2);
       const REAL ChisSqPreviousCycle=mChiSq;
-      mRefParList.SaveParamSet(mIndexValuesSetLast);// end of last cycle
+      mRefParList->SaveParamSet(mIndexValuesSetLast);// end of last cycle
       if(!silent) cout << "LSQNumObj::Refine():Cycle#"<< cycle <<endl;
       //initial value of function
          calc0=this->GetLSQCalc();
@@ -194,9 +194,9 @@ void LSQNumObj::Refine (int nbCycle,bool useLevenbergMarquardt,
       for(i=0;i<nbVar;i++)
       {
          //:NOTE: Real design matrix is the transposed of the one computed here
-         //if(!silent) cout << "........." << mRefParList.GetParNotFixed(i).GetName() <<endl;
+         //if(!silent) cout << "........." << mRefParList->GetParNotFixed(i).GetName() <<endl;
 
-         tmpV1=this->GetLSQDeriv(mRefParList.GetParNotFixed(i));
+         tmpV1=this->GetLSQDeriv(mRefParList->GetParNotFixed(i));
          pTmp1=tmpV1.data();
          //cout <<"deriv#"<<i<<":"<<FormatHorizVector<REAL>(tmpV1,10,8);
          for(j=0;j<nbObs;j++) *pTmp2++ = *pTmp1++;
@@ -205,8 +205,8 @@ void LSQNumObj::Refine (int nbCycle,bool useLevenbergMarquardt,
       this->GetLSQ_FullDeriv();
       for(i=0;i<nbVar;i++)
       {
-         pTmp1=mLSQ_FullDeriv[&(mRefParList.GetParNotFixed(i))].data();
-         //if(i>=(nbVar-2)) cout<<__FILE__<<":"<<__LINE__<<":"<<(mRefParList.GetParNotFixed(i)).GetName()<<"size="<<mLSQ_FullDeriv[&(mRefParList.GetParNotFixed(i))].size()<<":"<<mLSQ_FullDeriv[&(mRefParList.GetParNotFixed(i))]<<endl;
+         pTmp1=mLSQ_FullDeriv[&(mRefParList->GetParNotFixed(i))].data();
+         //if(i>=(nbVar-2)) cout<<__FILE__<<":"<<__LINE__<<":"<<(mRefParList->GetParNotFixed(i)).GetName()<<"size="<<mLSQ_FullDeriv[&(mRefParList->GetParNotFixed(i))].size()<<":"<<mLSQ_FullDeriv[&(mRefParList->GetParNotFixed(i))]<<endl;
          for(j=0;j<nbObs;j++) *pTmp2++ = *pTmp1++;
       }
       #endif
@@ -275,18 +275,18 @@ void LSQNumObj::Refine (int nbCycle,bool useLevenbergMarquardt,
        // Check for singular values
          for(i=0;i<nbVar;i++)
          {
-            //cout<<__FILE__<<":"<<__LINE__<<":"<<i<<":"<<mRefParList.GetParNotFixed(i).GetName()<<":"<<mRefParList.GetParNotFixed(i).GetPointer()<<":"<<M(i,i)<<endl;
+            //cout<<__FILE__<<":"<<__LINE__<<":"<<i<<":"<<mRefParList->GetParNotFixed(i).GetName()<<":"<<mRefParList->GetParNotFixed(i).GetPointer()<<":"<<M(i,i)<<endl;
             if( (M(i,i) < 1e-20)||(ISNAN_OR_INF(M(i,i)))) //:TODO: Check what value to use as a limit
             {
                if(!silent) cout << "LSQNumObj::Refine() Singular parameter !"
                                     << "(null derivate in all points) : "<<M(i,i)<<":"
-                                    << mRefParList.GetParNotFixed(i).GetName() << endl;
+                                    << mRefParList->GetParNotFixed(i).GetName() << endl;
                /*
                if(!silent)
                {
                   for(i=0;i<nbVar;i++)
                   {
-                     tmpV1=this->GetLSQDeriv(mRefParList.GetParNotFixed(i));
+                     tmpV1=this->GetLSQDeriv(mRefParList->GetParNotFixed(i));
                      cout <<"deriv#"<<i<<":"<<FormatHorizVector<REAL>(tmpV1,10,8);
                   }
                }
@@ -295,14 +295,14 @@ void LSQNumObj::Refine (int nbCycle,bool useLevenbergMarquardt,
                if(!silent) cout << " and re-start cycle..";
                if(!silent) cout << endl;
                const long nbVarOld=nbVar;
-               mRefParList.GetParNotFixed(i).SetIsFixed(true);
-               mRefParList.PrepareForRefinement();
-               nbVar=mRefParList.GetNbParNotFixed();
+               mRefParList->GetParNotFixed(i).SetIsFixed(true);
+               mRefParList->PrepareForRefinement();
+               nbVar=mRefParList->GetNbParNotFixed();
                if(nbVar<1)
                {
-                  mRefParList.RestoreParamSet(mIndexValuesSetInitial);
+                  mRefParList->RestoreParamSet(mIndexValuesSetInitial);
                   if(callBeginEndOptimization) this->EndOptimization();
-                  if(!silent) mRefParList.Print();
+                  if(!silent) mRefParList->Print();
                   throw ObjCrystException("LSQNumObj::Refine(): no parameter left after fixing singular ones...");
                }
                N.resize(nbVar,nbVar);
@@ -576,7 +576,7 @@ void LSQNumObj::Refine (int nbCycle,bool useLevenbergMarquardt,
          catch(long svix)
          {
             cout << "LSQNumObj::Refine(): WARNING : Singular Matrix !!!";
-            cout << "With refinable parameter: " << mRefParList.GetParNotFixed(svix).Name() <<endl;
+            cout << "With refinable parameter: " << mRefParList->GetParNotFixed(svix).Name() <<endl;
             cout << "LSQNumObj::Refine(): Automatically fixing parameter and re-start cycle..";              cout << endl;
             {
                CrystMatrix_REAL Mtmp;
@@ -584,9 +584,9 @@ void LSQNumObj::Refine (int nbCycle,bool useLevenbergMarquardt,
                Mtmp /= 1e14;
                cout << Mtmp << endl << endl;
             }
-            mRefParList.GetParNotFixed(svix).IsFixed()=true;
-            mRefParList.PrepareForRefinement();
-            nbVar=mRefParList.NbGetParNotFixed();
+            mRefParList->GetParNotFixed(svix).IsFixed()=true;
+            mRefParList->PrepareForRefinement();
+            nbVar=mRefParList->NbGetParNotFixed();
             M.resize(nbVar,nbVar);
             N.resize(nbVar,nbVar);
             B.resize(nbVar);
@@ -615,14 +615,14 @@ void LSQNumObj::Refine (int nbCycle,bool useLevenbergMarquardt,
       /// Applying new computed values :TODO: & Check if a limit has been hit
          for(i=0;i<nbVar;i++)
          {
-            //const REAL oldvalue=mRefParList.GetParNotFixed(i).GetValue();
+            //const REAL oldvalue=mRefParList->GetParNotFixed(i).GetValue();
             //const REAL expected=oldvalue+deltaVar(i);
-            mRefParList.GetParNotFixed(i).Mutate(deltaVar(i));
-            //const REAL newvalue=mRefParList.GetParNotFixed(i).GetValue();
+            mRefParList->GetParNotFixed(i).Mutate(deltaVar(i));
+            //const REAL newvalue=mRefParList->GetParNotFixed(i).GetValue();
          }
 
       //for statistics...
-         //mRefParList.Print();
+         //mRefParList->Print();
          calc=this->GetLSQCalc();
          //Chi^2
          {
@@ -636,7 +636,7 @@ void LSQNumObj::Refine (int nbCycle,bool useLevenbergMarquardt,
             {
                if(mChiSq > (oldChiSq*1.0001))
                {
-                  mRefParList.RestoreParamSet(mIndexValuesSetLast);
+                  mRefParList->RestoreParamSet(mIndexValuesSetLast);
                   increaseMarquardt=true;
                   if(!silent)
                   {
@@ -648,9 +648,9 @@ void LSQNumObj::Refine (int nbCycle,bool useLevenbergMarquardt,
                   if(marquardt>1e4)
                   {
                      // :TODO: Revert to previous parameters. Or initial ?
-                     mRefParList.RestoreParamSet(mIndexValuesSetLast);
+                     mRefParList->RestoreParamSet(mIndexValuesSetLast);
                      if(callBeginEndOptimization) this->EndOptimization();
-                     //if(!silent) mRefParList.Print();
+                     //if(!silent) mRefParList->Print();
                      return;
                      //throw ObjCrystException("LSQNumObj::Refine():Levenberg-Marquardt diverging !");
                   }
@@ -674,19 +674,19 @@ void LSQNumObj::Refine (int nbCycle,bool useLevenbergMarquardt,
 
          //Sigmas
             if(nbObs==nbVar)
-               for(i=0;i<nbVar;i++) mRefParList.GetParNotFixed(i).SetSigma(0);
+               for(i=0;i<nbVar;i++) mRefParList->GetParNotFixed(i).SetSigma(0);
             else
-               for(i=0;i<nbVar;i++) mRefParList.GetParNotFixed(i).SetSigma(sqrt(N(i,i)*mChiSq/(nbObs-nbVar)));
+               for(i=0;i<nbVar;i++) mRefParList->GetParNotFixed(i).SetSigma(sqrt(N(i,i)*mChiSq/(nbObs-nbVar)));
          //Correlations :TODO: re-compute M and N if using Levenberg-Marquardt
          mCorrelMatrix.resize(nbVar,nbVar);
          mvVarCovar.clear();
 
          for(i=0;i<nbVar;i++)
          {
-            RefinablePar *pi=&(mRefParList.GetParNotFixed(i));
+            RefinablePar *pi=&(mRefParList->GetParNotFixed(i));
             for(j=0;j<nbVar;j++)
             {
-               RefinablePar *pj=&(mRefParList.GetParNotFixed(j));
+               RefinablePar *pj=&(mRefParList->GetParNotFixed(j));
                mCorrelMatrix(i,j)=sqrt(N(i,j)*N(i,j)/N(i,i)/N(j,j));
                if(nbObs!=nbVar)
                mvVarCovar[make_pair(pi,pj)]=N(i,j)*mChiSq/(nbObs-nbVar);
@@ -733,9 +733,9 @@ bool LSQNumObj::SafeRefine(std::list<RefinablePar*> vnewpar, std::list<const Ref
    mWeight=this->GetLSQWeight();
 
    //Prepare for refinement (get non-fixed parameters)
-   if(mRefParList.GetNbPar()==0) this->PrepareRefParList();
-   mRefParList.PrepareForRefinement();
-   if(mRefParList.GetNbPar()==0) throw ObjCrystException("LSQNumObj::SafeRefine():no parameter to refine !");
+   if(mRefParList->GetNbPar()==0) this->PrepareRefParList();
+   mRefParList->PrepareForRefinement();
+   if(mRefParList->GetNbPar()==0) throw ObjCrystException("LSQNumObj::SafeRefine():no parameter to refine !");
 
    this->CalcChiSquare();
    const REAL chi2_0 = mChiSq;
@@ -766,7 +766,7 @@ bool LSQNumObj::SafeRefine(std::list<RefinablePar*> vnewpar, std::list<const Ref
    }
    if(diverged)
    {
-      mRefParList.RestoreParamSet(mIndexValuesSetInitial);
+      mRefParList->RestoreParamSet(mIndexValuesSetInitial);
       for(std::list<RefinablePar*>::iterator pos=vnewpar.begin(); pos!=vnewpar.end(); pos++)
       {
          this->SetParIsFixed(**pos, true);
@@ -865,9 +865,9 @@ map<RefinableObj*,unsigned int>& LSQNumObj::GetRefinedObjMap()
 }
 
 
-RefinableObj& LSQNumObj::GetCompiledRefinedObj(){return mRefParList;}
+RefinableObj& LSQNumObj::GetCompiledRefinedObj(){return *mRefParList;}
 
-const RefinableObj& LSQNumObj::GetCompiledRefinedObj()const{return mRefParList;}
+const RefinableObj& LSQNumObj::GetCompiledRefinedObj()const{return *mRefParList;}
 
 void LSQNumObj::SetUseSaveFileOnEachCycle(bool yesOrNo)
 {
@@ -884,17 +884,17 @@ void LSQNumObj::PrintRefResults() const
    //:TODO:
    //this->PrepareRefParList(); activate this when PrepareRefParList() will be more savy
    cout << "Results after last refinement :(" ;
-   cout << mRefParList.GetNbParNotFixed()<< " non-fixed parameters)"<<endl;
+   cout << mRefParList->GetNbParNotFixed()<< " non-fixed parameters)"<<endl;
    cout << "Variable information : Initial, last cycle , current values and sigma"<<endl;
-   for (int i=0;i<mRefParList.GetNbPar();i++)
+   for (int i=0;i<mRefParList->GetNbPar();i++)
    {
-      if( (true==mRefParList.GetPar(i).IsFixed())
-            || (false == mRefParList.GetPar(i).IsUsed()) ) continue;
-      cout << FormatString(mRefParList.GetPar(i).GetName(),30) << "  " ;
-      cout << FormatFloat((mRefParList.GetParamSet(mIndexValuesSetInitial))(i)*mRefParList.GetPar(i).GetHumanScale(),15,8) << "  " ;
-      cout << FormatFloat((mRefParList.GetParamSet(mIndexValuesSetLast))(i)*mRefParList.GetPar(i).GetHumanScale(),15,8) << "  " ;
-      cout << FormatFloat(mRefParList.GetPar(i).GetHumanValue(),15,8) << "  " ;
-      cout << FormatFloat(mRefParList.GetPar(i).GetHumanSigma(),15,8) << "  " ;
+      if( (true==mRefParList->GetPar(i).IsFixed())
+            || (false == mRefParList->GetPar(i).IsUsed()) ) continue;
+      cout << FormatString(mRefParList->GetPar(i).GetName(),30) << "  " ;
+      cout << FormatFloat((mRefParList->GetParamSet(mIndexValuesSetInitial))(i)*mRefParList->GetPar(i).GetHumanScale(),15,8) << "  " ;
+      cout << FormatFloat((mRefParList->GetParamSet(mIndexValuesSetLast))(i)*mRefParList->GetPar(i).GetHumanScale(),15,8) << "  " ;
+      cout << FormatFloat(mRefParList->GetPar(i).GetHumanValue(),15,8) << "  " ;
+      cout << FormatFloat(mRefParList->GetPar(i).GetHumanSigma(),15,8) << "  " ;
       //cout << FormatFloat(mRefParList(i).DerivStep(),16,12) << "  ";
       //cout << varNames[i] << "  " << var0(i) << "  " << varLast(i)
       //cout<< "  " << varCurrent(i)<< "  " << sigmaValues(i)<<endl;
@@ -937,16 +937,15 @@ void LSQNumObj::PrepareRefParList(const bool copy_param)
 
 void LSQNumObj::PrepareRefParList(const bool copy_param,const bool verbose)
 {
-   mRefParList.ResetParList();
+   mRefParList->ResetParList();
+   mRefParList->SetDeleteRefParInDestructor(copy_param);
    for(map<RefinableObj*,unsigned int>::iterator pos=mvRefinedObjMap.begin();pos!=mvRefinedObjMap.end();++pos)
    {
       VFN_DEBUG_MESSAGE("LSQNumObj::PrepareRefParList():"<<pos->first->GetName(),4);
       //mRecursiveRefinedObjList.GetObj(i).Print();
-      mRefParList.AddPar(*(pos->first),copy_param,verbose);
+      mRefParList->AddPar(*(pos->first),copy_param,verbose);
    }
-   //mRefParList.Print();
-   if(copy_param) mRefParList.SetDeleteRefParInDestructor(true);
-   else mRefParList.SetDeleteRefParInDestructor(false);
+   //mRefParList->Print();
 }
 
 const CrystVector_REAL& LSQNumObj::GetLSQCalc() const
@@ -1028,10 +1027,10 @@ const CrystVector_REAL& LSQNumObj::GetLSQDeriv(RefinablePar&par)
 
 const std::map<RefinablePar*,CrystVector_REAL>& LSQNumObj::GetLSQ_FullDeriv()
 {
-   long nbVar=mRefParList.GetNbParNotFixed();
+   long nbVar=mRefParList->GetNbParNotFixed();
    std::set<RefinablePar*> vPar;
    for(unsigned int i=0;i<nbVar;++i)
-      vPar.insert(&(mRefParList.GetParNotFixed(i)));
+      vPar.insert(&(mRefParList->GetParNotFixed(i)));
    mLSQ_FullDeriv.clear();
    unsigned long nb=0;// full length of derivative vector
    for(map<RefinableObj*,unsigned int>::iterator pos=mvRefinedObjMap.begin();pos!=mvRefinedObjMap.end();++pos)

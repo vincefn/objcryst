@@ -86,8 +86,7 @@ mLastOptimTime(0)
       srand(time(NULL));
       need_initRandomSeed=false;
    }
-   // We only copy parameters, so do not delete them !
-   mRefParList.SetDeleteRefParInDestructor(false);
+   // The compiled list owns its copied parameter descriptors.
    VFN_DEBUG_EXIT("OptimizationObj::OptimizationObj()",5)
 }
 
@@ -112,8 +111,7 @@ mLastOptimTime(0)
       srand(time(NULL));
       need_initRandomSeed=false;
    }
-   // We only copy parameters, so do not delete them !
-   mRefParList.SetDeleteRefParInDestructor(false);
+   // The compiled list owns its copied parameter descriptors.
    VFN_DEBUG_EXIT("OptimizationObj::OptimizationObj()",5)
 }
 
@@ -138,8 +136,7 @@ mLastOptimTime(0)
       srand(time(NULL));
       need_initRandomSeed=false;
    }
-   // We only copy parameters, so do not delete them !
-   mRefParList.SetDeleteRefParInDestructor(false);
+   // The compiled list owns its copied parameter descriptors.
 
    for(unsigned int i=0;i<old.mRefinedObjList.GetNb();i++)
       this->AddRefinableObj(old.mRefinedObjList.GetObj(i));
@@ -158,19 +155,19 @@ void OptimizationObj::RandomizeStartingConfig()
 {
    VFN_DEBUG_ENTRY("OptimizationObj::RandomizeStartingConfig()",5)
    this->PrepareRefParList();
-   for(int j=0;j<mRefParList.GetNbParNotFixed();j++)
+   for(int j=0;j<mRefParList->GetNbParNotFixed();j++)
    {
-      if(true==mRefParList.GetParNotFixed(j).IsLimited())
+      if(true==mRefParList->GetParNotFixed(j).IsLimited())
       {
-         const REAL min=mRefParList.GetParNotFixed(j).GetMin();
-         const REAL max=mRefParList.GetParNotFixed(j).GetMax();
-         mRefParList.GetParNotFixed(j).MutateTo(min+(max-min)*(rand()/(REAL)RAND_MAX) );
+         const REAL min=mRefParList->GetParNotFixed(j).GetMin();
+         const REAL max=mRefParList->GetParNotFixed(j).GetMax();
+         mRefParList->GetParNotFixed(j).MutateTo(min+(max-min)*(rand()/(REAL)RAND_MAX) );
       }
-      else if(true==mRefParList.GetParNotFixed(j).IsPeriodic())
-             mRefParList.GetParNotFixed(j).
-                Mutate(mRefParList.GetParNotFixed(j).GetPeriod()*rand()/(REAL)RAND_MAX);
+      else if(true==mRefParList->GetParNotFixed(j).IsPeriodic())
+             mRefParList->GetParNotFixed(j).
+                Mutate(mRefParList->GetParNotFixed(j).GetPeriod()*rand()/(REAL)RAND_MAX);
    }
-      //else cout << mRefParList.GetParNotFixed(j).Name() <<" Not limited :-(" <<endl;
+      //else cout << mRefParList->GetParNotFixed(j).Name() <<" Not limited :-(" <<endl;
    VFN_DEBUG_EXIT("OptimizationObj::RandomizeStartingConfig()",5)
 }
 
@@ -296,7 +293,7 @@ void OptimizationObj::AddRefinableObj(RefinableObj &obj)
 RefinableObj& OptimizationObj::GetFullRefinableObj(const bool rebuild)
 {
    if(rebuild) this->PrepareRefParList();
-   return mRefParList;
+   return *mRefParList;
 }
 
 const string& OptimizationObj::GetName()const { return mName;}
@@ -310,7 +307,7 @@ void OptimizationObj::RestoreBestConfiguration()
 {
    //:TODO: check list of refinableObj has not changed, and the list of
    // RefPar has not changed in all sub-objects.
-   if(mBestParSavedSetIndex>0) mRefParList.RestoreParamSet(mBestParSavedSetIndex);
+   if(mBestParSavedSetIndex>0) mRefParList->RestoreParamSet(mBestParSavedSetIndex);
 }
 
 bool OptimizationObj::IsOptimizing()const{return mIsOptimizing;}
@@ -434,7 +431,7 @@ long OptimizationObj::GetParamSetCost(const unsigned int i) const
 
 void OptimizationObj::RestoreParamSet(const unsigned int i, const bool update_display)
 {
-   mRefParList.RestoreParamSet(this->GetParamSetIndex(i));
+   mRefParList->RestoreParamSet(this->GetParamSetIndex(i));
    if(update_display) this->UpdateDisplay();
 }
 
@@ -447,16 +444,16 @@ void OptimizationObj::PrepareRefParList()
    // or has any object been added/removed ?
       RefinableObjClock clock;
       GetRefParListClockRecursive(mRecursiveRefinedObjList,clock);
-   if(  (clock>mRefParList.GetRefParListClock())
-      ||(mRecursiveRefinedObjList.GetRegistryClock()>mRefParList.GetRefParListClock()) )
+   if(  (clock>mRefParList->GetRefParListClock())
+      ||(mRecursiveRefinedObjList.GetRegistryClock()>mRefParList->GetRefParListClock()) )
    {
       VFN_DEBUG_MESSAGE("OptimizationObj::PrepareRefParList():Rebuild list",6)
-      mRefParList.ResetParList();
-      mRefParList.EraseAllParamSet();
+      mRefParList->ResetParList();
+      mRefParList->EraseAllParamSet();
       for(int i=0;i<mRecursiveRefinedObjList.GetNb();i++)
-         mRefParList.AddPar(mRecursiveRefinedObjList.GetObj(i),true);
+         mRefParList->AddPar(mRecursiveRefinedObjList.GetObj(i),true);
       mvSavedParamSet.clear();
-      mBestParSavedSetIndex=mRefParList.CreateParamSet("Best Configuration");
+      mBestParSavedSetIndex=mRefParList->CreateParamSet("Best Configuration");
       mvSavedParamSet.push_back(make_pair(mBestParSavedSetIndex,mBestCost));
 
       mMainTracker.ClearTrackers();
@@ -492,7 +489,7 @@ void OptimizationObj::PrepareRefParList()
    }
    // Prepare for refinement, ie get the list of not fixed parameters,
    // and prepare the objects...
-   mRefParList.PrepareForRefinement();
+   mRefParList->PrepareForRefinement();
    for(int i=0;i<mRecursiveRefinedObjList.GetNb();i++)
       mRecursiveRefinedObjList.GetObj(i).PrepareForRefinement();
    VFN_DEBUG_EXIT("OptimizationObj::PrepareRefParList()",6)
@@ -739,7 +736,7 @@ void MonteCarloObj::Optimize(long &nbStep,const bool silent,const REAL finalcost
    mMutexStopAfterCycle.Unlock();
    #endif
 
-   mRefParList.RestoreParamSet(mBestParSavedSetIndex);
+   mRefParList->RestoreParamSet(mBestParSavedSetIndex);
    this->EndOptimization();
    (*fpObjCrystInformUser)((boost::format("Finished Optimization, final cost=%12.2f (dt=%.1fs)") % this->GetLogLikelihood() % chrono.seconds()).str());
 
@@ -837,7 +834,7 @@ void MonteCarloObj::MultiRunOptimize(long &nbCycle,long &nbStep,const bool silen
       if(false==mStopAfterCycle) this->UpdateDisplay();
       stringstream s;
       s<<"Run #"<<abs(nbCycle);
-      mvSavedParamSet.push_back(make_pair(mRefParList.CreateParamSet(s.str()),mCurrentCost));
+      mvSavedParamSet.push_back(make_pair(mRefParList->CreateParamSet(s.str()),mCurrentCost));
       if(!silent) cout <<"MonteCarloObj::MultiRunOptimize: Finished Run#"
                        <<abs(nbCycle)<<", Run Best Cost:"<<mCurrentCost
                        <<", Overall Best Cost:"<<mBestCost<<endl;
@@ -887,7 +884,7 @@ void MonteCarloObj::MultiRunOptimize(long &nbCycle,long &nbStep,const bool silen
    }
    mIsOptimizing=false;
 
-   mRefParList.RestoreParamSet(mBestParSavedSetIndex);
+   mRefParList->RestoreParamSet(mBestParSavedSetIndex);
 
    for(vector<pair<long,REAL> >::iterator pos=mvSavedParamSet.begin();pos!=mvSavedParamSet.end();++pos)
       if(pos->first==mBestParSavedSetIndex)
@@ -933,8 +930,8 @@ void MonteCarloObj::RunSimulatedAnnealing(long &nbStep,const bool silent,
    REAL runBestCost;
    mCurrentCost=this->GetLogLikelihood();
    runBestCost=mCurrentCost;
-   const long lastParSavedSetIndex=mRefParList.CreateParamSet("MonteCarloObj:Last parameters (SA)");
-   const long runBestIndex=mRefParList.CreateParamSet("Best parameters for current run (SA)");
+   const long lastParSavedSetIndex=mRefParList->CreateParamSet("MonteCarloObj:Last parameters (SA)");
+   const long runBestIndex=mRefParList->CreateParamSet("Best parameters for current run (SA)");
    //Report each ... cycles
       const int nbTryReport=3000;
    // Keep record of the number of accepted moves
@@ -1022,18 +1019,18 @@ void MonteCarloObj::RunSimulatedAnnealing(long &nbStep,const bool silent,
       {
          accept=1;
          mCurrentCost=cost;
-         mRefParList.SaveParamSet(lastParSavedSetIndex);
+         mRefParList->SaveParamSet(lastParSavedSetIndex);
          if(mCurrentCost<runBestCost)
          {
             accept=2;
             runBestCost=mCurrentCost;
             this->TagNewBestConfig();
             needUpdateDisplay=true;
-            mRefParList.SaveParamSet(runBestIndex);
+            mRefParList->SaveParamSet(runBestIndex);
             if(runBestCost<mBestCost)
             {
                mBestCost=mCurrentCost;
-               mRefParList.SaveParamSet(mBestParSavedSetIndex);
+               mRefParList->SaveParamSet(mBestParSavedSetIndex);
                if(!silent) cout << "Trial :" << mNbTrial
                              << " Temp="<< mTemperature
                              << " Mutation Ampl.: "<<mMutationAmplitude
@@ -1054,12 +1051,12 @@ void MonteCarloObj::RunSimulatedAnnealing(long &nbStep,const bool silent,
          {
             accept=1;
             mCurrentCost=cost;
-            mRefParList.SaveParamSet(lastParSavedSetIndex);
+            mRefParList->SaveParamSet(lastParSavedSetIndex);
             nbAcceptedMoves++;
             nbAcceptedMovesTemp++;
          }
       }
-      if(accept==0) mRefParList.RestoreParamSet(lastParSavedSetIndex);
+      if(accept==0) mRefParList->RestoreParamSet(lastParSavedSetIndex);
 
       if( (mNbTrial % nbTryReport) == 0)
       {
@@ -1101,20 +1098,20 @@ void MonteCarloObj::RunSimulatedAnnealing(long &nbStep,const bool silent,
          char strDate[40];
          strftime(strDate,sizeof(strDate),"%Y-%m-%d_%H-%M-%S",localtime(&date));//%Y-%m-%dT%H:%M:%S%Z
          char costAsChar[64];
-         if(accept!=2) mRefParList.RestoreParamSet(mBestParSavedSetIndex);
+         if(accept!=2) mRefParList->RestoreParamSet(mBestParSavedSetIndex);
          // See the comment at the equivalent site in MultiRunOptimize() above:
          // %g instead of %f + snprintf avoids a fortified-sprintf abort() on
          // an unbounded log-likelihood value.
          snprintf(costAsChar,sizeof(costAsChar),"-Cost-%g",this->GetLogLikelihood());
          saveFileName=saveFileName+(string)strDate+(string)costAsChar+(string)".xml";
          XMLCrystFileSaveGlobal(saveFileName);
-         if(accept!=2) mRefParList.RestoreParamSet(lastParSavedSetIndex);
+         if(accept!=2) mRefParList->RestoreParamSet(lastParSavedSetIndex);
       }
       if((mNbTrial%300==0)&&needUpdateDisplay)
       {
          this->UpdateDisplay();
          needUpdateDisplay=false;
-         mRefParList.RestoreParamSet(lastParSavedSetIndex);
+         mRefParList->RestoreParamSet(lastParSavedSetIndex);
       }
 
    }
@@ -1123,7 +1120,7 @@ void MonteCarloObj::RunSimulatedAnnealing(long &nbStep,const bool silent,
    {// LSQ
       if(!silent) cout<<"Beginning final LSQ refinement"<<endl;
       for(int i=0;i<mRefinedObjList.GetNb();i++) mRefinedObjList.GetObj(i).SetApproximationFlag(false);
-      mRefParList.RestoreParamSet(runBestIndex);
+      mRefParList->RestoreParamSet(runBestIndex);
       mCurrentCost=this->GetLogLikelihood();
       try {mLSQ.Refine(-50,true,true,false,0.001);}
       catch(const ObjCrystException &except){};
@@ -1136,15 +1133,15 @@ void MonteCarloObj::RunSimulatedAnnealing(long &nbStep,const bool silent,
       if(cost<mCurrentCost)
       {
          mCurrentCost=cost;
-         mRefParList.SaveParamSet(lastParSavedSetIndex);
+         mRefParList->SaveParamSet(lastParSavedSetIndex);
          if(mCurrentCost<runBestCost)
          {
             runBestCost=mCurrentCost;
-            mRefParList.SaveParamSet(runBestIndex);
+            mRefParList->SaveParamSet(runBestIndex);
             if(runBestCost<mBestCost)
             {
                mBestCost=mCurrentCost;
-               mRefParList.SaveParamSet(mBestParSavedSetIndex);
+               mRefParList->SaveParamSet(mBestParSavedSetIndex);
                if(!silent) cout << "LSQ : NEW OVERALL Best Cost="<<runBestCost<< endl;
             }
             else if(!silent) cout << " LSQ : NEW Run Best Cost="<<runBestCost<< endl;
@@ -1156,9 +1153,9 @@ void MonteCarloObj::RunSimulatedAnnealing(long &nbStep,const bool silent,
 
    mLastOptimTime=chrono.seconds();
    //Restore Best values
-   mRefParList.RestoreParamSet(runBestIndex);
-   mRefParList.ClearParamSet(runBestIndex);
-   mRefParList.ClearParamSet(lastParSavedSetIndex);
+   mRefParList->RestoreParamSet(runBestIndex);
+   mRefParList->ClearParamSet(runBestIndex);
+   mRefParList->ClearParamSet(lastParSavedSetIndex);
    mCurrentCost=this->GetLogLikelihood();
    if(!silent) this->DisplayReport();
    if(!silent) chrono.print();
@@ -1268,12 +1265,12 @@ void MonteCarloObj::RunRandomLSQMethod(long &nbCycle)
         }
     }
 
-    const long starting_point=mRefParList.CreateParamSet("MonteCarloObj:Last parameters (RANDOM-LSQ)");
-    mRefParList.SaveParamSet(starting_point);
+    const long starting_point=mRefParList->CreateParamSet("MonteCarloObj:Last parameters (RANDOM-LSQ)");
+    mRefParList->SaveParamSet(starting_point);
     mRun = 0;
     while(nbCycle!=0) {
         nbCycle--;
-        mRefParList.RestoreParamSet(starting_point);
+        mRefParList->RestoreParamSet(starting_point);
         //this->NewConfiguration();
         for(int i=0;i<mRefinedObjList.GetNb();i++) mRefinedObjList.GetObj(i).RandomizeConfiguration();
         this->UpdateDisplay();
@@ -1291,11 +1288,11 @@ void MonteCarloObj::RunRandomLSQMethod(long &nbCycle)
         //cout<<"LSQ cost: "<<mCurrentCost<<" -> "<<this->GetLogLikelihood()<<endl;
         REAL lsq_cost=this->GetLogLikelihood();
         mCurrentCost = lsq_cost;
-        //mRefParList.SaveParamSet(lsqtParSavedSetIndex);
+        //mRefParList->SaveParamSet(lsqtParSavedSetIndex);
         if(mCurrentCost<mBestCost)
         {
             mBestCost=mCurrentCost;
-            mRefParList.SaveParamSet(mBestParSavedSetIndex);
+            mRefParList->SaveParamSet(mBestParSavedSetIndex);
         }
         this->UpdateDisplay();
 
@@ -1449,14 +1446,14 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
          if((i!=(nbWorld-1))&&(i%2==0))
             for(int j=0;j<mRecursiveRefinedObjList.GetNb();j++)
                mRecursiveRefinedObjList.GetObj(j).RandomizeConfiguration();
-         worldCurrentSetIndex(i)=mRefParList.CreateParamSet();
-         mRefParList.RestoreParamSet(worldCurrentSetIndex(nbWorld-1));
+         worldCurrentSetIndex(i)=mRefParList->CreateParamSet();
+         mRefParList->RestoreParamSet(worldCurrentSetIndex(nbWorld-1));
       }
    TAU_PROFILE_STOP(timer0a);
    TAU_PROFILE_START(timer0b);
       //mNbTrial=nbSteps;;
-      const long lastParSavedSetIndex=mRefParList.CreateParamSet("MonteCarloObj:Last parameters (PT)");
-      const long runBestIndex=mRefParList.CreateParamSet("Best parameters for current run (PT)");
+      const long lastParSavedSetIndex=mRefParList->CreateParamSet("MonteCarloObj:Last parameters (PT)");
+      const long runBestIndex=mRefParList->CreateParamSet("Best parameters for current run (PT)");
       CrystVector_REAL swapPar;
    //Keep track of how many trials are accepted for each World
       CrystVector_long worldNbAcceptedMoves(nbWorld);
@@ -1465,24 +1462,24 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
       const int nbTrialsReport=3000;
    // TEST : allow GENETIC mating of configurations
       //Get gene groups list :TODO: check for missing groups
-         CrystVector_uint refParGeneGroupIndex(mRefParList.GetNbPar());
+         CrystVector_uint refParGeneGroupIndex(mRefParList->GetNbPar());
          unsigned int first=1;
          for(int i=0;i<mRecursiveRefinedObjList.GetNb();i++)
-            mRecursiveRefinedObjList.GetObj(i).GetGeneGroup(mRefParList,refParGeneGroupIndex,first);
+            mRecursiveRefinedObjList.GetObj(i).GetGeneGroup(*mRefParList,refParGeneGroupIndex,first);
          #if 0
          if(!silent)
-            for(int i=0;i<mRefParList.GetNbPar();i++)
+            for(int i=0;i<mRefParList->GetNbPar();i++)
             {
                cout << "Gene Group:"<<refParGeneGroupIndex(i)<<" :";
-               mRefParList.GetPar(i).Print();
+               mRefParList->GetPar(i).Print();
             }
          #endif
       // number of gene groups
       // to select which gene groups are exchanged in the mating
          //const unsigned int nbGeneGroup=refParGeneGroupIndex.max();
          //CrystVector_int crossoverGroupIndex(nbGeneGroup);
-         //const long parSetOffspringA=mRefParList.CreateParamSet("Offspring A");
-         //const long parSetOffspringB=mRefParList.CreateParamSet("Offspring B");
+         //const long parSetOffspringA=mRefParList->CreateParamSet("Offspring A");
+         //const long parSetOffspringB=mRefParList->CreateParamSet("Offspring B");
    // record the statistical distribution n=f(cost function) for each World
       //CrystMatrix_REAL trialsDensity(100,nbWorld+1);
       //trialsDensity=0;
@@ -1500,14 +1497,14 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
       for(int i=0;i<nbWorld;i++)
       {
          mContext=i;
-         //mRefParList.RestoreParamSet(worldCurrentSetIndex(i));
+         //mRefParList->RestoreParamSet(worldCurrentSetIndex(i));
          mMutationAmplitude=mutationAmplitude(i);
          mTemperature=simAnnealTemp(i);
          for(int j=0;j<nbTryPerWorld;j++)
          {
-            //mRefParList.SaveParamSet(lastParSavedSetIndex);
+            //mRefParList->SaveParamSet(lastParSavedSetIndex);
             TAU_PROFILE_START(timer1);
-            mRefParList.RestoreParamSet(worldCurrentSetIndex(i));
+            mRefParList->RestoreParamSet(worldCurrentSetIndex(i));
             this->NewConfiguration();
             accept=0;
             REAL cost=this->GetLogLikelihood();
@@ -1517,7 +1514,7 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
             {
                accept=1;
                currentCost(i)=cost;
-               mRefParList.SaveParamSet(worldCurrentSetIndex(i));
+               mRefParList->SaveParamSet(worldCurrentSetIndex(i));
                if(cost<runBestCost)
                {
                   accept=2;
@@ -1525,11 +1522,11 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
                   this->TagNewBestConfig();
                   needUpdateDisplay=true;
 
-                  mRefParList.SaveParamSet(runBestIndex);
+                  mRefParList->SaveParamSet(runBestIndex);
                   if(runBestCost<mBestCost)
                   {
                      mBestCost=currentCost(i);
-                     mRefParList.SaveParamSet(mBestParSavedSetIndex);
+                     mRefParList->SaveParamSet(mBestParSavedSetIndex);
                      if(!silent) cout << "->Trial :" << mNbTrial
                                    << " World="<< worldSwapIndex(i)
                                    << " Temp="<< mTemperature
@@ -1551,7 +1548,7 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
                {
                   accept=1;
                   currentCost(i)=cost;
-                  mRefParList.SaveParamSet(worldCurrentSetIndex(i));
+                  mRefParList->SaveParamSet(worldCurrentSetIndex(i));
                   worldNbAcceptedMoves(i)++;
                }
             }
@@ -1567,16 +1564,16 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
                char strDate[40];
                strftime(strDate,sizeof(strDate),"%Y-%m-%d_%H-%M-%S",localtime(&date));//%Y-%m-%dT%H:%M:%S%Z
                char costAsChar[64];
-               if(accept!=2) mRefParList.RestoreParamSet(mBestParSavedSetIndex);
+               if(accept!=2) mRefParList->RestoreParamSet(mBestParSavedSetIndex);
                // See the comment at the equivalent site in MultiRunOptimize() above:
                // %g instead of %f + snprintf avoids a fortified-sprintf abort() on
                // an unbounded log-likelihood value.
                snprintf(costAsChar,sizeof(costAsChar),"-Cost-%g",this->GetLogLikelihood());
                saveFileName=saveFileName+(string)strDate+(string)costAsChar+(string)".xml";
                XMLCrystFileSaveGlobal(saveFileName);
-               //if(accept!=2) mRefParList.RestoreParamSet(lastParSavedSetIndex);
+               //if(accept!=2) mRefParList->RestoreParamSet(lastParSavedSetIndex);
             }
-            //if(accept==0) mRefParList.RestoreParamSet(lastParSavedSetIndex);
+            //if(accept==0) mRefParList->RestoreParamSet(lastParSavedSetIndex);
             mNbTrial++;nbStep--;
             if((mNbTrial%nbTrialsReport)==0) makeReport=true;
          }//nbTryPerWorld trials
@@ -1598,7 +1595,7 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
                mMutexStopAfterCycle.Unlock();
                #endif
 
-               mRefParList.RestoreParamSet(worldCurrentSetIndex(i));
+               mRefParList->RestoreParamSet(worldCurrentSetIndex(i));
 
                #if 0
                // Report GoF values (Chi^2 / nbObs) values for all objects
@@ -1635,20 +1632,20 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
                #endif
                const REAL cost=this->GetLogLikelihood();
                if(!silent) cout<<" -> "<<cost<<endl;
-               if(cost<cost0) mRefParList.SaveParamSet(worldCurrentSetIndex(i));
+               if(cost<cost0) mRefParList->SaveParamSet(worldCurrentSetIndex(i));
             }
             //  Need to go back to optimization with approximations allowed (they are not during LSQ)
             for(int i=0;i<mRefinedObjList.GetNb();i++) mRefinedObjList.GetObj(i).SetApproximationFlag(true);
             // And recompute LLK - since they will be lower
             for(int i=nbWorld-5;i<nbWorld;i++)
             {
-               mRefParList.RestoreParamSet(worldCurrentSetIndex(i));
+               mRefParList->RestoreParamSet(worldCurrentSetIndex(i));
                const REAL cost=this->GetLogLikelihood();
                if(!silent) cout<<"LSQ2:"<<currentCost(i)<<"->"<<cost<<endl;
                if(cost<currentCost(i))
                {
                   const REAL oldcost=currentCost(i);
-                  mRefParList.SaveParamSet(worldCurrentSetIndex(i));
+                  mRefParList->SaveParamSet(worldCurrentSetIndex(i));
                   currentCost(i)=cost;
                   if(cost<runBestCost)
                   {
@@ -1656,11 +1653,11 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
                      this->TagNewBestConfig();
                      needUpdateDisplay=true;
 
-                     mRefParList.SaveParamSet(runBestIndex);
+                     mRefParList->SaveParamSet(runBestIndex);
                      if(runBestCost<mBestCost)
                      {
                         mBestCost=currentCost(i);
-                        mRefParList.SaveParamSet(mBestParSavedSetIndex);
+                        mRefParList->SaveParamSet(mBestParSavedSetIndex);
                         if(!silent) cout << "->Trial :" << mNbTrial
                                        << " World="<< worldSwapIndex(i)
                                        << " LSQ2: NEW OVERALL Best Cost="<<mBestCost<< endl;
@@ -1693,7 +1690,7 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
       for(int i=1;i<nbWorld;i++)
       {
          #if 0
-         mRefParList.RestoreParamSet(worldCurrentSetIndex(i));
+         mRefParList->RestoreParamSet(worldCurrentSetIndex(i));
          mMutationAmplitude=mutationAmplitude(i);
          cout<<i<<":"<<currentCost(i)<<":"<<this->GetLogLikelihood()<<endl;
          #endif
@@ -1703,7 +1700,7 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
          #else
          // Compare World (i-1) and World (i) with the same amplitude,
          // hence the same max likelihood error
-         mRefParList.RestoreParamSet(worldCurrentSetIndex(i-1));
+         mRefParList->RestoreParamSet(worldCurrentSetIndex(i-1));
          mMutationAmplitude=mutationAmplitude(i);
          if( log((rand()+1)/(REAL)RAND_MAX)
                 < (-(this->GetLogLikelihood()-currentCost(i))/simAnnealTemp(i)))
@@ -1716,10 +1713,10 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
                     <<" with "<< (i-1) <<"(cost="<< currentCost(i-1)<<")"<<endl;
             }
             */
-            swapPar=mRefParList.GetParamSet(worldCurrentSetIndex(i));
-            mRefParList.GetParamSet(worldCurrentSetIndex(i))=
-               mRefParList.GetParamSet(worldCurrentSetIndex(i-1));
-            mRefParList.GetParamSet(worldCurrentSetIndex(i-1))=swapPar;
+            swapPar=mRefParList->GetParamSet(worldCurrentSetIndex(i));
+            mRefParList->GetParamSet(worldCurrentSetIndex(i))=
+               mRefParList->GetParamSet(worldCurrentSetIndex(i-1));
+            mRefParList->GetParamSet(worldCurrentSetIndex(i-1))=swapPar;
             const REAL tmp=currentCost(i);
             currentCost(i)=currentCost(i-1);
             currentCost(i-1)=tmp;
@@ -1728,11 +1725,11 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
             worldSwapIndex(i-1)=tmpIndex;
             #if 0
             // Compute correct costs in the case we use maximum likelihood
-            mRefParList.RestoreParamSet(worldCurrentSetIndex(i));
+            mRefParList->RestoreParamSet(worldCurrentSetIndex(i));
             mMutationAmplitude=mutationAmplitude(i);
             currentCost(i)=this->GetLogLikelihood();
 
-            mRefParList.RestoreParamSet(worldCurrentSetIndex(i-1));
+            mRefParList->RestoreParamSet(worldCurrentSetIndex(i-1));
             mMutationAmplitude=mutationAmplitude(i-1);
             currentCost(i-1)=this->GetLogLikelihood();
             #endif
@@ -1752,21 +1749,21 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
             // Random switching of gene groups
             for(unsigned int j=0;j<nbGeneGroup;j++)
                crossoverGroupIndex(j)= (int) floor(rand()/((REAL)RAND_MAX-1)*2);
-            for(int j=0;j<mRefParList.GetNbPar();j++)
+            for(int j=0;j<mRefParList->GetNbPar();j++)
             {
                if(0==crossoverGroupIndex(refParGeneGroupIndex(j)-1))
                {
-                  mRefParList.GetParamSet(parSetOffspringA)(j)=
-                     mRefParList.GetParamSet(worldCurrentSetIndex(i))(j);
-                  mRefParList.GetParamSet(parSetOffspringB)(j)=
-                     mRefParList.GetParamSet(worldCurrentSetIndex(k))(j);
+                  mRefParList->GetParamSet(parSetOffspringA)(j)=
+                     mRefParList->GetParamSet(worldCurrentSetIndex(i))(j);
+                  mRefParList->GetParamSet(parSetOffspringB)(j)=
+                     mRefParList->GetParamSet(worldCurrentSetIndex(k))(j);
                }
                else
                {
-                  mRefParList.GetParamSet(parSetOffspringA)(j)=
-                     mRefParList.GetParamSet(worldCurrentSetIndex(k))(j);
-                  mRefParList.GetParamSet(parSetOffspringB)(j)=
-                     mRefParList.GetParamSet(worldCurrentSetIndex(i))(j);
+                  mRefParList->GetParamSet(parSetOffspringA)(j)=
+                     mRefParList->GetParamSet(worldCurrentSetIndex(k))(j);
+                  mRefParList->GetParamSet(parSetOffspringB)(j)=
+                     mRefParList->GetParamSet(worldCurrentSetIndex(i))(j);
                }
             }
             #endif
@@ -1783,29 +1780,29 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
                crossoverPoint2=tmp;
             }
             if(crossoverPoint1==crossoverPoint2) crossoverPoint2+=1;
-            for(int j=0;j<mRefParList.GetNbPar();j++)
+            for(int j=0;j<mRefParList->GetNbPar();j++)
             {
                if((refParGeneGroupIndex(j)>crossoverPoint1)&&refParGeneGroupIndex(j)<crossoverPoint2)
                {
-                  mRefParList.GetParamSet(parSetOffspringA)(j)=
-                     mRefParList.GetParamSet(worldCurrentSetIndex(i))(j);
-                  mRefParList.GetParamSet(parSetOffspringB)(j)=
-                     mRefParList.GetParamSet(worldCurrentSetIndex(k))(j);
+                  mRefParList->GetParamSet(parSetOffspringA)(j)=
+                     mRefParList->GetParamSet(worldCurrentSetIndex(i))(j);
+                  mRefParList->GetParamSet(parSetOffspringB)(j)=
+                     mRefParList->GetParamSet(worldCurrentSetIndex(k))(j);
                }
                else
                {
-                  mRefParList.GetParamSet(parSetOffspringA)(j)=
-                     mRefParList.GetParamSet(worldCurrentSetIndex(k))(j);
-                  mRefParList.GetParamSet(parSetOffspringB)(j)=
-                     mRefParList.GetParamSet(worldCurrentSetIndex(i))(j);
+                  mRefParList->GetParamSet(parSetOffspringA)(j)=
+                     mRefParList->GetParamSet(worldCurrentSetIndex(k))(j);
+                  mRefParList->GetParamSet(parSetOffspringB)(j)=
+                     mRefParList->GetParamSet(worldCurrentSetIndex(i))(j);
                }
             }
             #endif
             // Try both offspring
             for(int junk=0;junk<2;junk++)
             {
-               if(junk==0) mRefParList.RestoreParamSet(parSetOffspringA);
-               else mRefParList.RestoreParamSet(parSetOffspringB);
+               if(junk==0) mRefParList->RestoreParamSet(parSetOffspringA);
+               else mRefParList->RestoreParamSet(parSetOffspringB);
                REAL cost=this->GetLogLikelihood();
                //if(log((rand()+1)/(REAL)RAND_MAX)
                //    < (-(cost-currentCost(k))/simAnnealTemp(k)))
@@ -1813,13 +1810,13 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
                {
                   // Also exchange genes for higher-temperature World ?
                   //if(junk==0)
-                  //   mRefParList.GetParamSet(worldCurrentSetIndex(i))=
-                  //      mRefParList.GetParamSet(parSetOffspringB);
+                  //   mRefParList->GetParamSet(worldCurrentSetIndex(i))=
+                  //      mRefParList->GetParamSet(parSetOffspringB);
                   //else
-                  //   mRefParList.GetParamSet(worldCurrentSetIndex(i))=
-                  //      mRefParList.GetParamSet(parSetOffspringA);
+                  //   mRefParList->GetParamSet(worldCurrentSetIndex(i))=
+                  //      mRefParList->GetParamSet(parSetOffspringA);
                   currentCost(k)=cost;
-                  mRefParList.SaveParamSet(worldCurrentSetIndex(k));
+                  mRefParList->SaveParamSet(worldCurrentSetIndex(k));
                   //worldNbAcceptedMoves(k)++;
                   if(!silent) cout << "Accepted mating :"<<k<<"(with"<<i<<")"
                        <<" (crossoverGene1="<< crossoverPoint1<<","
@@ -1830,11 +1827,11 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
                      runBestCost=cost;
                      this->TagNewBestConfig();
                      needUpdateDisplay=true;
-                     mRefParList.SaveParamSet(runBestIndex);
+                     mRefParList->SaveParamSet(runBestIndex);
                      if(cost<mBestCost)
                      {
                         mBestCost=cost;
-                        mRefParList.SaveParamSet(mBestParSavedSetIndex);
+                        mRefParList->SaveParamSet(mBestParSavedSetIndex);
                         if(!silent) cout << "->Trial :" << mNbTrial
                           << " World="<< worldSwapIndex(k)
                           << " Temp="<< simAnnealTemp(k)
@@ -1941,7 +1938,7 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
             #endif
             for(int i=0;i<nbWorld;i++)
             {
-               //mRefParList.RestoreParamSet(worldCurrentSetIndex(i));
+               //mRefParList->RestoreParamSet(worldCurrentSetIndex(i));
                cout <<"   World :" << worldSwapIndex(i)
                     <<" Temp.: " << simAnnealTemp(i)
                     <<" Mutation Ampl.: " << mutationAmplitude(i)
@@ -1949,7 +1946,7 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
                     <<" Accepting "
                     << (int)((REAL)worldNbAcceptedMoves(i)/nbTrialsReport*100)
                     <<"% moves " <<endl;
-               //     <<"% moves " << mRefParList.GetPar("Pboccup").GetValue()<<endl;
+               //     <<"% moves " << mRefParList->GetPar("Pboccup").GetValue()<<endl;
             }
          }
          if(!silent) cout <<"Trial :" << mNbTrial << " Best Cost=" << runBestCost<< " ";
@@ -2000,7 +1997,7 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
       }
       if( (needUpdateDisplay&&(lastUpdateDisplayTime<(chrono.seconds()-1)))||(lastUpdateDisplayTime<(chrono.seconds()-10)))
       {
-         mRefParList.RestoreParamSet(runBestIndex);
+         mRefParList->RestoreParamSet(runBestIndex);
          this->UpdateDisplay();
          needUpdateDisplay=false;
          lastUpdateDisplayTime=chrono.seconds();
@@ -2026,7 +2023,7 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
    {// LSQ
       if(!silent) cout<<"Beginning final LSQ refinement"<<endl;
       for(int i=0;i<mRefinedObjList.GetNb();i++) mRefinedObjList.GetObj(i).SetApproximationFlag(false);
-      mRefParList.RestoreParamSet(runBestIndex);
+      mRefParList->RestoreParamSet(runBestIndex);
       mCurrentCost=this->GetLogLikelihood();
       try {mLSQ.Refine(-50,true,true,false,0.001);}
       catch(const ObjCrystException &except){};
@@ -2039,15 +2036,15 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
       if(cost<mCurrentCost)
       {
          mCurrentCost=cost;
-         mRefParList.SaveParamSet(lastParSavedSetIndex);
+         mRefParList->SaveParamSet(lastParSavedSetIndex);
          if(mCurrentCost<runBestCost)
          {
             runBestCost=mCurrentCost;
-            mRefParList.SaveParamSet(runBestIndex);
+            mRefParList->SaveParamSet(runBestIndex);
             if(runBestCost<mBestCost)
             {
                mBestCost=mCurrentCost;
-               mRefParList.SaveParamSet(mBestParSavedSetIndex);
+               mRefParList->SaveParamSet(mBestParSavedSetIndex);
                if(!silent) cout << "LSQ : NEW OVERALL Best Cost="<<runBestCost<< endl;
             }
             else if(!silent) cout << " LSQ : NEW Run Best Cost="<<runBestCost<< endl;
@@ -2058,9 +2055,9 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
 
    mLastOptimTime=chrono.seconds();
    //Restore Best values
-      //mRefParList.Print();
+      //mRefParList->Print();
       if(!silent) this->DisplayReport();
-      mRefParList.RestoreParamSet(runBestIndex);
+      mRefParList->RestoreParamSet(runBestIndex);
       //for(int i=0;i<mRefinedObjList.GetNb();i++) mRefinedObjList.GetObj(i).Print();
       mCurrentCost=this->GetLogLikelihood();
       if(!silent) cout<<"Run Best Cost:"<<mCurrentCost<<endl;
@@ -2072,11 +2069,11 @@ void MonteCarloObj::RunParallelTempering(long &nbStep,const bool silent,
    // Clear temporary param set
       for(int i=0;i<nbWorld;i++)
       {
-         mRefParList.ClearParamSet(worldCurrentSetIndex(i));
+         mRefParList->ClearParamSet(worldCurrentSetIndex(i));
          //mvSavedParamSet.push_back(make_pair(worldCurrentSetIndex(i),currentCost(i)));
       }
-      mRefParList.ClearParamSet(lastParSavedSetIndex);
-      mRefParList.ClearParamSet(runBestIndex);
+      mRefParList->ClearParamSet(lastParSavedSetIndex);
+      mRefParList->ClearParamSet(runBestIndex);
    TAU_PROFILE_STOP(timerN);
 }
 

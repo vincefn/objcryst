@@ -1371,7 +1371,7 @@ void DiffractionDataSingleCrystal::XMLOutput(ostream &os,int indent)const
    this->GetPar("Scale factor").XMLOutput(os,"Scale factor",indent);
    os <<endl;
 
-   mRadiation.XMLOutput(os,indent);
+   mRadiation->XMLOutput(os,indent);
    os <<endl;
 
    this->GetPar(&mGlobalBiso).XMLOutput(os,"globalBiso",indent);
@@ -1501,7 +1501,7 @@ void DiffractionDataSingleCrystal::XMLInput(istream &is,const XMLCrystTag &tagg)
             }
          }
       }
-      if("Radiation"==tag.GetName()) mRadiation.XMLInput(is,tag);
+      if("Radiation"==tag.GetName()) mRadiation->XMLInput(is,tag);
       if("MaxSinThetaOvLambda"==tag.GetName())
       {
          is>>mMaxSinThetaOvLambda;
@@ -1901,12 +1901,12 @@ void PowderPatternDiffraction::XMLOutput(ostream &os,int indent)const
    this->GetPar(&m2ThetaPhaseFlatDetDispRatio).XMLOutput(os,"2ThetaFlatDetDispRatioPhase",indent);
    os <<endl;
 
-   if(mCorrTextureMarchDollase.GetNbPhase()>0)
+   if(mCorrTextureMarchDollase->GetNbPhase()>0)
    {
-      mCorrTextureMarchDollase.XMLOutput(os,indent);
+      mCorrTextureMarchDollase->XMLOutput(os,indent);
    }
 
-   mCorrTextureEllipsoid.XMLOutput(os,indent);
+   mCorrTextureEllipsoid->XMLOutput(os,indent);
 
    #if 0
    if(mFhklObsSq.numElements()>0)
@@ -2071,12 +2071,12 @@ void PowderPatternDiffraction::XMLInput(istream &is,const XMLCrystTag &tagg)
       }
       if("TextureMarchDollase"==tag.GetName())
       {
-         mCorrTextureMarchDollase.XMLInput(is,tag);
+         mCorrTextureMarchDollase->XMLInput(is,tag);
          continue;
       }
       if("TextureEllipsoid"==tag.GetName())
       {
-         mCorrTextureEllipsoid.XMLInput(is,tag);
+         mCorrTextureEllipsoid->XMLInput(is,tag);
          continue;
       }
       if("ReflectionProfilePseudoVoigt"==tag.GetName())
@@ -2288,7 +2288,7 @@ void PowderPattern::XMLOutput(ostream &os,int indent)const
       os <<endl<<endl;
    }
 
-   mRadiation.XMLOutput(os,indent);
+   mRadiation->XMLOutput(os,indent);
    os <<endl;
    {
       for(int i=0;i<indent;i++) os << "  " ;
@@ -2377,7 +2377,7 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
          VFN_DEBUG_EXIT("PowderPattern::Exit():"<<this->GetName(),5)
          return;
       }
-      if("Radiation"==tag.GetName()) mRadiation.XMLInput(is,tag);
+      if("Radiation"==tag.GetName()) mRadiation->XMLInput(is,tag);
       if("MaxSinThetaOvLambda"==tag.GetName())
       {
          is>>mMaxSinThetaOvLambda;

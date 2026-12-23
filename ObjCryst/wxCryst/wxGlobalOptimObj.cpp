@@ -249,7 +249,7 @@ void WXOptimizationObj::OnBrowseParamSet(wxCommandEvent & WXUNUSED(event))
                                    _T("listBox"));
    for(int i=0;i<nb;i++)
    {
-      wxString tmpname=wxString::FromAscii(this->GetOptimizationObj().mRefParList.GetParamSetName
+      wxString tmpname=wxString::FromAscii(this->GetOptimizationObj().mRefParList->GetParamSetName
                                              (this->GetOptimizationObj().mvSavedParamSet[i].first).c_str());
       mpwxParamSetList->Append(wxString::Format(_T("%d, cost= %f, %s"),i,
                          this->GetOptimizationObj().mvSavedParamSet[i].second,tmpname.c_str()));
@@ -279,7 +279,7 @@ void WXOptimizationObj::OnSelectParamSet(wxCommandEvent &event)
          wxArrayString choices;
          for(int i=0;i<nb;i++)
          {
-            wxString tmpname=wxString::FromAscii(this->GetOptimizationObj().mRefParList.GetParamSetName
+            wxString tmpname=wxString::FromAscii(this->GetOptimizationObj().mRefParList->GetParamSetName
                                                    (this->GetOptimizationObj().mvSavedParamSet[i].first).c_str());
             choices.Add(wxString::Format(_T("%d, cost= %f, %s"),i,
                                                       this->GetOptimizationObj().mvSavedParamSet[i].second,tmpname.c_str()));
@@ -291,12 +291,12 @@ void WXOptimizationObj::OnSelectParamSet(wxCommandEvent &event)
          //bad.ShowModal();
          return;
       }
-      if(mClockParamSetWindow>this->GetOptimizationObj().mRefParList.GetRefParListClock())
+      if(mClockParamSetWindow>this->GetOptimizationObj().mRefParList->GetRefParListClock())
       {
          try
          {
             this->GetOptimizationObj().mRefParList
-               .RestoreParamSet(this->GetOptimizationObj().mvSavedParamSet[n].first);
+               ->RestoreParamSet(this->GetOptimizationObj().mvSavedParamSet[n].first);
          }
          catch(const ObjCrystException &except)
          {
@@ -605,7 +605,7 @@ void WXMonteCarloObj::OnLSQRefine(wxCommandEvent &event)
 
    sprintf(buf,"LSQ: start");
    REAL cost=mpMonteCarloObj->GetLogLikelihood();
-   mpMonteCarloObj->mvSavedParamSet.push_back(make_pair(mpMonteCarloObj->mRefParList.CreateParamSet(buf),cost));
+   mpMonteCarloObj->mvSavedParamSet.push_back(make_pair(mpMonteCarloObj->mRefParList->CreateParamSet(buf),cost));
    wxProgressDialog dlgProgress(_T("Least Squares refinement"),wxString::Format(_T("Least Squares refinement, cycle #%02d/20, Chi^2=%012.2f"),0,cost),
                                 19,this,wxPD_AUTO_HIDE|wxPD_ELAPSED_TIME|wxPD_CAN_ABORT);
    (*fpObjCrystInformUser)(std::string(wxString::Format(_T("Least Squares refinement, cycle #%02d/20, Chi^2=%012.2f"),0,cost)));
@@ -616,7 +616,7 @@ void WXMonteCarloObj::OnLSQRefine(wxCommandEvent &event)
       mpMonteCarloObj->UpdateDisplay();
       sprintf(buf,"LSQ: cycle #%02d",i);
       cost=mpMonteCarloObj->GetLogLikelihood();
-      mpMonteCarloObj->mvSavedParamSet.push_back(make_pair(mpMonteCarloObj->mRefParList.CreateParamSet(buf),cost));
+      mpMonteCarloObj->mvSavedParamSet.push_back(make_pair(mpMonteCarloObj->mRefParList->CreateParamSet(buf),cost));
       (*fpObjCrystInformUser)(std::string(wxString::Format(_T("Least Squares refinement, cycle #%02d/20, Chi^2=%012.2f"),i,cost)));
       if(dlgProgress.Update(i,wxString::Format(_T("Least Squares refinement, cycle #%02d/20, Chi^2=%012.2f"),i,cost))==false) break;
    }

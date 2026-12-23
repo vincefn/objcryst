@@ -236,8 +236,8 @@ WXRefinableObj(parent,data),mpData(data),mpGraph(0),mGrapIdObs(0),mGrapIdCalc(0)
       //                        mpMenuBar->GetSize().GetWidth(),
       //                        mpMenuBar->GetSize().GetHeight());
    //Radiation
-      mpSizer->Add(mpData->mRadiation.WXCreate(this),0);
-      mList.Add(mpData->mRadiation.WXGet());
+      mpSizer->Add(mpData->mRadiation->WXCreate(this),0);
+      mList.Add(mpData->mRadiation->WXGet());
    // Crystal
       mpFieldCrystal=new WXFieldChoice(this,ID_DIFFSINGLECRYST_CRYSTAL,"Crystal:",300);
       mpSizer->Add(mpFieldCrystal,0,wxALIGN_LEFT);

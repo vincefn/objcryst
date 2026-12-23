@@ -362,7 +362,7 @@ class DiffractionDataSingleCrystal:public ScatteringData
          mutable RefinableObjClock mClockPrepareTwinningCorr;
 
       // The Radiation for this object
-      Radiation mRadiation;
+      ref<Radiation> mRadiation;
    #ifdef __WX__CRYST__
    public:
       virtual WXCrystObjBasic* WXCreate(wxWindow*);

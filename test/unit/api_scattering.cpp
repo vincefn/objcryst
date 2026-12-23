@@ -14,6 +14,23 @@ using namespace objcryst_test;
 namespace
 {
 
+void TestSingleCrystalHeapRadiation()
+{
+   using namespace ObjCryst;
+   ObjCryst::ref<Radiation> radiation;
+   {
+      auto data=make_ref<DiffractionDataSingleCrystal>(false);
+      radiation=&data->GetRadiation();
+      Check(radiation->ref_count()==2,"Single crystal data and caller should own its radiation");
+      radiation->SetWavelength(1.85);
+      CheckNearAbs(data->GetRadiation().GetWavelength()(0),1.85,1e-6,
+                   "Retained radiation should reflect changes from either owner");
+   }
+   Check(radiation->ref_count()==1,"Single crystal radiation should survive data destruction");
+   radiation->SetRadiationType(RAD_NEUTRON);
+   Check(radiation->GetRadiationType()==RAD_NEUTRON,"Detached radiation remains editable");
+}
+
 void TestScatteringDataAndSingleCrystal()
 {
    using namespace ObjCryst;
@@ -168,7 +185,8 @@ int main(int argc, char* argv[])
 
    const std::string testName = argv[1];
 
-   if(testName == "scatteringdata-singlecrystal") TestScatteringDataAndSingleCrystal();
+   if(testName == "singlecrystal-heap-radiation") TestSingleCrystalHeapRadiation();
+   else if(testName == "scatteringdata-singlecrystal") TestScatteringDataAndSingleCrystal();
    else if(testName == "scatteringdata-radiation-types") TestScatteringDataRadiationTypes();
    else if(testName == "diffractiondata-observed") TestDiffractionDataSingleCrystalObservedData();
    else if(testName == "singlecrystal-groundtruth-xray") TestSingleCrystalGroundTruthXray();
