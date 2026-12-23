@@ -61,7 +61,11 @@ class IntrusiveCounter
 };
 
 /** Install the Python reference counting callbacks before wrapping objects.
- * Both callbacks must provide appropriate interpreter/GIL synchronization.
+ * Both callbacks must provide appropriate interpreter/GIL synchronization,
+ * must not throw, and must remain valid for the lifetime of every associated
+ * object. Initial installation must not be concurrent with another call to
+ * intrusive_init() or with wrapping objects. Repeated calls with the same
+ * callback pair after installation are harmless; replacement is rejected.
  */
 void intrusive_init(void (*inc_ref_py)(PyObject*),
                     void (*dec_ref_py)(PyObject*)) noexcept;

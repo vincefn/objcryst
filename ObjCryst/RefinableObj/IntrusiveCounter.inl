@@ -15,6 +15,9 @@ namespace
 {
 void (*inc_ref_python)(PyObject*) = nullptr;
 void (*dec_ref_python)(PyObject*) = nullptr;
+// Callbacks are immutable once published. The atomic state avoids exposing
+// a partially initialized pair (0: not installed; 1: installing; 2: ready).
+std::atomic<unsigned> callbacks_state{0};
 
 [[noreturn]] void counter_error(const char* explanation) noexcept
 {
@@ -27,8 +30,17 @@ void intrusive_init(void (*inc_ref_py)(PyObject*),
                     void (*dec_ref_py)(PyObject*)) noexcept
 {
    if(!inc_ref_py || !dec_ref_py) counter_error("null Python callback");
+   unsigned expected=0;
+   if(!callbacks_state.compare_exchange_strong(expected,1))
+   {
+      // Reusing the exact same callbacks after publication is harmless;
+      // replacing them or initializing concurrently is a programming error.
+      if(expected==2 && inc_ref_python==inc_ref_py && dec_ref_python==dec_ref_py) return;
+      counter_error("Python callbacks already installed or being installed");
+   }
    inc_ref_python=inc_ref_py;
    dec_ref_python=dec_ref_py;
+   callbacks_state.store(2);
 }
 
 void IntrusiveCounter::inc_ref() const noexcept
@@ -85,7 +97,7 @@ void IntrusiveCounter::set_self_py(PyObject* self) noexcept
 {
    const auto address=reinterpret_cast<std::uintptr_t>(self);
    if(!address || (address&1)) counter_error("invalid Python wrapper address");
-   if(!inc_ref_python || !dec_ref_python) counter_error("Python callbacks not installed");
+   if(callbacks_state.load()!=2) counter_error("Python callbacks not installed");
 
    auto state=mState.load();
    std::uintptr_t transferred=0;

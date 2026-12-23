@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <thread>
 #include <vector>
@@ -112,23 +113,41 @@ void TestRefinableObj()
 struct FakePython
 {
    std::atomic<int> count{1};
+   // Only populated for deterministic, single-threaded handoff tests.
+   std::function<void()> once;
+   IntrusiveBase* allocation=nullptr;
 };
 void IncPython(PyObject* py)
 {
-   ++reinterpret_cast<FakePython*>(py)->count;
+   auto& fake=*reinterpret_cast<FakePython*>(py);
+   ++fake.count;
+   if(fake.once)
+   {
+      auto action=std::move(fake.once);
+      action();
+   }
 }
 void DecPython(PyObject* py)
 {
-   Check(--reinterpret_cast<FakePython*>(py)->count>=1,"Python count underflow");
+   auto& fake=*reinterpret_cast<FakePython*>(py);
+   const auto after=--fake.count;
+   Check(after>=0,"Python count underflow");
+   if(after==0)
+   {
+      Check(fake.allocation!=nullptr,"missing mock Python allocation");
+      delete fake.allocation;
+   }
 }
 void TestHandoff()
 {
    Tracked::destroyed=0;
    ObjCryst::intrusive_init(IncPython,DecPython);
+   ObjCryst::intrusive_init(IncPython,DecPython); // same pair is idempotent
    FakePython py;
    auto native=make_ref<Derived>();
    ref<Tracked> base=native;
    auto* raw=native.get();
+   py.allocation=raw;
    raw->set_self_py(reinterpret_cast<PyObject*>(&py));
    Check(py.count==3 && raw->ref_count()==0,"all native refs transferred to Python");
    Check(base->self_py()==reinterpret_cast<PyObject*>(&py),"base sees same Python wrapper");
@@ -139,13 +158,57 @@ void TestHandoff()
    Check(Tracked::destroyed==1,"copied object destroyed independently");
    ref<Derived> another=native;
    Check(py.count==4,"new C++ refs count directly in Python");
+   ref<Derived> moved=std::move(another);
+   Check(!another && py.count==4,"move doesn't affect Python count");
+   ref<Tracked> movedBase=std::move(moved);
+   Check(!moved && py.count==4,"converting move doesn't affect Python count");
+   ref<const IntrusiveBase> constBase=base;
+   Check(py.count==5,"converting const copy increments Python count");
+   base=movedBase;
+   base.reset(base.get());
+   Check(py.count==5,"alias assignment and reset preserve Python count");
    base.reset();
    native.reset();
-   another.reset();
-   Check(py.count==1 && Tracked::destroyed==1,"Python still owns the object");
-   // Model the Python destructor after releasing the wrapper's last ref.
-   delete raw;
-   Check(Tracked::destroyed==2,"Python destroys the original object exactly once");
+   movedBase.reset();
+   Check(py.count==2 && Tracked::destroyed==1,"Python and last C++ ref still own the object");
+   DecPython(reinterpret_cast<PyObject*>(&py)); // model user releasing wrapper
+   Check(py.count==1 && Tracked::destroyed==1,"remaining C++ ref keeps Python object alive");
+   constBase.reset(); // the real ref::release callback destroys the allocation synchronously
+   Check(py.count==0 && Tracked::destroyed==2,"last C++ ref invokes Python deletion exactly once");
+}
+
+// Change the native count from inside the handoff callback, before the CAS.
+// This guarantees a retry, independent of the OS thread scheduler. Both
+// directions are necessary: add a reference or refund a surplus one.
+void TestDeterministicHandoffRetry()
+{
+   Tracked::destroyed=0;
+   {
+      auto owner=make_ref<Derived>();
+      auto extra=owner;
+      FakePython py;
+      py.allocation=owner.get();
+      py.once=[&]{extra.reset();};
+      owner->set_self_py(reinterpret_cast<PyObject*>(&py));
+      Check(py.count==2 && !extra,"handoff retry refunded surplus Python ref");
+      DecPython(reinterpret_cast<PyObject*>(&py));
+      owner.reset();
+      Check(py.count==0 && Tracked::destroyed==1,"synchronous last Python ref deletion after refund");
+   }
+   {
+      auto owner=make_ref<Derived>();
+      ref<Derived> extra;
+      FakePython py;
+      py.allocation=owner.get();
+      py.once=[&]{extra=owner;};
+      owner->set_self_py(reinterpret_cast<PyObject*>(&py));
+      Check(py.count==3 && extra,"handoff retry transferred added native ref");
+      DecPython(reinterpret_cast<PyObject*>(&py));
+      owner.reset();
+      Check(py.count==1 && Tracked::destroyed==1,"added C++ ref stays alive");
+      extra.reset();
+      Check(py.count==0 && Tracked::destroyed==2,"synchronous last Python ref deletion after increase");
+   }
 }
 
 void TestConcurrentHandoff()
@@ -153,6 +216,7 @@ void TestConcurrentHandoff()
    FakePython py;
    auto owner=make_ref<Derived>();
    auto* raw=owner.get();
+   py.allocation=raw;
    std::atomic<int> workersReady{0};
    std::atomic<bool> stop{false};
    std::vector<std::thread> workers;
@@ -174,7 +238,8 @@ void TestConcurrentHandoff()
    Check(py.count==2,"concurrent transfer preserved exactly one native ref");
    owner.reset();
    Check(py.count==1,"last C++ ref released to wrapper");
-   delete raw;
+   DecPython(reinterpret_cast<PyObject*>(&py));
+   Check(py.count==0,"last mock Python ref released");
 }
 }
 
@@ -183,6 +248,7 @@ int main()
    TestNative();
    TestRefinableObj();
    TestHandoff();
+   TestDeterministicHandoffRetry();
    TestConcurrentHandoff();
    return 0;
 }
