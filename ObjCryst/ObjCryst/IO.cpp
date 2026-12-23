@@ -67,13 +67,15 @@ float string2floatC(const string &s)
 
 float InputFloat(istream &is, const char endchar)
 {
-   float f;
-   // Get rid of spaces, returns etc...
-   while(0==isgraph(is.peek())) is.get();
+   float f=0;
+   // Get rid of spaces, returns etc... Stop at the end of the file or if the stream failed
+   while(is.good()&&(0==isgraph(is.peek()))) is.get();
    stringstream tmp;
    char c;
-   while((endchar!=is.peek())&&(' '!=is.peek()))
+   while(true)
    {
+      const int next=is.peek();
+      if((!is.good())||(endchar==next)||(' '==next)) break;
       is.get(c) ;
       // Explicit typecasting to char otherwise it is understood as an integer number from type charT...
       tmp<<(char)(tolower(c)) ;
@@ -92,6 +94,21 @@ float InputFloat(istream &is, const char endchar)
    tmp>>f;
    VFN_DEBUG_MESSAGE("InputFloat(..):"<<f<<","<<is.good(),3);
    return f;
+}
+
+/** Skip whitespace in a list of values, and test if there is another entry to read.
+*
+* \return true if there is another entry, false if the next tag (normally the
+* end tag of the list) was reached, which can be immediately if the list is empty.
+* \throw ObjCrystException if the end of the file is reached before the next tag, or if
+* the last value could not be read - otherwise the list would be read forever.
+*/
+static bool HasNextListEntry(istream &is, const string &listName)
+{
+   while(is.good()&&(0==isgraph(is.peek()))) is.get();
+   if(!is.good())
+      throw ObjCrystException("XMLInput(): invalid value or unexpected end of file while reading: "+listName);
+   return is.peek()!='<';
 }
 
 bool ISNAN_OR_INF(REAL r)
@@ -1526,7 +1543,7 @@ void DiffractionDataSingleCrystal::XMLInput(istream &is,const XMLCrystTag &tagg)
          long nbrefl=0;
          CrystVector_long h(100),k(100),l(100);
          CrystVector_REAL iobs(100),sigma(100),weight(100);
-         do
+         while(HasNextListEntry(is,"HKLIobsSigmaWeightList"))
          {
             is >>h(nbrefl)>>k(nbrefl)>>l(nbrefl);
             iobs  (nbrefl)=InputFloat(is); if(ISNAN_OR_INF(iobs  (nbrefl))||(iobs  (nbrefl)<0)) iobs  (nbrefl)=1e-8;
@@ -1543,11 +1560,14 @@ void DiffractionDataSingleCrystal::XMLInput(istream &is,const XMLCrystTag &tagg)
                sigma.resizeAndPreserve(nbrefl+100);
                weight.resizeAndPreserve(nbrefl+100);
             }
-            while(0==isgraph(is.peek())) is.get();
-            //cout << is.peek()<<" "<<nbrefl<<endl;
          }
-         while(is.peek()!='<');//until next tag
          XMLCrystTag junkEndTag(is);
+
+         if(nbrefl==0)
+         {// No reflections (e.g. saved before any data was imported)
+            this->ClearHklIobs();
+            continue;
+         }
 
          h.resizeAndPreserve(nbrefl);
          k.resizeAndPreserve(nbrefl);
@@ -1563,13 +1583,11 @@ void DiffractionDataSingleCrystal::XMLInput(istream &is,const XMLCrystTag &tagg)
       }
       if("HKLIobsSigmaWeightGROUPList"==tag.GetName())
       {
+         // Only count the reflections and groups in the object once all are read, so that
+         // it remains valid if an exception is thrown
          mNbRefl=0;
          mNbGroup=0;
-         // This must NOT be changed with this kind of data.
-         mGroupOption.SetChoice(2);
-         // So de-register the option so that it is hidden from the user's view
-         mOptionRegistry.DeRegister(mGroupOption);
-         mClockMaster.RemoveChild(mGroupOption.GetClock());
+         long nbRefl=0,nbGroup=0;
          mH.resize(500);
          mK.resize(500);
          mL.resize(500);
@@ -1582,6 +1600,8 @@ void DiffractionDataSingleCrystal::XMLInput(istream &is,const XMLCrystTag &tagg)
          while(true)
          {
             XMLCrystTag grouptag(is);
+            if(!is.good())
+               throw ObjCrystException("XMLInput(): unexpected end of file while reading: HKLIobsSigmaWeightGROUPList");
             if(grouptag.GetName()=="HKLIobsSigmaWeightGROUPList") break;
             if(grouptag.GetName()=="HKLGroup")
             {
@@ -1591,52 +1611,64 @@ void DiffractionDataSingleCrystal::XMLInput(istream &is,const XMLCrystTag &tagg)
                   {
                      stringstream sst;
                      sst<<grouptag.GetAttributeValue(i);
-                     sst>>mGroupIobs(mNbGroup);
+                     sst>>mGroupIobs(nbGroup);
                      continue;
                   }
                   if(grouptag.GetAttributeName(i)=="IobsSigma")
                   {
                      stringstream sst;
                      sst<<grouptag.GetAttributeValue(i);
-                     sst>>mGroupSigma(mNbGroup);
+                     sst>>mGroupSigma(nbGroup);
                      continue;
                   }
                   if(grouptag.GetAttributeName(i)=="Weight")
                   {
                      stringstream sst;
                      sst<<grouptag.GetAttributeValue(i);
-                     sst>>mGroupWeight(mNbGroup);
+                     sst>>mGroupWeight(nbGroup);
                      continue;
                   }
                }
-               VFN_DEBUG_MESSAGE("Group #"<<mNbGroup<<" ,Iobs="<<mGroupIobs(mNbGroup)<<" ,Sigma="<<mGroupSigma(mNbGroup)<<" ,Weight="<<mGroupWeight(mNbGroup),2)
-               do
+               VFN_DEBUG_MESSAGE("Group #"<<nbGroup<<" ,Iobs="<<mGroupIobs(nbGroup)<<" ,Sigma="<<mGroupSigma(nbGroup)<<" ,Weight="<<mGroupWeight(nbGroup),2)
+               const long nbRefl0=nbRefl;
+               while(HasNextListEntry(is,"HKLGroup"))
                {
-                  is >>mH(mNbRefl)>>mK(mNbRefl)>>mL(mNbRefl);
-                  VFN_DEBUG_MESSAGE("         "<<mH(mNbRefl)<<" "<<mK(mNbRefl)<<" "<<mL(mNbRefl),2)
-                  mGroupIndex(mNbRefl)=mNbGroup;
-                  mNbRefl++;
-                  if(mNbRefl==mH.numElements())
+                  is >>mH(nbRefl)>>mK(nbRefl)>>mL(nbRefl);
+                  VFN_DEBUG_MESSAGE("         "<<mH(nbRefl)<<" "<<mK(nbRefl)<<" "<<mL(nbRefl),2)
+                  mGroupIndex(nbRefl)=nbGroup;
+                  nbRefl++;
+                  if(nbRefl==mH.numElements())
                   {
-                     mH.resizeAndPreserve(mNbRefl+500);
-                     mK.resizeAndPreserve(mNbRefl+500);
-                     mL.resizeAndPreserve(mNbRefl+500);
-                     mObsIntensity.resizeAndPreserve(mNbRefl+500);
-                     mObsSigma.resizeAndPreserve(mNbRefl+500);
-                     mGroupIndex.resizeAndPreserve(mNbRefl+500);
+                     mH.resizeAndPreserve(nbRefl+500);
+                     mK.resizeAndPreserve(nbRefl+500);
+                     mL.resizeAndPreserve(nbRefl+500);
+                     mObsIntensity.resizeAndPreserve(nbRefl+500);
+                     mObsSigma.resizeAndPreserve(nbRefl+500);
+                     mGroupIndex.resizeAndPreserve(nbRefl+500);
                   }
-                  while(0==isgraph(is.peek())) is.get();
                }
-               while(is.peek()!='<');//until end tag
                XMLCrystTag junkEndTag(is);
-               if(++mNbGroup==mGroupIobs.numElements())
+               if(nbRefl==nbRefl0) continue;// Ignore a group without any reflection
+               if(++nbGroup==mGroupIobs.numElements())
                {
-                  mGroupIobs.resizeAndPreserve(mNbGroup+500);
-                  mGroupSigma.resizeAndPreserve(mNbGroup+500);
-                  mGroupWeight.resizeAndPreserve(mNbGroup+500);
+                  mGroupIobs.resizeAndPreserve(nbGroup+500);
+                  mGroupSigma.resizeAndPreserve(nbGroup+500);
+                  mGroupWeight.resizeAndPreserve(nbGroup+500);
                }
             }
          }
+         mNbRefl=nbRefl;
+         mNbGroup=nbGroup;
+         if(mNbRefl==0)
+         {// No reflections: keep the grouping option available
+            this->ClearHklIobs();
+            continue;
+         }
+         // This must NOT be changed with this kind of data.
+         mGroupOption.SetChoice(2);
+         // So de-register the option so that it is hidden from the user's view
+         mOptionRegistry.DeRegister(mGroupOption);
+         mClockMaster.RemoveChild(mGroupOption.GetClock());
          mH.resizeAndPreserve(mNbRefl);
          mK.resizeAndPreserve(mNbRefl);
          mL.resizeAndPreserve(mNbRefl);
@@ -1737,7 +1769,7 @@ void PowderPatternBackground::XMLInput(istream &is,const XMLCrystTag &tagg)
          CrystVector_REAL bckgd2Theta(100);
          CrystVector_REAL bckgd(100);
          CrystVector_bool fix(100);
-         do
+         while(HasNextListEntry(is,tag.GetName()))
          {
             VFN_DEBUG_MESSAGE("PowderPatternBackground::XMLInput():"<<mBackgroundNbPoint,1)
             is >>bckgd2Theta(nbPoint)
@@ -1750,10 +1782,17 @@ void PowderPatternBackground::XMLInput(istream &is,const XMLCrystTag &tagg)
                bckgd.resizeAndPreserve(nbPoint+100);
                fix.resizeAndPreserve(nbPoint+100);
             }
-            while(0==isgraph(is.peek())) is.get();//Why do I need that ?
-            //cout << is.peek()<<" "<<nbrefl<<endl;
          }
-         while(is.peek()!='<');//until next tag
+         if(nbPoint==0)
+         {// No background points, which SetInterpPoints() does not accept
+            mBackgroundNbPoint=0;
+            mBackgroundInterpPointX.resize(0);
+            mBackgroundInterpPointIntensity.resize(0);
+            this->InitRefParList();
+            mClockBackgroundPoint.Click();
+            XMLCrystTag junkEndTag(is);
+            continue;
+         }
          bckgd2Theta.resizeAndPreserve(nbPoint);
          bckgd.resizeAndPreserve(nbPoint);
          if(this->GetParentPowderPattern().GetRadiation().GetWavelengthType()!=WAVELENGTH_TOF)
@@ -1839,14 +1878,12 @@ void PowderPatternBackgroundHist::XMLInput(istream &is,const XMLCrystTag &tagg)
       {
          long nb=0;
          CrystVector_REAL hist(1000);
-         do
+         while(HasNextListEntry(is,"HistogramList"))
          {
             is >> hist(nb);
             nb++;
             if(nb==hist.numElements()) hist.resizeAndPreserve(nb+1000);
-            while(0==isgraph(is.peek())) is.get();
          }
-         while(is.peek()!='<');
          hist.resizeAndPreserve(nb);
          this->SetHistogram(hist);
          XMLCrystTag junkEndTag(is);
@@ -2142,7 +2179,7 @@ void PowderPatternDiffraction::XMLInput(istream &is,const XMLCrystTag &tagg)
          CrystVector_REAL iobs(100),sigma;
          CrystVector_long h(100),k(100),l(100);
          mFhklObsSq.resize(100);
-         do
+         while(HasNextListEntry(is,"FhklObsSq"))
          {
             is >>h(nbrefl)>>k(nbrefl)>>l(nbrefl)>>iobs(nbrefl);
             nbrefl++;
@@ -2153,10 +2190,13 @@ void PowderPatternDiffraction::XMLInput(istream &is,const XMLCrystTag &tagg)
                l.resizeAndPreserve(nbrefl+100);
                iobs.resizeAndPreserve(nbrefl+100);
             }
-            while(0==isgraph(is.peek())) is.get();
          }
-         while(is.peek()!='<');//until next tag
          XMLCrystTag junkEndTag(is);
+         if(nbrefl==0)
+         {// No extracted data
+            mFhklObsSq.resize(0);
+            continue;
+         }
          h.resizeAndPreserve(nbrefl);
          k.resizeAndPreserve(nbrefl);
          l.resizeAndPreserve(nbrefl);
@@ -2507,8 +2547,7 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
                step*=DEG2RAD;
             }
          }
-         while(0==isgraph(is.peek())) is.get();
-         if(is.peek()=='<')
+         if(!HasNextListEntry(is,"IobsSigmaWeightList"))
          {
             cout <<"PowderPattern::XMLInput(): no data point in the powder pattern !"<<endl;
             XMLCrystTag junk(is);
@@ -2516,26 +2555,25 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
             continue;
          }
          mNbPoint=0;
+         unsigned long nbPoint=0;// The object must remain valid if an exception is thrown
          mPowderPatternObs.resize(500);
          mPowderPatternObsSigma.resize(500);
          mPowderPatternWeight.resize(500);
-         do
+         while(HasNextListEntry(is,"IobsSigmaWeightList"))
          {
-            is >>mPowderPatternObs(mNbPoint)
-               >>mPowderPatternObsSigma(mNbPoint)
-               >>mPowderPatternWeight(mNbPoint);
-            mNbPoint++;
-            VFN_DEBUG_MESSAGE("Point #"<<mNbPoint,5);
-            if(mNbPoint==(unsigned long)mPowderPatternObs.numElements())
+            is >>mPowderPatternObs(nbPoint)
+               >>mPowderPatternObsSigma(nbPoint)
+               >>mPowderPatternWeight(nbPoint);
+            nbPoint++;
+            VFN_DEBUG_MESSAGE("Point #"<<nbPoint,5);
+            if(nbPoint==(unsigned long)mPowderPatternObs.numElements())
             {
-               mPowderPatternObs.resizeAndPreserve(mNbPoint+500);
-               mPowderPatternObsSigma.resizeAndPreserve(mNbPoint+500);
-               mPowderPatternWeight.resizeAndPreserve(mNbPoint+500);
+               mPowderPatternObs.resizeAndPreserve(nbPoint+500);
+               mPowderPatternObsSigma.resizeAndPreserve(nbPoint+500);
+               mPowderPatternWeight.resizeAndPreserve(nbPoint+500);
             }
-            while(0==isgraph(is.peek())) is.get();
          }
-         while(is.peek()!='<');//until next tag
-         this->SetPowderPatternPar(min,step,mNbPoint);
+         this->SetPowderPatternPar(min,step,nbPoint);
          mClockPowderPatternPar.Click();
 
          XMLCrystTag junk(is);
@@ -2545,8 +2583,7 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
       if("XIobsSigmaWeightList"==tag.GetName())
       {
          VFN_DEBUG_ENTRY("Loading X-Iobs-Sigma-Weight List...",8);
-         while(0==isgraph(is.peek())) is.get();
-         if(is.peek()=='<')
+         if(!HasNextListEntry(is,"XIobsSigmaWeightList"))
          {
             cout <<"PowderPattern::XMLInput(): no data point in the powder pattern !"<<endl;
             XMLCrystTag junk(is);
@@ -2558,7 +2595,7 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
          mPowderPatternObs.resize(500);
          mPowderPatternObsSigma.resize(500);
          mPowderPatternWeight.resize(500);
-         do
+         while(HasNextListEntry(is,"XIobsSigmaWeightList"))
          {
             is >>mX(mNbPoint)
                >>mPowderPatternObs(mNbPoint)
@@ -2573,9 +2610,7 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
                mPowderPatternObsSigma.resizeAndPreserve(mNbPoint+500);
                mPowderPatternWeight.resizeAndPreserve(mNbPoint+500);
             }
-            while(0==isgraph(is.peek())) is.get();
          }
-         while(is.peek()!='<');//until next tag
          mX.resizeAndPreserve(mNbPoint);
          if(this->GetRadiation().GetWavelengthType()!=WAVELENGTH_TOF)
             mX*=DEG2RAD;

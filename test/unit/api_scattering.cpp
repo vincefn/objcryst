@@ -2,10 +2,12 @@
 // Ground-truth regression checks are included here for radiation types
 // exercised via single-crystal simulation (X-ray, neutron).
 #include <iostream>
+#include <sstream>
 #include <string>
 
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/DiffractionDataSingleCrystal.h"
+#include "ObjCryst/RefinableObj/IO.h"
 
 #include "test_common.h"
 
@@ -156,6 +158,158 @@ void TestSingleCrystalSimulateGroupedUserData()
    TestSingleCrystalSimulateGrouped(2, "user-data grouping");
 }
 
+std::string SaveXML(const ObjCryst::DiffractionDataSingleCrystal& sc)
+{
+   std::ostringstream os;
+   os.imbue(std::locale::classic());
+   sc.XMLOutput(os);
+   return os.str();
+}
+
+void LoadXML(ObjCryst::DiffractionDataSingleCrystal& sc, const std::string& xml)
+{
+   std::istringstream is(xml);
+   is.imbue(std::locale::classic());
+   ObjCryst::XMLCrystTag tag(is);
+   sc.XMLInput(is, tag);
+}
+
+/// Set nb reflections (0 0 1), (0 0 2)... with different intensities, sigmas and weights
+void SetTestReflections(ObjCryst::DiffractionDataSingleCrystal& sc, const long nb)
+{
+   CrystVector_long h(nb), k(nb), l(nb);
+   CrystVector_REAL iobs(nb), sigma(nb), weight(nb);
+   h = 0;
+   k = 0;
+   for(long i = 0; i < nb; ++i)
+   {
+      l(i) = i + 1;
+      iobs(i) = 10 + i;
+      sigma(i) = 1 + 0.5 * i;
+      weight(i) = 2 + 0.25 * i;
+   }
+   sc.SetHklIobs(h, k, l, iobs, sigma);
+   sc.SetWeight(weight);
+}
+
+// Lists without any reflection are written when no data was imported. Reading
+// them used to never return (list) or throw an exception (grouped list).
+void TestSingleCrystalXMLEmptyList()
+{
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+   c.SetName("xml-empty-list");
+   for(int groupChoice = 0; groupChoice < 3; ++groupChoice)
+   {
+      DiffractionDataSingleCrystal sc(c, false);
+      sc.GetOption("Group Reflections").SetChoice(groupChoice);
+      const std::string xml = SaveXML(sc);
+
+      // Load in a new object, and in one which already has reflections
+      for(long nb = 0; nb < 6; nb += 5)
+      {
+         DiffractionDataSingleCrystal sc2(c, false);
+         if(nb > 0) SetTestReflections(sc2, nb);
+         LoadXML(sc2, xml);
+         Check(sc2.GetNbRefl() == 0, "Empty XML list should give 0 reflections");
+         Check(sc2.GetH().numElements() == 0, "Empty XML list: H should be empty");
+         Check(sc2.GetIobs().numElements() == 0, "Empty XML list: Iobs should be empty");
+         Check(sc2.GetChi2() == 0, "Empty XML list: Chi2 should be zero");
+         Check(SaveXML(sc2) == xml, "Empty XML list: different output after loading");
+         // The object must still be usable
+         sc2.GetOption("Group Reflections").SetChoice(0);
+         SetTestReflections(sc2, 3);
+         Check(sc2.GetIcalc().numElements() == 3, "Cannot set reflections after loading an empty XML list");
+      }
+   }
+}
+
+void TestSingleCrystalXMLList()
+{
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+   c.SetName("xml-list");
+   // Arrays are enlarged every 100 reflections when loading
+   const long vNb[] = {1, 2, 99, 100, 101, 200};
+   for(const long nb : vNb)
+   {
+      DiffractionDataSingleCrystal sc(c, false);
+      SetTestReflections(sc, nb);
+      DiffractionDataSingleCrystal sc2(c, false);
+      LoadXML(sc2, SaveXML(sc));
+      Check(sc2.GetNbRefl() == nb, "Wrong number of reflections loaded from XML");
+      for(long i = 0; i < nb; ++i)
+      {
+         Check((sc2.GetH()(i) == 0) && (sc2.GetK()(i) == 0) && (sc2.GetL()(i) == i + 1), "Wrong HKL loaded from XML");
+         CheckNearAbsRel(sc2.GetIobs()(i), 10 + i, 1e-4, 1e-5, "Wrong Iobs loaded from XML");
+         CheckNearAbsRel(sc2.GetSigma()(i), 1 + 0.5 * i, 1e-4, 1e-5, "Wrong sigma loaded from XML");
+         CheckNearAbsRel(sc2.GetWeight()(i), 2 + 0.25 * i, 1e-4, 1e-5, "Wrong weight loaded from XML");
+      }
+   }
+   // Grouped reflections, including a group without any reflection, which is ignored
+   DiffractionDataSingleCrystal sc(c, false);
+   sc.GetOption("Group Reflections").SetChoice(2);
+   std::string xml = SaveXML(sc);
+   const std::string endTag = "</HKLIobsSigmaWeightGROUPList>";
+   Check(xml.find(endTag) != std::string::npos, "No grouped reflection list in XML output");
+   xml.insert(xml.find(endTag),
+              "<HKLGroup Iobs=\"5\" IobsSigma=\"1\" Weight=\"1\">\n 0 0 1\n 0 0 -1\n</HKLGroup>\n"
+              "<HKLGroup Iobs=\"6\" IobsSigma=\"1\" Weight=\"1\">\n</HKLGroup>\n"
+              "<HKLGroup Iobs=\"7\" IobsSigma=\"1\" Weight=\"1\">\n 0 0 2\n</HKLGroup>\n");
+   LoadXML(sc, xml);
+   Check(sc.GetNbRefl() == 3, "Wrong number of grouped reflections loaded from XML");
+   xml = SaveXML(sc);
+   Check(xml.find("Iobs=\"5\"") != std::string::npos, "First group missing");
+   Check(xml.find("Iobs=\"6\"") == std::string::npos, "Empty group should be ignored");
+   Check(xml.find("Iobs=\"7\"") != std::string::npos, "Last group missing");
+}
+
+// Truncated or invalid lists must stop with an exception instead of looping forever
+void TestSingleCrystalXMLInvalidList()
+{
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+   c.SetName("xml-invalid-list");
+   DiffractionDataSingleCrystal sc(c, false);
+   SetTestReflections(sc, 3);
+   const std::string xml = SaveXML(sc);
+   const size_t start = xml.find("<HKLIobsSigmaWeightList>") + 24;
+   const size_t end = xml.find("</HKLIobsSigmaWeightList>");
+   std::vector<std::string> vXml;
+   for(size_t i = start; i <= end; ++i) vXml.push_back(xml.substr(0, i));
+   vXml.push_back(xml.substr(0, start) + " 0 0 a 1 1 1 " + xml.substr(end));
+   ObjCrystException::verbose = false; // do not save a file for each exception
+   for(const std::string& s : vXml)
+   {
+      DiffractionDataSingleCrystal sc2(c, false);
+      bool caught = false;
+      try
+      {
+         LoadXML(sc2, s);
+      }
+      catch(const ObjCrystException&)
+      {
+         caught = true;
+      }
+      Check(caught, "Truncated or invalid XML list should throw an exception");
+   }
+   ObjCrystException::verbose = true;
+}
+
+void TestInputFloat()
+{
+   using namespace ObjCryst;
+   std::istringstream is(" 1.5 \n2.5<3.5");
+   CheckNearAbs(InputFloat(is), 1.5, 1e-6, "InputFloat: value ended by a space");
+   CheckNearAbs(InputFloat(is, '<'), 2.5, 1e-6, "InputFloat: value ended by endchar");
+   is.get();
+   CheckNearAbs(InputFloat(is), 3.5, 1e-6, "InputFloat: value ended by the end of the file");
+   // End of file, then failed stream
+   InputFloat(is);
+   InputFloat(is);
+   Check(!is.good(), "InputFloat: stream should not be good after the end of the file");
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -176,6 +330,10 @@ int main(int argc, char* argv[])
    else if(testName == "singlecrystal-simulate-ungrouped") TestSingleCrystalSimulateUngrouped();
    else if(testName == "singlecrystal-simulate-grouped-equal") TestSingleCrystalSimulateGroupedEquallySpaced();
    else if(testName == "singlecrystal-simulate-grouped-user") TestSingleCrystalSimulateGroupedUserData();
+   else if(testName == "singlecrystal-xml-empty-list") TestSingleCrystalXMLEmptyList();
+   else if(testName == "singlecrystal-xml-list") TestSingleCrystalXMLList();
+   else if(testName == "singlecrystal-xml-invalid-list") TestSingleCrystalXMLInvalidList();
+   else if(testName == "input-float") TestInputFloat();
    else
    {
       std::cerr << "Unknown test case: " << testName << std::endl;

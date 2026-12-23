@@ -79,6 +79,13 @@ BUG FIXES
   * Fix the 3D crystal view using only a quarter of the window on Retina displays
   * Makefile build: replace a stale cctbx archive (Boost 1.68) from an older checkout
   * Fix PowderPattern scale factors fit with several phases and excluded regions
+  * Fix loading an .xml file which has an empty list of single crystal
+    reflections, background points, background histogram or extracted
+    structure factors, which never returned (or threw an exception for grouped
+    reflections)
+  * Throw an exception instead of looping forever when a list of reflections,
+    powder data or background points in an .xml file is truncated or has an
+    invalid value. InputFloat() now stops at the end of the file
 
 #### 2024.1 (August 2024)
 NEW FEATURES

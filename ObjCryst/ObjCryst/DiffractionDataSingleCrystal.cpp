@@ -55,7 +55,7 @@ ObjRegistry<DiffractionDataSingleCrystal>
    gDiffractionDataSingleCrystalRegistry("Global DiffractionDataSingleCrystal Registry");
 
 DiffractionDataSingleCrystal::DiffractionDataSingleCrystal(const bool regist):
-mHasObservedData(false),mScaleFactor(1.)
+mHasObservedData(false),mScaleFactor(1.),mNbGroup(0)
 {
    VFN_DEBUG_MESSAGE("DiffractionDataSingleCrystal::DiffractionDataSingleCrystal()",5)
    this->InitRefParList();
@@ -66,7 +66,7 @@ mHasObservedData(false),mScaleFactor(1.)
    this->AddSubRefObj(mRadiation);
 }
 DiffractionDataSingleCrystal::DiffractionDataSingleCrystal(Crystal &cryst,const bool regist):
-mHasObservedData(false),mScaleFactor(1.)
+mHasObservedData(false),mScaleFactor(1.),mNbGroup(0)
 {
    VFN_DEBUG_MESSAGE("DiffractionDataSingleCrystal::DiffractionDataSingleCrystal()",5)
    this->InitRefParList();
@@ -80,7 +80,7 @@ mHasObservedData(false),mScaleFactor(1.)
 
 DiffractionDataSingleCrystal::DiffractionDataSingleCrystal(const DiffractionDataSingleCrystal &old):
 ScatteringData(old),
-mHasObservedData(old.mHasObservedData),mRadiation(old.mRadiation)
+mHasObservedData(old.mHasObservedData),mNbGroup(0),mRadiation(old.mRadiation)
 {
    mObsIntensity=old.mObsIntensity;
    // Keep a copy as squared F(hkl), to enable fourier maps
@@ -1325,6 +1325,30 @@ void DiffractionDataSingleCrystal::InitOptions()
    mGroupOption.Init(3,&GroupOption,GroupOptionChoices);
    mGroupOption.SetChoice(0);
    this->AddOption(&mGroupOption);
+}
+
+void DiffractionDataSingleCrystal::ClearHklIobs()
+{
+   VFN_DEBUG_ENTRY("DiffractionDataSingleCrystal::ClearHklIobs()",5)
+   mNbRefl=0;
+   mH.resize(0);
+   mK.resize(0);
+   mL.resize(0);
+   mMultiplicity.resize(0);
+   mObsIntensity.resize(0);
+   mObsSigma.resize(0);
+   mWeight.resize(0);
+   mCalcIntensity.resize(0);
+   mNbGroup=0;
+   mGroupIndex.resize(0);
+   mGroupIobs.resize(0);
+   mGroupIcalc.resize(0);
+   mGroupSigma.resize(0);
+   mGroupWeight.resize(0);
+   mHasObservedData=false;
+   mFhklObsSq.resize(0);
+   this->PrepareHKLarrays();
+   VFN_DEBUG_EXIT("DiffractionDataSingleCrystal::ClearHklIobs()",5)
 }
 
 void DiffractionDataSingleCrystal::PrepareTwinningCalc() const
