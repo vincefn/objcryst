@@ -31,6 +31,33 @@ void TestSingleCrystalHeapRadiation()
    Check(radiation->GetRadiationType()==RAD_NEUTRON,"Detached radiation remains editable");
 }
 
+void TestRadiationParameterLifetime()
+{
+   using namespace ObjCryst;
+   auto radiation=make_ref<Radiation>();
+   ObjCryst::ref<RefinablePar> wavelength(&radiation->GetPar("Wavelength"));
+   const REAL* const storage=wavelength->GetPointer();
+
+   radiation->SetWavelength("Cu");
+   Check(radiation->GetWavelengthType()==WAVELENGTH_ALPHA12,"Cu enables the wavelength doublet");
+   CheckNearAbs(wavelength->GetValue(),radiation->GetWavelength()(0),1e-6,
+                "The retained wavelength tracks the weighted doublet");
+   Radiation source(RAD_NEUTRON,1.85);
+   *radiation=source;
+   Check(wavelength->GetPointer()==storage,"Wavelength assignment preserves the parameter's address");
+   CheckNearAbs(wavelength->GetValue(),1.85,1e-6,"The retained wavelength tracks assignment");
+   radiation->SetWavelength(1.54);
+   Check(wavelength->GetPointer()==storage,"Changing the wavelength preserves the parameter's address");
+   CheckNearAbs(wavelength->GetValue(),1.54,1e-6,"The retained wavelength tracks scalar updates");
+
+   radiation.reset();
+   Check(wavelength->GetPointer()==nullptr,"Retained wavelength expires when Radiation is destroyed");
+   bool rejected=false;
+   try { wavelength->SetValue(1.85); }
+   catch(const ObjCrystException&) { rejected=true; }
+   Check(rejected,"A retained wavelength cannot write through an expired owner");
+}
+
 void TestScatteringDataAndSingleCrystal()
 {
    using namespace ObjCryst;
@@ -186,6 +213,7 @@ int main(int argc, char* argv[])
    const std::string testName = argv[1];
 
    if(testName == "singlecrystal-heap-radiation") TestSingleCrystalHeapRadiation();
+   else if(testName == "radiation-parameter-lifetime") TestRadiationParameterLifetime();
    else if(testName == "scatteringdata-singlecrystal") TestScatteringDataAndSingleCrystal();
    else if(testName == "scatteringdata-radiation-types") TestScatteringDataRadiationTypes();
    else if(testName == "diffractiondata-observed") TestDiffractionDataSingleCrystalObservedData();

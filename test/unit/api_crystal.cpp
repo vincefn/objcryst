@@ -211,6 +211,48 @@ void TestCrystalContext()
    Check(!a->HasCrystal() && a->GetScatteringPower().GetName()=="C","Root destruction detaches surviving child");
 }
 
+void TestCrystalParameterTeardown()
+{
+   using namespace ObjCryst;
+   class TeardownObserverAtom : public Atom
+   {
+      public:
+         TeardownObserverAtom(const ScatteringPower& power, const RefinablePar& lattice,
+                              bool& sawInvalidatedLattice)
+            : Atom(0.1,0.2,0.3,"C1",&power), mLattice(lattice),
+              mSawInvalidatedLattice(sawInvalidatedLattice) {}
+
+         ~TeardownObserverAtom() override
+         {
+            mSawInvalidatedLattice=(mLattice.GetPointer()==nullptr);
+         }
+      private:
+         const RefinablePar& mLattice;
+         bool& mSawInvalidatedLattice;
+   };
+
+   auto crystal=make_ref<Crystal>(10,10,10,"P1");
+   auto power=make_ref<ScatteringPowerAtom>("C","C");
+   ObjCryst::ref<RefinablePar> lattice(&crystal->GetPar("a"));
+   ObjCryst::ref<RefinablePar> displacement(&power->GetPar("B11"));
+   bool sawInvalidatedLattice=false;
+   auto atom=make_ref<TeardownObserverAtom>(*power,*lattice,sawInvalidatedLattice);
+   ObjCryst::ref<RefinablePar> position(&atom->GetPar("x"));
+   crystal->AddScatterer(atom.get());
+   atom.reset();
+
+   lattice->SetValue(12);
+   CheckNearAbs(crystal->GetLatticePar(0),12,1e-6,"Retained lattice parameter can edit the live cell");
+   CheckNearAbs(position->GetValue(),0.1,1e-6,"Retained position parameter can read the live atom");
+   crystal.reset();
+
+   Check(sawInvalidatedLattice,"Crystal must invalidate its parameters before releasing its children");
+   Check(position->GetPointer()==nullptr,"Retained position parameter expires with the atom");
+   Check(displacement->GetPointer()!=nullptr,"A surviving scattering power keeps its parameters live");
+   power.reset();
+   Check(displacement->GetPointer()==nullptr,"Retained displacement parameter expires with its owner");
+}
+
 void TestZScattererRetainedChildren()
 {
    using namespace ObjCryst;
@@ -223,7 +265,9 @@ void TestZScattererRetainedChildren()
    z->AddAtom("C3",power.get(),1,1.4,0,1.9,0,0,1);
    c->AddScatterer(z.get());
    ObjCryst::ref<ZAtom> atom(*z->GetZAtomRegistry().begin());
+   ObjCryst::ref<RefinablePar> bondLength(&z->GetPar("Length0-0"));
    Check(atom->ref_count()==2 && atom->HasZScatterer(),"ZAtom shares count with parent");
+   CheckNearAbs(bondLength->GetValue(),atom->GetZBondLength(),1e-6,"Bond parameter reads the live ZAtom");
    auto gsp=make_ref<GlobalScatteringPower>(*z);
    const REAL sf=gsp->GetForwardScatteringFactor(RAD_XRAY);
    Check(sf>0,"Global power has an independent copy of the ZScatterer");
@@ -231,6 +275,7 @@ void TestZScattererRetainedChildren()
    c.reset();
    z.reset();
    power.reset();
+   Check(bondLength->GetPointer()==nullptr,"The parent's bond parameter expires even if the ZAtom survives");
    Check(!atom->HasZScatterer() && atom->GetScatteringPower()->GetSymbol()=="C",
          "Retained ZAtom detached and dependency alive");
    atom->SetZBondLength(1.7);
@@ -263,6 +308,7 @@ int main(int argc, char* argv[])
    else if(testName == "crystal-connectatoms-legacy-flag") TestCrystalConnectAtomsRetained(false);
    else if(testName == "crystal-xmlinput-retained") TestCrystalXMLInputRetained();
    else if(testName == "crystal-context") TestCrystalContext();
+   else if(testName == "crystal-parameter-teardown") TestCrystalParameterTeardown();
    else if(testName == "zscatterer-retained") TestZScattererRetainedChildren();
    else
    {

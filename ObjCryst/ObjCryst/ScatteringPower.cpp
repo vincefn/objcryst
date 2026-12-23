@@ -115,6 +115,7 @@ mFormalCharge(old.mFormalCharge)
 }
 ScatteringPower::~ScatteringPower()
 {
+   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ScatteringPower::~ScatteringPower():"<<mName,5)
    gScatteringPowerRegistry.DeRegister(*this);
 }
@@ -330,6 +331,7 @@ mpGaussian(0)
 
 ScatteringPowerAtom::~ScatteringPowerAtom()
 {
+   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ScatteringPowerAtom::~ScatteringPowerAtom():"<<mName,5)
    gScatteringPowerAtomRegistry.DeRegister(*this);
    delete mpGaussian;

@@ -145,6 +145,7 @@ mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolD
 
 Crystal::~Crystal()
 {
+   InvalidateOwnedParValues();
    VFN_DEBUG_ENTRY("Crystal::~Crystal()",5)
    // Detach every child before dropping its reference. Scatterers can
    // themselves retain scattering powers, so clear them first.

@@ -189,7 +189,9 @@ Radiation()
 }
 
 Radiation::~Radiation()
-{}
+{
+   InvalidateOwnedParValues();
+}
 
 const string& Radiation::GetClassName() const
 {
@@ -200,7 +202,7 @@ const string& Radiation::GetClassName() const
 void Radiation::operator=(const Radiation &old)
 {
    if(this==&old) return;
-   mWavelength                =old.mWavelength;
+   mWavelength(0)             =old.mWavelength(0);
    mXRayTubeName              =old.mXRayTubeName;
    mXRayTubeDeltaLambda       =old.mXRayTubeDeltaLambda;
    mXRayTubeAlpha2Alpha1Ratio =old.mXRayTubeAlpha2Alpha1Ratio;
@@ -254,7 +256,6 @@ WavelengthType Radiation::GetWavelengthType()const
 const CrystVector_REAL& Radiation::GetWavelength() const {return mWavelength;}
 void Radiation::SetWavelength(const REAL l)
 {
-   mWavelength.resize(1);
    mWavelength=l;
    mClockWavelength.Click();
    this->GetPar("XRayTubeDeltaLambda").SetIsUsed(false);
@@ -266,7 +267,6 @@ void Radiation::SetWavelength(const string &XRayTubeElementName,
    VFN_DEBUG_MESSAGE("Radiation::SetWavelength(tubeName,ratio):",5)
    mXRayTubeName=XRayTubeElementName;
    this->SetRadiationType(RAD_XRAY);
-   mWavelength.resize(1);
    this->SetLinearPolarRate(0);
 
    if(XRayTubeElementName.length() >=3) //:KLUDGE:
@@ -510,6 +510,7 @@ mMaxSinThetaOvLambda(old.mMaxSinThetaOvLambda)
 
 ScatteringData::~ScatteringData()
 {
+   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ScatteringData::~ScatteringData()",10)
 }
 
