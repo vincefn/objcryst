@@ -86,6 +86,10 @@ BUG FIXES
   * Throw an exception instead of looping forever when a list of reflections,
     powder data or background points in an .xml file is truncated or has an
     invalid value. InputFloat() now stops at the end of the file
+  * Fix a memory overflow and wrong groups when importing or loading grouped
+    single crystal reflections, if the groups overlap in sin(theta)/lambda
+  * Initialize the intensity, sigma and weight of individual reflections when
+    loading grouped reflections from an .xml file
 
 #### 2024.1 (August 2024)
 NEW FEATURES

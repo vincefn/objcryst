@@ -264,6 +264,71 @@ void TestSingleCrystalXMLList()
    Check(xml.find("Iobs=\"7\"") != std::string::npos, "Last group missing");
 }
 
+// Groups which are not separated in sin(theta)/lambda, so that sorting the
+// reflections mixes them: this used to write outside the array of group limits.
+void TestSingleCrystalXMLInterleavedGroups()
+{
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+   c.SetName("xml-interleaved-groups");
+   DiffractionDataSingleCrystal sc(c, false);
+   sc.GetOption("Group Reflections").SetChoice(2);
+   std::string xml = SaveXML(sc);
+   // Reflection (0 0 l) belongs to group l%nbGroup, with Iobs=10+group
+   const long nbGroup = 7, nbRefl = 40;
+   std::ostringstream groups;
+   for(long g = nbGroup - 1; g >= 0; --g)
+   {
+      groups << "<HKLGroup Iobs=\"" << 10 + g << "\" IobsSigma=\"" << 1 + g << "\" Weight=\"" << 2 + g << "\">\n";
+      for(long l = 1; l <= nbRefl; ++l)
+         if(l % nbGroup == g) groups << " 0 0 " << l << " \n";
+      groups << "</HKLGroup>\n";
+   }
+   xml.insert(xml.find("</HKLIobsSigmaWeightGROUPList>"), groups.str());
+
+   // The second time, load what was saved after the first
+   for(int pass = 0; pass < 2; ++pass)
+   {
+      DiffractionDataSingleCrystal sc2(c, false);
+      LoadXML(sc2, xml);
+      Check(sc2.GetNbRefl() == nbRefl, "Interleaved groups: wrong number of reflections");
+      REAL sum = 0;
+      for(long i = 0; i < nbRefl; ++i) sum += sc2.GetIobs()(i);
+      CheckNearAbsRel(sum, 10 * nbGroup + nbGroup * (nbGroup - 1) / 2, 1e-3, 1e-5,
+                      "Interleaved groups: sum of Iobs should be the sum over the groups");
+      Check(sc2.GetChi2() >= 0, "Interleaved groups: invalid Chi2");
+
+      xml = SaveXML(sc2);
+      std::istringstream is(xml.substr(xml.find("<HKLIobsSigmaWeightGROUPList>")));
+      XMLCrystTag list(is);
+      std::vector<bool> vFound(nbRefl + 1, false);
+      for(long i = 0; i < nbGroup; ++i)
+      {
+         XMLCrystTag tag(is);
+         Check((tag.GetName() == "HKLGroup") && !tag.IsEndTag(), "Interleaved groups: group missing");
+         const long g = std::atol(tag.GetAttributeValue(0).c_str()) - 10;
+         Check((g >= 0) && (g < nbGroup), "Interleaved groups: wrong Iobs");
+         Check(std::atol(tag.GetAttributeValue(1).c_str()) == 1 + g, "Interleaved groups: wrong sigma");
+         Check(std::atol(tag.GetAttributeValue(2).c_str()) == 2 + g, "Interleaved groups: wrong weight");
+         long nb = 0;
+         while((is >> std::ws).peek() != '<')
+         {
+            long h, k, l;
+            is >> h >> k >> l;
+            Check(is.good() && (h == 0) && (k == 0) && (l > 0) && (l <= nbRefl), "Interleaved groups: wrong HKL");
+            Check((l % nbGroup == g) && !vFound[l], "Interleaved groups: reflection in the wrong group");
+            vFound[l] = true;
+            ++nb;
+         }
+         XMLCrystTag endTag(is);
+         Check(nb == (nbRefl / nbGroup) + ((g > 0) && (g <= nbRefl % nbGroup) ? 1 : 0),
+               "Interleaved groups: wrong number of reflections in a group");
+      }
+      XMLCrystTag endList(is);
+      Check(endList.GetName() == "HKLIobsSigmaWeightGROUPList", "Interleaved groups: too many groups");
+   }
+}
+
 // Truncated or invalid lists must stop with an exception instead of looping forever
 void TestSingleCrystalXMLInvalidList()
 {
@@ -332,6 +397,7 @@ int main(int argc, char* argv[])
    else if(testName == "singlecrystal-simulate-grouped-user") TestSingleCrystalSimulateGroupedUserData();
    else if(testName == "singlecrystal-xml-empty-list") TestSingleCrystalXMLEmptyList();
    else if(testName == "singlecrystal-xml-list") TestSingleCrystalXMLList();
+   else if(testName == "singlecrystal-xml-interleaved-groups") TestSingleCrystalXMLInterleavedGroups();
    else if(testName == "singlecrystal-xml-invalid-list") TestSingleCrystalXMLInvalidList();
    else if(testName == "input-float") TestInputFloat();
    else

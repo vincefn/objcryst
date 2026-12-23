@@ -1636,6 +1636,8 @@ void DiffractionDataSingleCrystal::XMLInput(istream &is,const XMLCrystTag &tagg)
                   is >>mH(nbRefl)>>mK(nbRefl)>>mL(nbRefl);
                   VFN_DEBUG_MESSAGE("         "<<mH(nbRefl)<<" "<<mK(nbRefl)<<" "<<mL(nbRefl),2)
                   mGroupIndex(nbRefl)=nbGroup;
+                  mObsIntensity(nbRefl)=0;
+                  mObsSigma(nbRefl)=0;
                   nbRefl++;
                   if(nbRefl==mH.numElements())
                   {
@@ -1649,6 +1651,9 @@ void DiffractionDataSingleCrystal::XMLInput(istream &is,const XMLCrystTag &tagg)
                }
                XMLCrystTag junkEndTag(is);
                if(nbRefl==nbRefl0) continue;// Ignore a group without any reflection
+               // As in ImportHklIobsGroup(), the last reflection has the intensity of the group
+               mObsIntensity(nbRefl-1)=mGroupIobs(nbGroup);
+               mObsSigma(nbRefl-1)=mGroupSigma(nbGroup);
                if(++nbGroup==mGroupIobs.numElements())
                {
                   mGroupIobs.resizeAndPreserve(nbGroup+500);
@@ -1680,6 +1685,11 @@ void DiffractionDataSingleCrystal::XMLInput(istream &is,const XMLCrystTag &tagg)
          mGroupIobs.resizeAndPreserve(mNbGroup);
          mGroupWeight.resizeAndPreserve(mNbGroup);
          mGroupSigma.resizeAndPreserve(mNbGroup);
+
+         const REAL minIobs=mObsIntensity.max()*1e-6;
+         for(long i=0;i<mNbRefl;i++)
+            if(mObsIntensity(i)<minIobs) mWeight(i)=1./minIobs;
+            else mWeight(i)=1./mObsIntensity(i);
 
          mHasObservedData=true;
 

@@ -46,6 +46,7 @@ run_test "unit::singlecrystal-simulate-grouped-equal" "$SCRIPT_DIR/api_scatterin
 run_test "unit::singlecrystal-simulate-grouped-user" "$SCRIPT_DIR/api_scattering" "singlecrystal-simulate-grouped-user"
 run_test "unit::singlecrystal-xml-empty-list" "$SCRIPT_DIR/api_scattering" "singlecrystal-xml-empty-list"
 run_test "unit::singlecrystal-xml-list" "$SCRIPT_DIR/api_scattering" "singlecrystal-xml-list"
+run_test "unit::singlecrystal-xml-interleaved-groups" "$SCRIPT_DIR/api_scattering" "singlecrystal-xml-interleaved-groups"
 run_test "unit::singlecrystal-xml-invalid-list" "$SCRIPT_DIR/api_scattering" "singlecrystal-xml-invalid-list"
 run_test "unit::input-float" "$SCRIPT_DIR/api_scattering" "input-float"
 

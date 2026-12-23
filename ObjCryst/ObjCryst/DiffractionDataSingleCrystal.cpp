@@ -1259,7 +1259,8 @@ CrystVector_long DiffractionDataSingleCrystal::SortReflectionBySinThetaOverLambd
          // Now re-group the reflections
          index=SortSubs(mGroupIndex);
          {
-            CrystVector_long oldH,oldK,oldL,oldMult;
+            CrystVector_long oldH,oldK,oldL,oldMult,oldGroupIndex;
+            oldGroupIndex=mGroupIndex;
             oldH=mH;
             oldK=mK;
             oldL=mL;
@@ -1270,6 +1271,7 @@ CrystVector_long DiffractionDataSingleCrystal::SortReflectionBySinThetaOverLambd
             for(long i=0;i<mNbRefl;i++)
             {
                const long subs=index(i);
+               mGroupIndex(i)=oldGroupIndex(subs);
                mH(i)=oldH(subs);
                mK(i)=oldK(subs);
                mL(i)=oldL(subs);
@@ -1278,6 +1280,7 @@ CrystVector_long DiffractionDataSingleCrystal::SortReflectionBySinThetaOverLambd
                mObsSigma(i)=tmpSigma(subs);
                mWeight(i)=tmpWeight(subs);
             }
+            mFhklObsSq=mObsIntensity;
             mClockHKL.Click();
             this->PrepareHKLarrays();
             this->CalcSinThetaLambda();
