@@ -75,6 +75,7 @@ BUG FIXES
     leaving them uninitialized
   * Fix LSQ design matrix after automatically fixing a singular parameter (#113)
   * Fix the numerical LSQ derivative of a limited parameter at its bound
+  * Makefile build: replace a stale cctbx archive (Boost 1.68) from an older checkout
 
 #### 2024.1 (August 2024)
 NEW FEATURES
