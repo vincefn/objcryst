@@ -73,6 +73,7 @@ BUG FIXES
   * Fix LSQ design matrix after automatically fixing a singular parameter (#113)
   * Fix the numerical LSQ derivative of a limited parameter at its bound
   * Fix the macOS Fox build with SDKs which no longer include AGL
+  * Fix the 3D crystal view using only a quarter of the window on Retina displays
 
 #### 2024.1 (August 2024)
 NEW FEATURES

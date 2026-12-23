@@ -99,14 +99,19 @@ namespace ObjCryst
 // This must be changed for each GL world to the correct first display list,
 // i.e. in SetCurrent().
 static int sFontDisplayListBase=0;
+#else
+// Physical/logical pixel ratio (>1 for Retina displays) of the current GL window,
+// updated in SetCurrent(), to choose the size of the bitmap font.
+static double sGLContentScaleFactor=1;
 #endif
 
 GLvoid crystGLPrint(const string &s)
 {
    glDisable (GL_BLEND);
    #ifdef HAVE_GLUT
+   void *font=(sGLContentScaleFactor>1.5)?GLUT_BITMAP_HELVETICA_18:GLUT_BITMAP_HELVETICA_12;
    for(unsigned int l=0;l<s.size();l++)
-      glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12,*(s.c_str()+l));
+      glutBitmapCharacter(font,*(s.c_str()+l));
    #else
    #ifdef __WINDOWS__
    // Work around a bug in the generic software windows openGL renderer ?
@@ -3423,7 +3428,9 @@ void WXGLCrystalCanvas::OnPaint(wxPaintEvent &event)
       GetClientSize(& width, & height);
 
       this->SetCurrent();
-      glViewport(0, 0, width, height);
+      // The viewport is in physical pixels (different from the client size for Retina displays)
+      const double scale=GetContentScaleFactor();
+      glViewport(0, 0, (int)(width*scale), (int)(height*scale));
       glMatrixMode(GL_PROJECTION);
       glLoadIdentity();
       if( (width>0)&&(height>0)) //in case the window is docked...
@@ -4312,6 +4319,8 @@ void WXGLCrystalCanvas::SetCurrent()
    #ifndef HAVE_GLUT
    this->BuildGLFont();
    sFontDisplayListBase=mGLFontDisplayListBase;
+   #else
+   sGLContentScaleFactor=GetContentScaleFactor();
    #endif
    VFN_DEBUG_EXIT("WXGLCrystalCanvas::SetCurrent()",4)
 }
@@ -4343,7 +4352,8 @@ void WXGLCrystalCanvas::InitGL()
 
    int width, height;
    GetClientSize(& width, & height);
-   glViewport(0, 0, width, height);
+   const double scale=GetContentScaleFactor();
+   glViewport(0, 0, (int)(width*scale), (int)(height*scale));
 
    glEnable(GL_DEPTH_TEST);
    glEnable(GL_ALPHA_TEST);
@@ -5003,7 +5013,9 @@ void WXGLCrystalCanvas::UnProject(REAL &x, REAL &y, REAL &z)
    // First, get the z depth of where we want to translate
    gluProject(0, 0, 0 ,modelMatrix,projMatrix,viewport,&junk,&junk,&z0);
    // Get the orthonormal coordinates
-   gluUnProject(x,y,z0,modelMatrix,projMatrix,viewport,&vx,&vy,&vz);
+   // (x,y are in logical pixels, the viewport in physical ones)
+   const double scale=GetContentScaleFactor();
+   gluUnProject(x*scale,y*scale,z0,modelMatrix,projMatrix,viewport,&vx,&vy,&vz);
    vy = -vy;
    // Use Quaternion to get the correct position
    GLfloat m[4][4];
