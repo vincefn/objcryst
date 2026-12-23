@@ -71,7 +71,7 @@ class GlobalScatteringPower:virtual public ScatteringPower
    protected:
       virtual void InitRefParList();
       /// a copy of the ZScatterer associated to this object
-      ZScatterer *mpZScatterer;
+      ref<ZScatterer> mpZScatterer;
    private:
       // Avoid compiler warnings.  Explicitly hide the base-class method.
       void Init();
@@ -83,7 +83,7 @@ class GlobalScatteringPower:virtual public ScatteringPower
 ///  for any other purpose...
 //######################################################################
 
-class ZAtom
+class ZAtom : public IntrusiveBase
 {
    public:
       ZAtom(ZScatterer &scatt,const ScatteringPower *pow,
@@ -99,6 +99,7 @@ class ZAtom
       const ZScatterer& GetZScatterer()const;
       /// Get the ZScatterer associated to this ZAtom
       ZScatterer& GetZScatterer();
+      bool HasZScatterer() const noexcept;
 
       /// Index of the 1st atom used to define the atom in the Z-Matrix (the one from
       /// which the bondlength is calculated)
@@ -145,6 +146,8 @@ class ZAtom
       string mName;
       /// the ZScatterer in which this atom is included.
       ZScatterer *mpScatt;
+      std::weak_ptr<const int> mParentLifetime;
+      void ClickParentClock();
 
       friend class ZScatterer; //So that RefinablePar can be declared in ZScatterer
 
@@ -439,6 +442,11 @@ class ZScatterer: public Scatterer
 
       /// Registry for ZAtoms in this Scatterer.
       ObjRegistry<ZAtom> mZAtomRegistry;
+   private:
+      friend class ZAtom;
+      std::shared_ptr<const int> mAtomParentLifetime = std::make_shared<const int>(0);
+      std::vector<ref<ZAtom>> mOwnedZAtoms;
+   protected:
       /// Index of the atom used as a pivot (the scatterer is rotated around this atom).
       /// This should more or less be at the center of the Scatterer.
       long mCenterAtomIndex;
@@ -452,7 +460,7 @@ class ZScatterer: public Scatterer
 
       /// the global scattering power used, if mUseGlobalScattPow=true
       /// \warning EXPERIMENTAL.
-      GlobalScatteringPower* mpGlobalScattPow;
+      ref<GlobalScatteringPower> mpGlobalScattPow;
 
       /// Storage for Cartesian coordinates. The (0,0,0) is on the central atom. This
       /// includes Dummy atoms.

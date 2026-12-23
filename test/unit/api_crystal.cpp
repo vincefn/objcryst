@@ -6,6 +6,7 @@
 #include "ObjCryst/ObjCryst/Atom.h"
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/Molecule.h"
+#include "ObjCryst/ObjCryst/ZScatterer.h"
 #include "ObjCryst/ObjCryst/ScatteringPower.h"
 #include "ObjCryst/ObjCryst/UnitCell.h"
 #include "ObjCryst/RefinableObj/IO.h"
@@ -206,6 +207,37 @@ void TestCrystalContext()
    Check(!a->HasCrystal() && a->GetScatteringPower().GetName()=="C","Root destruction detaches surviving child");
 }
 
+void TestZScattererRetainedChildren()
+{
+   using namespace ObjCryst;
+   auto c=make_ref<Crystal>(10,10,10,"P1");
+   auto power=make_ref<ScatteringPowerAtom>("C","C");
+   c->AddScatteringPower(power.get());
+   auto z=make_ref<ZScatterer>("Z",*c);
+   z->AddAtom("C1",power.get(),0,1.4,0,M_PI,0,0,1);
+   z->AddAtom("C2",power.get(),0,1.4,0,M_PI,0,0,1);
+   z->AddAtom("C3",power.get(),1,1.4,0,1.9,0,0,1);
+   c->AddScatterer(z.get());
+   ObjCryst::ref<ZAtom> atom(*z->GetZAtomRegistry().begin());
+   Check(atom->ref_count()==2 && atom->HasZScatterer(),"ZAtom shares count with parent");
+   auto gsp=make_ref<GlobalScatteringPower>(*z);
+   const REAL sf=gsp->GetForwardScatteringFactor(RAD_XRAY);
+   Check(sf>0,"Global power has an independent copy of the ZScatterer");
+   // The global copy and the retained atom keep their required powers alive.
+   c.reset();
+   z.reset();
+   power.reset();
+   Check(!atom->HasZScatterer() && atom->GetScatteringPower()->GetSymbol()=="C",
+         "Retained ZAtom detached and dependency alive");
+   atom->SetZBondLength(1.7);
+   CheckNearAbs(atom->GetZBondLength(),1.7,1e-6,"Detached ZAtom remains editable");
+   bool rejected=false;
+   try { atom->GetZScatterer(); } catch(const ObjCrystException&) { rejected=true; }
+   Check(rejected,"Detached ZAtom parent getter fails safely");
+   CheckNearAbs(gsp->GetForwardScatteringFactor(RAD_XRAY),sf,1e-6,
+                "Global power still functional after original crystal destroyed");
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -227,6 +259,7 @@ int main(int argc, char* argv[])
    else if(testName == "crystal-connectatoms-legacy-flag") TestCrystalConnectAtomsRetained(false);
    else if(testName == "crystal-xmlinput-retained") TestCrystalXMLInputRetained();
    else if(testName == "crystal-context") TestCrystalContext();
+   else if(testName == "zscatterer-retained") TestZScattererRetainedChildren();
    else
    {
       std::cerr << "Unknown test case: " << testName << std::endl;

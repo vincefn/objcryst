@@ -30,6 +30,7 @@ run_test "unit::crystal-connectatoms-retained" "$SCRIPT_DIR/api_crystal" "crysta
 run_test "unit::crystal-connectatoms-legacy-flag" "$SCRIPT_DIR/api_crystal" "crystal-connectatoms-legacy-flag"
 run_test "unit::crystal-xmlinput-retained" "$SCRIPT_DIR/api_crystal" "crystal-xmlinput-retained"
 run_test "unit::crystal-context" "$SCRIPT_DIR/api_crystal" "crystal-context"
+run_test "unit::zscatterer-retained" "$SCRIPT_DIR/api_crystal" "zscatterer-retained"
 
 # --- api_molecule ---
 run_test "unit::molecule-atoms-bonds" "$SCRIPT_DIR/api_molecule" "molecule-atoms-bonds"
