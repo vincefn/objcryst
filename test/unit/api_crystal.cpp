@@ -155,6 +155,10 @@ void TestCrystalConnectAtomsRetained(bool legacyFlag)
    Check(c->GetNbScatterer()==1,"ConnectAtoms replaces atoms by a Molecule");
    auto* mol=dynamic_cast<Molecule*>(&c->GetScatt(0));
    Check(mol && mol->GetNbComponent()==3,"ConnectAtoms creates a 3-atom molecule");
+   Check(mol->GetBondList().size()==2 && mol->GetBondAngleList().size()==1,
+         "ConnectAtoms adds the bonds and angle for a three-atom chain");
+   CheckNearAbs(mol->GetBondAngleList().front()->GetAngle(),M_PI/2,1e-4,
+                "ConnectAtoms preserves the right angle");
    for(auto& a:atoms)
       Check(a->ref_count()==1 && !a->HasCrystal() && a->GetName().size()==2,
             "External atom survives ConnectAtoms, detached");

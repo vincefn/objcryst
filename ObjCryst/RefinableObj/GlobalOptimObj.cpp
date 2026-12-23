@@ -1175,13 +1175,13 @@ void MonteCarloObj::RunNondestructiveLSQRefinement(  int nbCycle,bool useLevenbe
                 for(int s=0;s<pCryst->GetScattererRegistry().GetNb();s++) {
                     Molecule *pMol=dynamic_cast<Molecule*>(&(pCryst->GetScatt(s)));
                     if(pMol==NULL) continue; // not a Molecule
-                    for(vector<MolBond*>::iterator pos = pMol->GetBondList().begin(); pos != pMol->GetBondList().end();++pos) {
+                    for(vector<MolBond*>::const_iterator pos = pMol->GetBondList().begin(); pos != pMol->GetBondList().end();++pos) {
                         bsigma = (*pos)->GetLengthSigma();
                         bdelta = (*pos)->GetLengthDelta();
                         (*pos)->SetLengthDelta(0.02);
                         (*pos)->SetLengthSigma(0.001);
                     }
-                    for(vector<MolBondAngle*>::iterator pos=pMol->GetBondAngleList().begin();pos != pMol->GetBondAngleList().end();++pos)
+                    for(vector<MolBondAngle*>::const_iterator pos=pMol->GetBondAngleList().begin();pos != pMol->GetBondAngleList().end();++pos)
                     {
                         asigma = (*pos)->GetAngleSigma();
                         adelta = (*pos)->GetAngleDelta();
@@ -1212,11 +1212,11 @@ void MonteCarloObj::RunNondestructiveLSQRefinement(  int nbCycle,bool useLevenbe
                 for(int s=0;s<pCryst->GetScattererRegistry().GetNb();s++) {
                     Molecule *pMol=dynamic_cast<Molecule*>(&(pCryst->GetScatt(s)));
                     if(pMol==NULL) continue; // not a Molecule
-                    for(vector<MolBond*>::iterator pos = pMol->GetBondList().begin(); pos != pMol->GetBondList().end();++pos) {
+                    for(vector<MolBond*>::const_iterator pos = pMol->GetBondList().begin(); pos != pMol->GetBondList().end();++pos) {
                         (*pos)->SetLengthDelta(bdelta);
                         (*pos)->SetLengthSigma(bsigma);
                     }
-                    for(vector<MolBondAngle*>::iterator pos=pMol->GetBondAngleList().begin();pos != pMol->GetBondAngleList().end();++pos)
+                    for(vector<MolBondAngle*>::const_iterator pos=pMol->GetBondAngleList().begin();pos != pMol->GetBondAngleList().end();++pos)
                     {
                         (*pos)->SetAngleDelta(adelta);
                         (*pos)->SetAngleSigma(asigma);
@@ -1245,13 +1245,13 @@ void MonteCarloObj::RunRandomLSQMethod(long &nbCycle)
                 {
                     Molecule *pMol=dynamic_cast<Molecule*>(&(pCryst->GetScatt(s)));
                     if(pMol==NULL) continue; // not a Molecule
-                    for(vector<MolBond*>::iterator pos = pMol->GetBondList().begin(); pos != pMol->GetBondList().end();++pos) {
+                    for(vector<MolBond*>::const_iterator pos = pMol->GetBondList().begin(); pos != pMol->GetBondList().end();++pos) {
                         bsigma = (*pos)->GetLengthSigma();
                         bdelta = (*pos)->GetLengthDelta();
                         (*pos)->SetLengthDelta(0.02);
                         (*pos)->SetLengthSigma(0.001);
                     }
-                    for(vector<MolBondAngle*>::iterator pos=pMol->GetBondAngleList().begin();pos != pMol->GetBondAngleList().end();++pos)
+                    for(vector<MolBondAngle*>::const_iterator pos=pMol->GetBondAngleList().begin();pos != pMol->GetBondAngleList().end();++pos)
                     {
                         asigma = (*pos)->GetAngleSigma();
                         adelta = (*pos)->GetAngleDelta();
@@ -1335,11 +1335,11 @@ void MonteCarloObj::RunRandomLSQMethod(long &nbCycle)
                 {
                     Molecule *pMol=dynamic_cast<Molecule*>(&(pCryst->GetScatt(s)));
                     if(pMol==NULL) continue; // not a Molecule
-                    for(vector<MolBond*>::iterator pos = pMol->GetBondList().begin(); pos != pMol->GetBondList().end();++pos) {
+                    for(vector<MolBond*>::const_iterator pos = pMol->GetBondList().begin(); pos != pMol->GetBondList().end();++pos) {
                         (*pos)->SetLengthDelta(bdelta);
                         (*pos)->SetLengthSigma(bsigma);
                     }
-                    for(vector<MolBondAngle*>::iterator pos=pMol->GetBondAngleList().begin();pos != pMol->GetBondAngleList().end();++pos)
+                    for(vector<MolBondAngle*>::const_iterator pos=pMol->GetBondAngleList().begin();pos != pMol->GetBondAngleList().end();++pos)
                     {
                         (*pos)->SetAngleDelta(adelta);
                         (*pos)->SetAngleSigma(asigma);

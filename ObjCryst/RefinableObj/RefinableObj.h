@@ -198,7 +198,7 @@ class RefinableObjClock
 * forgetting the normalization term would result in making the optimization diverge towards
 * infinite variances.
 */
-class Restraint
+class Restraint : public IntrusiveBase
 {
    public:
       /// Default constructor, sets RefParType to gpRefParTypeObjCryst

@@ -2,6 +2,7 @@
 #include <cmath>
 #include <iostream>
 #include <string>
+#include <sstream>
 
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/Molecule.h"
@@ -76,45 +77,141 @@ void TestMoleculeFormulaAndLogLikelihood()
    Check(llk >= 0, "Molecule log-likelihood (restraint cost) should be non-negative");
 }
 
-std::vector<ObjCryst::MolAtom*> gReleasedAtoms;
-int gNbReleasedBonds = 0;
-
-bool KeepReleasedAtom(ObjCryst::MolAtom* atom)
-{
-   gReleasedAtoms.push_back(atom);
-   return true;
-}
-
-bool CountReleasedBond(ObjCryst::MolBond*)
-{
-   ++gNbReleasedBonds;
-   return false;
-}
-
-// Molecule::RemoveAtom(.., true) must release the atom and its bonds through the hooks.
-void TestMoleculeReleaseHook()
+void TestMoleculeRetainedChildren()
 {
    using namespace ObjCryst;
    Crystal c(10, 10, 10, "P1");
+   ObjCryst::ref<MolAtom> atom;
+   ObjCryst::ref<MolBond> bond;
+   ObjCryst::ref<MolBondAngle> angle;
+   ObjCryst::ref<MolDihedralAngle> dihedral;
+   ObjCryst::ref<RigidGroup> group;
+   {
+      Molecule m = MakeWaterLikeMolecule(c);
+      m.AddAtom(1.,1.,1.,&m.GetAtom(0).GetScatteringPower(),"O4",false);
+      m.AddBond(m.GetAtom(0),m.GetAtom(1),1.,0.01,0.02,1.,false);
+      m.AddBondAngle(m.GetAtom(1),m.GetAtom(0),m.GetAtom(2),M_PI/2,0.1,0.05,false);
+      m.AddDihedralAngle(m.GetAtom(1),m.GetAtom(0),m.GetAtom(2),m.GetAtom(3),0.0,0.1,0.05,false);
+      RigidGroup temp;
+      temp.insert(&m.GetAtom(0));
+      temp.insert(&m.GetAtom(1));
+      m.AddRigidGroup(temp,false);
+      temp.clear();
+      atom.reset(&m.GetAtom(0));
+      bond.reset(m.GetBondList().front());
+      angle.reset(m.GetBondAngleList().front());
+      dihedral.reset(m.GetDihedralAngleList().front());
+      group.reset(m.GetRigidGroupList().front());
+      Check(atom->ref_count()==6,"Atom held by molecule, bond, angle, dihedral, group and external ref");
+      Check(group->ref_count()==2,"Group held by molecule and external reference");
+      m.RemoveAtom(*atom,false);
+      Check(m.GetAtomList().size()==3,"RemoveAtom updates membership");
+      Check(m.GetBondList().empty() && m.GetBondAngleList().empty() && m.GetDihedralAngleList().empty(),
+            "RemoveAtom detaches incident restraints");
+      Check(!atom->HasMolecule() && !bond->HasMolecule() && !angle->HasMolecule() &&
+            !dihedral->HasMolecule(),"Removed objects detach from former molecule");
+      Check(group->count(atom.get())==0 && group->size()==1,"Active group has no removed atom");
+      Check(atom->ref_count()==4,"Only external ref and detached restraints keep old atom alive");
+      CheckNearAbs(bond->GetLength(),1.,1e-4,"Retained bond geometry");
+      Check(m.GetConnectivityTable().count(atom.get())==0,"Removed atom not in rebuilt connectivity");
+      Check(std::isfinite(m.GetLogLikelihood()),"Active molecule cost remains valid");
+      m.RemoveRigidGroup(*group,false);
+      Check(group->ref_count()==1 && group->size()==1,"Detached group retains its atoms");
+   }
+   Check(!atom->HasMolecule() && !bond->GetAtom2().HasMolecule(),"Molecule destruction detaches surviving atoms");
+   Check(!angle->HasMolecule() && !dihedral->HasMolecule(),"Retained restraints remain detached");
+   atom->SetX(-1.);
+   atom->SetName("detached");
+   atom->SetOccupancy(.7);
+   CheckNearAbs(bond->GetLength(),2.,1e-4,"Detached atom mutation updates retained bond geometry");
+   Check(std::isfinite(angle->GetAngle()) && std::isfinite(dihedral->GetAngle()),"Detached restraint geometry");
+   Check(std::isfinite(bond->GetLogLikelihood()) && std::isfinite(angle->GetLogLikelihood()) &&
+         std::isfinite(dihedral->GetLogLikelihood()),"Detached likelihood");
+   Check(atom->GetName()=="detached","Detached atom rename");
+   bool threw=false;
+   try {atom->GetMolecule();} catch(const ObjCrystException&) {threw=true;}
+   Check(threw,"Detached parent access throws");
+   Check(group->size()==1 && !(*group->begin())->HasMolecule(),"Detached group owns independently usable atom");
+   group->clear();
+   Check(group->empty() && group->GetName().empty(),"Detached group supports set operations");
+   bond.reset();
+   angle.reset();
+   dihedral.reset();
+   Check(atom->ref_count()==1,"Releasing detached restraints drops their atom references");
+}
+
+void TestMoleculeParentExpiry()
+{
+   using namespace ObjCryst;
+   Crystal c(10,10,10,"P1");
+   ObjCryst::ref<MolAtom> a, unattached;
+   ObjCryst::ref<MolBond> b;
+   {
+      Molecule m(c,"expiry");
+      m.AddAtom(0.,0.,0.,nullptr,"A",false);
+      m.AddAtom(1.,0.,0.,nullptr,"B",false);
+      m.AddAtom(0.,1.,0.,nullptr,"C",false);
+      a.reset(&m.GetAtom(0));
+      unattached=make_ref<MolAtom>(0.,0.,0.,nullptr,"outside",m);
+      m.AddBond(m.GetAtom(0),m.GetAtom(1),1.,0.1,.05,1.,false);
+      b.reset(m.GetBondList().front());
+      b->SetAtom2(m.GetAtom(2));
+      Check(m.GetAtom(1).ref_count()==1 && m.GetAtom(2).ref_count()==2,"Rewire releases old atom");
+      Check(m.GetConnectivityTable().at(&m.GetAtom(0)).count(&m.GetAtom(2))==1,"Rewire rebuilds connectivity");
+      MolAtom copy(*a);
+      Check(!copy.HasMolecule() && copy.ref_count()==0,"Atom copy is detached and unowned");
+   }
+   Check(!a->HasMolecule() && !unattached->HasMolecule() && !b->HasMolecule(),
+         "Destruction invalidates parent links even for unattached children");
+   unattached->SetY(2.);
+   b->SetFreeTorsion(true);
+   CheckNearAbs(b->GetLength(),1.,1e-4,"Retained bond remains usable after parent destruction");
+   Check(a->IsDummy(),"Dummy remains dummy");
+}
+
+// A retained atom owns the scattering power it needs, independent of both
+// the molecule and crystal registry that originally provided it.
+void TestMoleculeRetainedScatteringPower()
+{
+   using namespace ObjCryst;
+   ObjCryst::ref<MolAtom> held;
+   {
+      Crystal c(10,10,10,"P1");
+      auto* old=new ScatteringPowerAtom("old","Si",1.);
+      c.AddScatteringPower(old);
+      Molecule m(c,"power");
+      m.AddAtom(0.,0.,0.,old,"Si1",false);
+      held.reset(&m.GetAtom(0));
+      Check(old->ref_count()>=2,"Crystal and molecule atom retain scattering power");
+      m.RemoveAtom(*held,false);
+      c.RemoveScatteringPower(old);
+      Check(old->ref_count()==1,"Removed atom independently retains scattering power");
+   }
+   Check(held->GetScatteringPower().GetSymbol()=="Si","Power survives crystal and molecule destruction");
+   auto next=make_ref<ScatteringPowerAtom>("next","O",1.);
+   held->SetScatteringPower(*next);
+   next.reset();
+   Check(held->GetScatteringPower().GetSymbol()=="O" &&
+         held->GetScatteringPower().ref_count()==1,"Detached power replacement uses native ownership");
+}
+
+void TestMoleculeReloadRetainedChildren()
+{
+   using namespace ObjCryst;
+   Crystal c(10,10,10,"P1");
    Molecule m = MakeWaterLikeMolecule(c);
-   m.AddBond(m.GetAtom(0), m.GetAtom(1), 1.0, 0.01, 0.02, 1.0, false);
-   MolAtom* const a0 = &m.GetAtom(0);
-
-   gReleasedAtoms.clear();
-   gNbReleasedBonds = 0;
-   const MolAtomReleaseHook previousAtomHook = SetReleaseObjHook(&KeepReleasedAtom);
-   const MolBondReleaseHook previousBondHook = SetReleaseObjHook(&CountReleasedBond);
-   Check(previousAtomHook == 0 && previousBondHook == 0, "No Molecule release hook should be installed by default");
-   m.RemoveAtom(*a0, true);
-   SetReleaseObjHook(MolAtomReleaseHook(0));
-   SetReleaseObjHook(MolBondReleaseHook(0));
-
-   Check(m.GetAtomList().size() == 2, "RemoveAtom should remove the atom from the Molecule");
-   Check(m.GetBondList().empty(), "RemoveAtom should remove the bonds of the atom");
-   Check(gNbReleasedBonds == 1, "RemoveAtom should release the bond through the hook");
-   Check(gReleasedAtoms.size() == 1 && gReleasedAtoms[0] == a0, "RemoveAtom should release the atom through the hook");
-   Check(a0->GetName() == "O1", "Atom kept by the release hook should still be alive");
-   delete a0;
+   m.AddBond(m.GetAtom(0),m.GetAtom(1),1.,.1,.05,1.,false);
+   ObjCryst::ref<MolAtom> atom(&m.GetAtom(0));
+   ObjCryst::ref<MolBond> bond(m.GetBondList().front());
+   std::stringstream stream;
+   m.XMLOutput(stream);
+   XMLCrystTag tag(stream);
+   m.XMLInput(stream,tag);
+   Check(m.GetAtomList().size()==3 && m.GetBondList().size()==1,"Molecule XML replaces membership");
+   Check(&m.GetAtom(0)!=atom.get() && m.GetBondList().front()!=bond.get(),"Reload creates new owned members");
+   Check(!atom->HasMolecule() && !bond->HasMolecule(),"Former members survive detached");
+   CheckNearAbs(bond->GetLength(),1.,1e-4,"Retained bond unaffected by reload");
+   CheckNearAbs(m.GetBondList().front()->GetLength(),1.,1e-4,"Reload retains geometry");
 }
 
 } // namespace
@@ -132,7 +229,10 @@ int main(int argc, char* argv[])
    if(testName == "molecule-atoms-bonds") TestMoleculeAtomsAndBonds();
    else if(testName == "molecule-angles-dihedrals") TestMoleculeAnglesAndDihedrals();
    else if(testName == "molecule-formula-loglikelihood") TestMoleculeFormulaAndLogLikelihood();
-   else if(testName == "molecule-release-hook") TestMoleculeReleaseHook();
+   else if(testName == "molecule-retained-children") TestMoleculeRetainedChildren();
+   else if(testName == "molecule-parent-expiry") TestMoleculeParentExpiry();
+   else if(testName == "molecule-retained-power") TestMoleculeRetainedScatteringPower();
+   else if(testName == "molecule-reload-retained") TestMoleculeReloadRetainedChildren();
    else
    {
       std::cerr << "Unknown test case: " << testName << std::endl;

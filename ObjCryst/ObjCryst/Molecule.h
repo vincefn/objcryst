@@ -27,6 +27,7 @@
 #include <map>
 #include <set>
 #include <list>
+#include <memory>
 
 #include "ObjCryst/ObjCryst/General.h"
 #include "ObjCryst/ObjCryst/ScatteringPower.h"
@@ -38,6 +39,73 @@ namespace ObjCryst
 class MolAtom;
 class MolBond;
 class Molecule;
+
+// The vector itself owns one intrusive reference per entry. Expose a const
+// raw-pointer view to existing crystallography algorithms; only explicit
+// put/replace/erase operations change ownership. No parallel owner list.
+namespace detail
+{
+template<class T> class MoleculePointerList
+{
+   using Vector = std::vector<T*>;
+   Vector mPointers;
+public:
+   using iterator = typename Vector::iterator;
+   using const_iterator = typename Vector::const_iterator;
+   using reverse_iterator = typename Vector::reverse_iterator;
+   using const_reverse_iterator = typename Vector::const_reverse_iterator;
+
+   MoleculePointerList() = default;
+   MoleculePointerList(const MoleculePointerList& other) : mPointers(other.mPointers)
+   { for(T* p : mPointers) ObjCryst::inc_ref(p); }
+   MoleculePointerList& operator=(const MoleculePointerList& other)
+   {
+      MoleculePointerList copy(other);
+      mPointers.swap(copy.mPointers);
+      return *this;
+   }
+   ~MoleculePointerList() { clear(); }
+   void clear() noexcept
+   {
+      Vector old;
+      old.swap(mPointers);
+      for(T* p : old) ObjCryst::dec_ref(p);
+   }
+   void push_back(T* p)
+   {
+      ObjCryst::inc_ref(p);
+      try { mPointers.push_back(p); }
+      catch(...) { ObjCryst::dec_ref(p); throw; }
+   }
+   iterator erase(const_iterator i)
+   {
+      T* p=*i;
+      auto next=mPointers.erase(i);
+      ObjCryst::dec_ref(p);
+      return next;
+   }
+   void set(std::size_t i,T* p)
+   {
+      ObjCryst::inc_ref(p);
+      T* old=mPointers[i];
+      mPointers[i]=p;
+      ObjCryst::dec_ref(old);
+   }
+   T* operator[](std::size_t i) const { return mPointers[i]; }
+   T* back() const { return mPointers.back(); }
+   std::size_t size() const { return mPointers.size(); }
+   bool empty() const { return mPointers.empty(); }
+   iterator begin() { return mPointers.begin(); }
+   iterator end() { return mPointers.end(); }
+   const_iterator begin() const { return mPointers.begin(); }
+   const_iterator end() const { return mPointers.end(); }
+   reverse_iterator rbegin() { return mPointers.rbegin(); }
+   reverse_iterator rend() { return mPointers.rend(); }
+   const_reverse_iterator rbegin() const { return mPointers.rbegin(); }
+   const_reverse_iterator rend() const { return mPointers.rend(); }
+   operator const Vector&() const { return mPointers; }
+};
+}
 
 /// Structure holding 3 coordinates, or deriviatives with respect to each of these coordinates
 struct XYZ
@@ -55,7 +123,7 @@ struct XYZ
 * \note maybe it's not a great idea to keep a reference of bonds for this
 * atom in here
 */
-class MolAtom
+class MolAtom : public IntrusiveBase
 {
    public:
       /** Constructor for a MolAtom
@@ -69,9 +137,13 @@ class MolAtom
       * Tells the parent Molecule and all Bond that it is being destroyed.
       */
       virtual ~MolAtom();
+      MolAtom(const MolAtom&);
+      MolAtom& operator=(const MolAtom&) = delete;
       void SetName(const string &name);
       const string& GetName()const;
       string& GetName();
+      /// True while associated with a live molecule. GetMolecule throws when detached.
+      bool HasMolecule() const noexcept;
       const Molecule& GetMolecule()const;
       Molecule& GetMolecule();
       const REAL& X()const;
@@ -134,9 +206,12 @@ class MolAtom
       /// Occupancy
       REAL mOccupancy;
       /// ScatteringPower
-      const ScatteringPower* mpScattPow;
+      ref<const ScatteringPower> mpScattPow;
       /// Parent Molecule
-      Molecule *mpMol;
+      std::weak_ptr<Molecule> mParent;
+      friend class Molecule;
+      void DetachFromMolecule();
+      Molecule* GetMoleculePtr() const noexcept;
       /// Is the atom in a ring ?
       mutable bool mIsInRing;
       /// Can the atom be flipped (this is used for optically active atom which should keep their absolute configuration
@@ -190,6 +265,10 @@ class MolBond:public Restraint
       * Notifies the atoms that the bond has disappeared.
       */
       virtual ~MolBond();
+      MolBond(const MolBond&) = delete;
+      MolBond& operator=(const MolBond&) = delete;
+      /// True while associated with a live molecule. GetMolecule throws when detached.
+      bool HasMolecule() const noexcept;
       const Molecule& GetMolecule()const;
       Molecule& GetMolecule();
       /// Name of the bond, e.g. "C3-O4"
@@ -234,12 +313,15 @@ class MolBond:public Restraint
       /// Access to the integer address of this object, for unique identification from python
       size_t int_ptr() const;
   private:
-      pair<MolAtom*,MolAtom*> mAtomPair;
+      pair<ref<MolAtom>,ref<MolAtom>> mAtomPair;
       REAL mLength0,mDelta,mSigma;
       REAL mBondOrder;
       bool mIsFreeTorsion;
       /// Parent Molecule
-      Molecule *mpMol;
+      std::weak_ptr<Molecule> mParent;
+      friend class Molecule;
+      void DetachFromMolecule();
+      Molecule* GetMoleculePtr() const noexcept;
       /// Stored log(likelihood)
       mutable REAL mLLK;
       /** Derivatives of the bond length with respect to the coordinates of the atoms
@@ -280,6 +362,10 @@ class MolBondAngle:public Restraint
       *
       */
       virtual ~MolBondAngle();
+      MolBondAngle(const MolBondAngle&) = delete;
+      MolBondAngle& operator=(const MolBondAngle&) = delete;
+      /// True while associated with a live molecule. GetMolecule throws when detached.
+      bool HasMolecule() const noexcept;
       const Molecule& GetMolecule()const;
       Molecule& GetMolecule();
       string GetName()const;
@@ -327,10 +413,13 @@ class MolBondAngle:public Restraint
       size_t int_ptr() const;
    private:
       /// The vector of the 3 atoms involved in the bond angle.
-      vector<MolAtom*> mvpAtom;
+      detail::MoleculePointerList<MolAtom> mvpAtom;
       REAL mAngle0,mDelta,mSigma;
       /// Parent Molecule
-      Molecule *mpMol;
+      std::weak_ptr<Molecule> mParent;
+      friend class Molecule;
+      void DetachFromMolecule();
+      Molecule* GetMoleculePtr() const noexcept;
       /// When using the user-chosen flexibility model, this allows
       /// some flexibility for this bond angle, i.e. the bond angle
       /// does not remain strictly rigid, and is still restrained.
@@ -376,6 +465,10 @@ class MolDihedralAngle:public Restraint
       *
       */
       virtual ~MolDihedralAngle();
+      MolDihedralAngle(const MolDihedralAngle&) = delete;
+      MolDihedralAngle& operator=(const MolDihedralAngle&) = delete;
+      /// True while associated with a live molecule. GetMolecule throws when detached.
+      bool HasMolecule() const noexcept;
       const Molecule& GetMolecule()const;
       Molecule& GetMolecule();
       string GetName()const;
@@ -424,10 +517,13 @@ class MolDihedralAngle:public Restraint
       size_t int_ptr() const;
    private:
       /// The vector of the 4 atoms involved in the bond angle.
-      vector<MolAtom*> mvpAtom;
+      detail::MoleculePointerList<MolAtom> mvpAtom;
       REAL mAngle0, mDelta, mSigma;
       /// Parent Molecule
-      Molecule *mpMol;
+      std::weak_ptr<Molecule> mParent;
+      friend class Molecule;
+      void DetachFromMolecule();
+      Molecule* GetMoleculePtr() const noexcept;
       /// Stored log(likelihood)
       mutable REAL mLLK;
       /** Partial derivatives of the angle with respect to the coordinates of the atoms
@@ -523,8 +619,37 @@ class Quaternion
 * this will use the rotation and translation parameters
 * to generate the final atomic coordinates, and reset mQuat,mX,mY and mZ.
 */
-class RigidGroup:public std::set<MolAtom *>
+class RigidGroup:public IntrusiveBase
 {
+   public:
+      using AtomSet=std::set<MolAtom*>;
+      using iterator=AtomSet::const_iterator;
+      using const_iterator=AtomSet::const_iterator;
+      RigidGroup();
+      RigidGroup(const RigidGroup&);
+      RigidGroup& operator=(const RigidGroup&);
+      ~RigidGroup() override;
+      const_iterator begin() const {return mAtoms.begin();}
+      const_iterator end() const {return mAtoms.end();}
+      const_iterator find(MolAtom* p) const {return mAtoms.find(p);}
+      std::size_t count(MolAtom* p) const {return mAtoms.count(p);}
+      std::size_t size() const {return mAtoms.size();}
+      bool empty() const {return mAtoms.empty();}
+      const AtomSet& GetAtoms() const {return mAtoms;}
+      operator const AtomSet&() const {return mAtoms;}
+      bool operator==(const RigidGroup& other) const {return mAtoms==other.mAtoms;}
+      bool operator!=(const RigidGroup& other) const {return !(*this==other);}
+      std::pair<iterator,bool> insert(MolAtom*);
+      std::size_t erase(MolAtom*);
+      iterator erase(iterator);
+      void clear();
+      void AssignAtoms(const RigidGroup&);
+   private:
+      AtomSet mAtoms;
+      std::weak_ptr<Molecule> mParent;
+      friend class Molecule;
+      void BeforeMembershipChange();
+      void AfterMembershipChange();
    public:
       std::string GetName()const;
       /// The unit quaternion defining the orientation - this is used
@@ -767,6 +892,7 @@ class Molecule: public Scatterer
       *
       */
       Molecule(const Molecule &old);
+      Molecule& operator=(const Molecule&) = delete;
       /** Destructor
       *
       */
@@ -822,12 +948,10 @@ class Molecule: public Scatterer
       /** Remove an atom. Returns the iterator to the next atom in the list.
       *
       * This also removes all corresponding bonds, bond angles, etc...
-      * If del is true (default), then the MolAtom object is deleted (using
-      * ReleaseObj()). The del
-      * flag gets sent to the RemoveXXX functions for the corresponding
-      * objects.
+      * All owning membership entries are released. The objects survive if
+      * retained elsewhere. The optional updateDisplay flag controls UI updates.
       */
-      vector<MolAtom*>::iterator RemoveAtom(MolAtom&, const bool del = true);
+      vector<MolAtom*>::const_iterator RemoveAtom(MolAtom&, const bool updateDisplay = true);
 
       /** Add a bond
       *
@@ -839,10 +963,10 @@ class Molecule: public Scatterer
                    const bool updateDisplay=true);
       /** Remove a bond. Returns the iterator to the next bond in the list.
       *
-      * If del is true (default), then the MolBond object is deleted (using ReleaseObj()).
+      * The molecule releases ownership; retained objects survive detached.
       *
       */
-      vector<MolBond*>::iterator RemoveBond(const MolBond&, const bool del = true);
+      vector<MolBond*>::const_iterator RemoveBond(const MolBond&, const bool updateDisplay = true);
       /** Searches whether a bond between two atoms already exists.
       *
       * If no bond is found, returns Molecule::mvpAtom.end().
@@ -852,7 +976,7 @@ class Molecule: public Scatterer
       *
       * If no bond is found, returns Molecule::mvpAtom.end().
       */
-      vector<MolBond*>::iterator FindBond(const MolAtom&,const MolAtom&);
+      vector<MolBond*>::const_iterator FindBond(const MolAtom&,const MolAtom&);
       /** Add a bond angle restraint
       *
       *
@@ -862,9 +986,9 @@ class Molecule: public Scatterer
                         const bool updateDisplay=true);
       /** Remove a BondAngle
       *
-      * If del is true (default), then the MolBondAngle object is deleted (using ReleaseObj()).
+      * The molecule releases ownership; retained objects survive detached.
       */
-      vector<MolBondAngle*>::iterator RemoveBondAngle(const MolBondAngle&, const bool del = true);
+      vector<MolBondAngle*>::const_iterator RemoveBondAngle(const MolBondAngle&, const bool updateDisplay = true);
       /** Searches whether a bond between three atoms already exists,
       * searching for either (at1,at2,at3) and (at3,at2,at1), as these are equivalent.
       *
@@ -881,9 +1005,9 @@ class Molecule: public Scatterer
                             const bool updateDisplay=true);
       /** Remove a dihedral angle
       *
-      * If del is true (default), then the MolDihedralAngle object is deleted (using ReleaseObj()).
+      * The molecule releases ownership; retained objects survive detached.
       */
-      vector<MolDihedralAngle*>::iterator RemoveDihedralAngle(const MolDihedralAngle&, const bool del = true);
+      vector<MolDihedralAngle*>::const_iterator RemoveDihedralAngle(const MolDihedralAngle&, const bool updateDisplay = true);
       /** Searches whether a dihedral between four atoms already exists,
       * searching for either (at1,at2,at3,at4) and (at4,at3,at2,at1), as these are equivalent.
       *
@@ -898,9 +1022,9 @@ class Molecule: public Scatterer
       void AddRigidGroup(const RigidGroup&,const bool updateDisplay=true);
       /** Remove a rigid group of atoms. See Molecule::mvRigidGroup
       *
-      * If del is true (default), then the RigidGroup object is deleted (using ReleaseObj()).
+      * The molecule releases ownership; retained objects survive detached.
       */
-      std::vector<RigidGroup*>::iterator RemoveRigidGroup(const RigidGroup &group,const bool updateDisplay=true, const bool del = true);
+      std::vector<RigidGroup*>::const_iterator RemoveRigidGroup(const RigidGroup &group,const bool updateDisplay=true);
 
       MolAtom &GetAtom(unsigned int i);
       const MolAtom &GetAtom(unsigned int i)const;
@@ -909,7 +1033,7 @@ class Molecule: public Scatterer
 
       /// Search a MolAtom from its name. Search begins at the end, and the
       /// first match is returned. returns mvAtom.rend() if no atom matches
-      vector<MolAtom*>::reverse_iterator FindAtom(const string &name);
+      vector<MolAtom*>::const_reverse_iterator FindAtom(const string &name);
       /// Search a MolAtom from its name. Search begins at the end, and the
       /// first match is returned. returns mvAtom.rend() if no atom matches
       vector<MolAtom*>::const_reverse_iterator FindAtom(const string &name)const;
@@ -953,14 +1077,11 @@ class Molecule: public Scatterer
                                    const std::vector<MolBond*> &vb,const std::vector<MolBondAngle*> &va,
                                    const std::vector<MolDihedralAngle*> &vd,
                                    std::map<RigidGroup*,std::pair<XYZ,XYZ> > &vr, REAL nrj0=0);
+      /// Borrowed read-only membership view, invalidated on topology edits.
       const std::vector<MolAtom*>& GetAtomList()const;
       const std::vector<MolBond*>& GetBondList()const;
       const std::vector<MolBondAngle*>& GetBondAngleList()const;
       const std::vector<MolDihedralAngle*>& GetDihedralAngleList()const;
-      std::vector<MolAtom*>& GetAtomList();
-      std::vector<MolBond*>& GetBondList();
-      std::vector<MolBondAngle*>& GetBondAngleList();
-      std::vector<MolDihedralAngle*>& GetDihedralAngleList();
 
       std::list<StretchModeBondLength>& GetStretchModeBondLengthList();
       std::list<StretchModeBondAngle>& GetStretchModeBondAngleList();
@@ -973,10 +1094,6 @@ class Molecule: public Scatterer
       /** List of rigid group of atoms. See Molecule::mvRigidGroup
       */
       const std::vector<RigidGroup *>& GetRigidGroupList()const;
-      /** List of rigid group of atoms. See Molecule::mvRigidGroup
-      */
-      std::vector<RigidGroup *>& GetRigidGroupList();
-
       /** Rotate a group of atoms around an axis defined by two atoms
       *
       * \param keepCenter: if true, the coordinates of the molecule are modified
@@ -1069,11 +1186,6 @@ class Molecule: public Scatterer
       * the Molecule.
       */
       const std::vector<MolZAtom>& AsZMatrix(const bool keeporder)const;
-      /** Set whether to delete the MolAtoms, MolBonds, MolBondAngles and
-       * MolDihedralAngles in the destructor. By default these sub-objects are
-       * deleted.
-      */
-      void SetDeleteSubObjInDestructor(const bool b);
    public:
       virtual void InitRefParList();
       /** Build the list of rings in the molecule.
@@ -1156,32 +1268,42 @@ class Molecule: public Scatterer
       * this is mutable since it only reflects the list of atoms.
       */
       mutable ScatteringComponentList mScattCompList;
+   private:
+      friend class MolAtom;
+      friend class MolBond;
+      friend class MolBondAngle;
+      friend class MolDihedralAngle;
+      friend class RigidGroup;
+      // This token never owns/destroys the Molecule, only tracks its availability.
+      // Like the underlying containers, access requires external synchronization.
+      std::shared_ptr<Molecule> mChildParent{this, [](Molecule*){}};
+      void RemoveChildPar(REAL*);
+      void RequireMember(const MolAtom&) const;
+      void InvalidateTopologyCaches();
+      void InvalidateMotionCaches();
       /** The list of atoms
       *
       */
-      vector<MolAtom*> mvpAtom;
+      detail::MoleculePointerList<MolAtom> mvpAtom;
       /** The list of bonds
       *
       */
-      vector<MolBond*> mvpBond;
+      detail::MoleculePointerList<MolBond> mvpBond;
       /** The list of bond angles
       *
       */
-      vector<MolBondAngle*> mvpBondAngle;
+      detail::MoleculePointerList<MolBondAngle> mvpBondAngle;
       /** The list of dihedral angles
       *
       */
-      vector<MolDihedralAngle*> mvpDihedralAngle;
+      detail::MoleculePointerList<MolDihedralAngle> mvpDihedralAngle;
+      detail::MoleculePointerList<RigidGroup> mvRigidGroup;
+   public:
       /** List of Bonds for each atom.
       *
       * This duplicates the information in Molecule::mvBond
       */
       map<MolAtom* , std::vector<MolBond*> > mvAtomBond;
-      /** Rigid groups of atoms. This group will be kept \e strictly rigid,
-      * preventing the use of any stretch mode altering their relative position.
-      * The entire group of atoms can however be rotated or translated.
-      */
-      std::vector<RigidGroup*> mvRigidGroup;
       /** The list of rings
       *
       * \note this only reflects the bond list, so it is mutable.
@@ -1196,10 +1318,6 @@ class Molecule: public Scatterer
       *
       * Default=0.02*pi
       */
-      // Flag indicating whether to destroy MolAtoms, MolBonds, MolBondAngles,
-      // and MolDihedralAngles in the destructor (default true). Mofified by
-      // SetDeleteSubObjInDestructor.
-      bool mDeleteSubObjInDestructor;
       REAL mBaseRotationAmplitude;
       // Clocks
          RefinableObjClock mClockAtomList;
@@ -1449,32 +1567,6 @@ class ZScatterer;
 
 /// Converter from ZScatterer to a Molecule object
 Molecule *ZScatterer2Molecule(ZScatterer *scatt);
-
-/** \name Release of Molecule sub-objects
-*
-* Hooks used by a Molecule to release (delete) its MolAtom, MolBond, MolBondAngle,
-* MolDihedralAngle and RigidGroup sub-objects. These work exactly like
-* SetReleaseObjHook(RefinableObjReleaseHook) and ReleaseObj(RefinableObj*),
-* see RefinableObj.h for details: if the hook returns true it takes the ownership of the
-* object, otherwise (or if no hook is set) the object is deleted.
-*/
-//@{
-typedef bool (*MolAtomReleaseHook)(MolAtom *obj);
-typedef bool (*MolBondReleaseHook)(MolBond *obj);
-typedef bool (*MolBondAngleReleaseHook)(MolBondAngle *obj);
-typedef bool (*MolDihedralAngleReleaseHook)(MolDihedralAngle *obj);
-typedef bool (*RigidGroupReleaseHook)(RigidGroup *obj);
-MolAtomReleaseHook SetReleaseObjHook(MolAtomReleaseHook hook);
-MolBondReleaseHook SetReleaseObjHook(MolBondReleaseHook hook);
-MolBondAngleReleaseHook SetReleaseObjHook(MolBondAngleReleaseHook hook);
-MolDihedralAngleReleaseHook SetReleaseObjHook(MolDihedralAngleReleaseHook hook);
-RigidGroupReleaseHook SetReleaseObjHook(RigidGroupReleaseHook hook);
-void ReleaseObj(MolAtom *obj);
-void ReleaseObj(MolBond *obj);
-void ReleaseObj(MolBondAngle *obj);
-void ReleaseObj(MolDihedralAngle *obj);
-void ReleaseObj(RigidGroup *obj);
-//@}
 
 }//namespace
 #endif
