@@ -32,6 +32,9 @@
 #include <algorithm>
 #include <type_traits>
 
+// Compiled here exactly once, including for the legacy project files.
+#include "ObjCryst/RefinableObj/IntrusiveCounter.inl"
+
 #define POSSIBLY_UNUSED(expr) (void)(expr)
 
 namespace ObjCryst
@@ -1444,6 +1447,7 @@ mOptimizationDepth(0),mDeleteRefParInDestructor(true)
 */
 RefinableObj::~RefinableObj()
 {
+   assert(ref_count()==0);
    VFN_DEBUG_MESSAGE("RefinableObj::~RefinableObj():"<<this->GetName(),5)
    if(mvpRefPar.size()>0)
    {

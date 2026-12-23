@@ -11,6 +11,7 @@ TEST_TIMEOUT="${FOX_TEST_TIMEOUT:-30s}"
 
 run_test "unit::unit_cell_smoke" "$SCRIPT_DIR/unit_cell_smoke"
 run_test "unit::crystallography_workflow" "$SCRIPT_DIR/crystallography_workflow"
+run_test "unit::intrusive-ref" "$SCRIPT_DIR/api_intrusive_ref"
 
 # --- api_spacegroup ---
 run_test "unit::spacegroup" "$SCRIPT_DIR/api_spacegroup" "spacegroup"

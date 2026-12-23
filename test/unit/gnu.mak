@@ -14,7 +14,7 @@ endif
 BINARIES := unit_cell_smoke crystallography_workflow \
             api_spacegroup api_crystal api_molecule api_scattering \
             api_powderpattern api_cif api_refinableobj api_optimization api_indexing \
-            ground_truth
+            api_intrusive_ref ground_truth
 
 OBJ := $(addsuffix .o,$(BINARIES))
 
@@ -65,6 +65,11 @@ api_optimization: api_optimization.o libCrystVector libQuirks libRefinableObj $(
 
 api_indexing: api_indexing.o libCrystVector libQuirks libRefinableObj $(libcctbx) libCryst
 	${LINKER} ${CRYST_LDFLAGS} -o $@ ${filter-out %.h %.a %.so lib%, $^} ${LOADLIBES}
+
+api_intrusive_ref: api_intrusive_ref.o libCrystVector libQuirks libRefinableObj $(libcctbx) libCryst
+	${LINKER} ${CRYST_LDFLAGS} -pthread -o $@ ${filter-out %.h %.a %.so lib%, $^} ${LOADLIBES}
+
+api_intrusive_ref.o: CXXFLAGS += -pthread
 
 ground_truth: ground_truth.o libCrystVector libQuirks libRefinableObj $(libcctbx) libCryst
 	${LINKER} ${CRYST_LDFLAGS} -o $@ ${filter-out %.h %.a %.so lib%, $^} ${LOADLIBES}
