@@ -301,7 +301,8 @@ public:
    void OnMenuClose(wxCommandEvent& event);
    void Close(const bool safe=true);
    void OnClose(wxCloseEvent& event);
-   void SafeQuit();
+   /// Close the program, unless the user cancels. Returns true if it is closing.
+   bool SafeQuit();
    void OnSave(wxCommandEvent& WXUNUSED(event));
    void OnAddCrystal(wxCommandEvent& WXUNUSED(event));
    void OnAddPowderPattern(wxCommandEvent& WXUNUSED(event));
@@ -1656,6 +1657,8 @@ mpNotebook(NULL), mvUpdatesAutoCheck(false)
    // we need this in order to allow the about menu relocation, since ABOUT is
    // not the default id of the about menu
    wxApp::s_macAboutMenuItemId = MENU_HELP_ABOUT;
+   // Cmd-Q must also ask for confirmation
+   wxApp::s_macExitMenuItemId = MENU_FILE_QUIT;
 #endif
 
    // create a menu bar
@@ -2032,18 +2035,19 @@ void WXCrystMainFrame::Close(bool safe)
 
 void WXCrystMainFrame::OnClose(wxCloseEvent& event)
 {
-   this->SafeQuit();
+   if(!this->SafeQuit() && event.CanVeto()) event.Veto();
 }
-void WXCrystMainFrame::SafeQuit()
+bool WXCrystMainFrame::SafeQuit()
 {
+   if(mpGridWindow==NULL) return true;// Already closing
    if(mpGridWindow->m_WXFoxMaster!=NULL)
    {
       wxMessageDialog d(this,_T("You are trying to close the FOX GRID server. Are you sure?"), _T(""), wxYES | wxNO | wxCENTER | wxSTAY_ON_TOP);
-      if(wxID_YES!=d.ShowModal()) return;
+      if(wxID_YES!=d.ShowModal()) return false;
    }
    if(mpGridWindow->m_WXFoxSlave!=NULL){
        wxMessageDialog d(this,_T("You are trying to close the FOX GRID client. Are you sure?"), _T(""), wxYES | wxNO | wxCENTER | wxSTAY_ON_TOP);
-       if(wxID_YES!=d.ShowModal()) return;
+       if(wxID_YES!=d.ShowModal()) return false;
        mpGridWindow->m_WXFoxSlave->CloseClient();
    }
    bool safe=true;
@@ -2062,16 +2066,22 @@ void WXCrystMainFrame::SafeQuit()
                _T("Do you really want to Exit ?"));
 
       wxMessageDialog d(this,msg, _T("Really Exit ?"), wxYES | wxNO | wxCENTER | wxSTAY_ON_TOP);
-      if(wxID_YES!=d.ShowModal()) return;
+      if(wxID_YES!=d.ShowModal()) return false;
    }
    // Remove the objects while all the windows still exist
    mrProject.Clear();
+   // The registries must not delete these windows at exit
+   gOptimizationObjRegistry.WXDelete();
+   gDiffractionDataSingleCrystalRegistry.WXDelete();
+   gPowderPatternRegistry.WXDelete();
+   gCrystalRegistry.WXDelete();
    //FoxGrid
    mpGridWindow->Clear();
 
    mpGridWindow->Destroy();
+   mpGridWindow=NULL;
    this->Destroy();
-
+   return true;
 }
 void WXCrystMainFrame::OnSave(wxCommandEvent& WXUNUSED(event))
 {
