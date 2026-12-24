@@ -83,25 +83,17 @@ mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolD
 }
 
 Crystal::Crystal(const REAL a, const REAL b, const REAL c, const string &SpaceGroupId):
-mScattererRegistry("List of Crystal Scatterers",true),
-mBumpMergeCost(0.0),mBumpMergeScale(1.0),
-mDistTableMaxDistance(1.0),
-mDistTableForInterMolMaxDistance(1.0),
-mDistMaxMultiplier(2),
-mScatteringPowerRegistry("List of Crystal ScatteringPowers",true),
-mBondValenceCost(0.0),mBondValenceCostScale(1.0),mReuseScatteringPowers(false),
-mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolDistListNeedsInit(true)
+Crystal(a,b,c,M_PI/2,M_PI/2,M_PI/2,SpaceGroupId)
+{}
+
+Crystal::Crystal(const REAL a, const REAL b, const REAL c, const REAL alpha,
+              const REAL beta, const REAL gamma,const string &SpaceGroupId):
+Crystal(detail::StagedRoot{},a,b,c,alpha,beta,gamma,SpaceGroupId)
 {
-   VFN_DEBUG_MESSAGE("Crystal::Crystal(a,b,c,Sg)",10)
-   this->Init(a,b,c,M_PI/2,M_PI/2,M_PI/2,SpaceGroupId,"");
-   this->InitOptions();
-   mClockMaster.AddChild(mLatticeClock);
-   mClockMaster.AddChild(this->mScattererRegistry.GetRegistryClock());
-   mClockMaster.AddChild(this->mScatteringPowerRegistry.GetRegistryClock());
    detail::RegisterProjectRoot(*this,gCrystalRegistry);
 }
 
-Crystal::Crystal(const REAL a, const REAL b, const REAL c, const REAL alpha,
+Crystal::Crystal(detail::StagedRoot, const REAL a, const REAL b, const REAL c, const REAL alpha,
               const REAL beta, const REAL gamma,const string &SpaceGroupId):
 mScattererRegistry("List of Crystal Scatterers",true),
 mBumpMergeCost(0.0),mBumpMergeScale(1.0),
@@ -118,7 +110,6 @@ mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolD
    mClockMaster.AddChild(mLatticeClock);
    mClockMaster.AddChild(this->mScattererRegistry.GetRegistryClock());
    mClockMaster.AddChild(this->mScatteringPowerRegistry.GetRegistryClock());
-   detail::RegisterProjectRoot(*this,gCrystalRegistry);
 }
 
 Crystal::Crystal(const Crystal &old):
