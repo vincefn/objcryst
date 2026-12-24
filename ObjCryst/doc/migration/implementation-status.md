@@ -140,7 +140,7 @@ Left open:
 
 ## Next implementation checkpoint: 18, optimizers and LSQ
 
-Start from `ownership/17-scattering-crystal` (`fc739d1`), after checking the CI of #141. `OptimizationObj` and `LSQNumObj` borrow the objects they refine, directly and through the recursive lists. Make the refined objects strong, decide what the recursive and compiled parameter lists need, and check for cycles and for objects removed during an optimization. `FoxProject` and `LoadedObjects` release optimizers first: keep this. See also `mpDiff`/`mpPattern` in `WXProfileFitting`. No worker or task is in progress, and nothing is unpublished.
+Start from `ownership/17-scattering-crystal` (`fc739d1`), after checking the CI of #141. `OptimizationObj` and `LSQNumObj` borrow the objects they refine, directly and through the recursive lists. Make the refined objects strong, decide what the recursive and compiled parameter lists need, and check for cycles and for objects removed during an optimization. Read section 6 of [core-ownership-audit.md](core-ownership-audit.md) first: `ZMoveMinimizer` and `CellExplorer` refine themselves with an embedded optimizer, and the Bayesian minimizer is a stack object, so these must not become strong. `FoxProject` and `LoadedObjects` release optimizers first: keep this. See also `mpDiff`/`mpPattern` in `WXProfileFitting`. No worker or task is in progress, and nothing is unpublished.
 
 ## Local environment on Vincent's Mac (from checkpoint 13)
 
