@@ -33,8 +33,9 @@ Suggested effort, for any agent family:
 | Merge of master `8f972e3` | ownership/13-sync-master | #136 | `3a9ac59`; 120 unit, 6 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan. Both Fox and all four non-GUI CI jobs passed. |
 | Owning Crystal CIF import | ownership/14-cif-crystal | #137 | `66272ff`; 123 unit, 6 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. Both Fox and all four non-GUI CI jobs passed. |
 | Owning powder and single crystal CIF imports | ownership/15-cif-data | #138 | `1001d0a`; 125 unit, 6 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. Both Fox and all four non-GUI CI jobs passed. |
-| Project owner and command-line Fox | ownership/16-fox-project | #139 | `7cb0618`; 133 unit, 10 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. The first CI run passed except `windows-x64`: the round trip test used `diff`, missing there. Fixed in `8f502bf`; CI pending. |
-| Project owner for the Fox GUI | ownership/16b-fox-gui | #140 | `911c2bf`; 134 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; the real Fox.app driven by scripts, ordinary and ASan. GitHub CI pending at publication. |
+| Project owner and command-line Fox | ownership/16-fox-project | #139 | `7cb0618`; 133 unit, 10 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. The first CI run passed except `windows-x64`: the round trip test used `diff`, missing there. Fixed in `8f502bf`; all Fox and non-GUI CI jobs passed. |
+| Project owner for the Fox GUI | ownership/16b-fox-gui | #140 | `911c2bf`; 134 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; the real Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
+| Diffraction data keep their Crystal | ownership/17-scattering-crystal | #141 | `fc739d1`; 138 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. GitHub CI pending at publication. |
 
 Issue #107 is the master public tracker, and this file is the durable detailed implementation log. All PRs are drafts, stacked so that each can be reviewed independently; the rows above are in dependency/merge order. Their destination is this integration branch, not master. Master was merged at `8f972e3` in #136; merge later master changes the same way, as their own checkpoint. From #136 on, commits are pushed with git, so local and remote IDs are the same.
 
@@ -58,9 +59,9 @@ The persistent workspace uses a shared Git repository with separate worktrees. L
 
 1. Molecule and ZScatterer native integration validated; GUI and Python paths remain.
 2. Early invalidation added at the audited Crystal/Atom/Scatterer, UnitCell, Radiation/ScatteringData, and ScatteringPower levels, with regression coverage. PowderPattern scale slots are now stable and detached descriptors invalidate correctly; background reload fixed. Continue derived-storage audit as new ownership edges land.
-3. PowderPattern profile and Le Bail ownership complete; checked UnitCell remains borrowed until explicit root adoption. Owning XML with approved external dependencies and owning CIF factories complete. [Explicit Fox root adoption](fox-root-ownership-design.md) is done for the command-line version (#139) and the GUI (#140). Next: ScatteringData->Crystal edges; optimizers and recursive caches; remove legacy release/deletion hooks.
+3. PowderPattern profile and Le Bail ownership complete; checked UnitCell remains borrowed until explicit root adoption. Owning XML with approved external dependencies and owning CIF factories complete. [Explicit Fox root adoption](fox-root-ownership-design.md) is done for the command-line version (#139) and the GUI (#140). ScatteringData->Crystal edge done (#141). Next: optimizers and recursive caches; remove legacy release/deletion hooks.
 4. Production nanobind migration synchronized to the final C++ APIs; full regression + leak/GC/identity and keep-alive tests.
-5. Cross-platform non-GUI CI passed through #138; #139 and #140 pending. Fox CI initially failed at molecule-editor const/copy callsites (workflow 51427527241), fixed by #129; #129–#138 pass all Fox/non-GUI CI jobs. Fox/wxCryst build and interactive event/thread/queued destruction testing, not just Fox-nogui; scientific regression and performance checks across the full integrated branch.
+5. Cross-platform non-GUI CI passed through #140; #141 pending. Fox CI initially failed at molecule-editor const/copy callsites (workflow 51427527241), fixed by #129; #129–#140 pass all Fox/non-GUI CI jobs. Fox/wxCryst build and interactive event/thread/queued destruction testing, not just Fox-nogui; scientific regression and performance checks across the full integrated branch.
 6. C++ migration guide, Python compatibility report, final review.
 
 Strict ASan/UBSan checks here use `ASAN_OPTIONS=detect_leaks=0` (LSan unsupported in this sandbox); the final validation must include leak-capable infrastructure. Clean all affected Fox objects when switching build flags; mixed SSE/sanitized builds caused a false failure. Keep top-level make targets sequential because Fox-nogui must finish before the CLI regression.
@@ -118,9 +119,28 @@ Not tested, or left open:
 - `WXProfileFitting` still keeps raw pointers to its pattern and diffraction component.
 - Leak detection is off in the ASan runs.
 
-## Next implementation checkpoint: 17, strong ScatteringData -> Crystal
+## Checkpoint 17 — diffraction data keep their Crystal (#141)
 
-Start from `ownership/16b-fox-gui` (`911c2bf`), after checking the CI of #139 and #140. `ScatteringData` keeps a borrowed `Crystal`: whoever keeps diffraction data after `FoxProject::Clear()` must also keep the crystal. Make this edge strong, check that no cycle goes through the `Crystal` clients or the parameter lists, and add tests for data which outlive the project. Keep the checked `UnitCell` borrow for cells on the stack. No worker or task is in progress, and nothing is unpublished.
+`ScatteringData::mpCrystal` is a `ref<Crystal>`. There is no cycle: a `Crystal` only owns its scatterers and scattering powers, and its client and sub-object registries own nothing. Decisions:
+
+- `SetCrystal()` throws for a `Crystal` with neither a native reference nor a Python wrapper, since a `ref` would delete a local variable. The new crystal is attached before the old one is detached, so a failure changes nothing.
+- A crystal change clears the maps which use `const ScatteringPower*` as keys, and resets their clocks. Some calculations dereference these keys.
+- The copy constructor delegates to the default one, so that the destructor detaches the crystal if the copy fails.
+- The functions which returned raw top-level objects would create crystals which `SetCrystal()` refuses, so they are removed: `XMLCrystFileLoadAllObject()`, `CreatePowderPatternFromCIF()`, `CreateSingleCrystalDataFromCIF()`, `CreateCrystalFromCIF()` without a `Crystal`. **The Python bindings use them, and must switch to the owned versions.** For the migration guide: stack crystals used by data become `make_ref<Crystal>()`.
+- `WXAdoptRoot()` no longer keeps the object when there is no receiver.
+- `LoadedObjects` still keeps the approved roots, as `FoxProject` uses them to check that they belong to the project.
+- The TOF profile still uses a checked borrow of the `UnitCell`; `PowderPatternDiffraction::SetCrystal()` keeps the old crystal until the profile is updated.
+
+With the previous library, 4 of the 5 new tests fail. Fox without GUI gives the same files as #140 for 9 of 10 commands; `--fitprofile` varies from run to run in both versions, as restraints are ordered by address.
+
+Left open:
+
+- `PDFCrystal` borrows its `Crystal`; `PDF.cpp` is not in the default build.
+- `ZScatterer::SetUseGlobalScatteringPower(true)`: null pointer in `CalcStructFactor()`, as the global scattering power is not in the crystal registry. Reproduced with `911c2bf`.
+
+## Next implementation checkpoint: 18, optimizers and LSQ
+
+Start from `ownership/17-scattering-crystal` (`fc739d1`), after checking the CI of #141. `OptimizationObj` and `LSQNumObj` borrow the objects they refine, directly and through the recursive lists. Make the refined objects strong, decide what the recursive and compiled parameter lists need, and check for cycles and for objects removed during an optimization. `FoxProject` and `LoadedObjects` release optimizers first: keep this. See also `mpDiff`/`mpPattern` in `WXProfileFitting`. No worker or task is in progress, and nothing is unpublished.
 
 ## Local environment on Vincent's Mac (from checkpoint 13)
 
