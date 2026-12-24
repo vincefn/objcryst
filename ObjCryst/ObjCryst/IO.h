@@ -33,9 +33,9 @@ class OptimizationObj;
 class CIF;
 
 /** Owns the roots of a single XML document or CIF and retains any approved external
-*   roots. Diffraction data keep their Crystal alive, but optimizers only borrow
-*   the objects they use. Loaded root accessors preserve file order and report
-*   only newly loaded objects.
+*   roots. Diffraction data keep their Crystal alive, and optimizers the objects
+*   they use. Loaded root accessors preserve file order and report only newly
+*   loaded objects.
 *   The result releases optimizers first, then models in reverse file order,
 *   then external roots in reverse approval order.
 */
@@ -54,7 +54,7 @@ class [[nodiscard]] LoadedObjects
       OptimizationObj &GetOptimizerRoot(std::size_t index) const;
       /// External objects which the loaded ones may use
       const std::vector<ref<RefinableObj>> &GetApprovedRoots() const noexcept;
-      /// Transfer the optimizers. They must be destroyed before the objects they use.
+      /// Transfer the optimizers, which keep the objects they use
       std::vector<std::unique_ptr<OptimizationObj>> TakeOptimizerRoots() noexcept;
 
    private:
