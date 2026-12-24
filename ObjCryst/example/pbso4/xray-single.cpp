@@ -74,7 +74,8 @@ void testPbSO4()
    //Creating PbSo4 refined crystal, either with independent atoms or a SO4 tetrahedron
    cout << "Creating PBSO4 crystal..."<<endl;
       // PbSo4 crystal, version with SO4 tetrahedron
-      Crystal cryst(8.482,5.398,6.959,"Pnma");
+      const auto crystOwner = make_ref<Crystal>(8.482,5.398,6.959,"Pnma");
+      Crystal& cryst = *crystOwner;
       cryst.SetName("PbSO4");
       {//create the refined crystal
          ScatteringPowerAtom *ScattPowPb=new ScatteringPowerAtom("Pb","Pb",1.5);

@@ -130,17 +130,19 @@ void TestExternalOwners()
       const auto counts = Counts();
       for(int i = 0; i < 5; ++i) Check(counts[i] == baseline[i], "A removed object should not be listed");
    }
-   Check(crystal->ref_count() == 1 && single->ref_count() == 1, "Only the external owners should remain");
+   Check(crystal->ref_count() == 2 && single->ref_count() == 1, "Only the external owners and the data should remain");
    auto &data = dynamic_cast<DiffractionDataSingleCrystal&>(*single);
    Check(&data.GetCrystal() == crystal.get(), "Removed data should keep their Crystal");
+   crystal.reset();
    data.GenHKLFullSpace2(1,true);
    Check(data.GetFhklCalcSq().numElements() == data.GetNbRefl(), "Removed data should remain usable");
+   crystal = &data.GetCrystal();
    {
       FoxProject project;
       project.Adopt(crystal);
       Check(gCrystalRegistry.GetNb() == baseline[0]+1, "A removed Crystal can be adopted again");
    }
-   Check(crystal->ref_count() == 1 && gCrystalRegistry.GetNb() == baseline[0], "Adoption should end with the project");
+   Check(crystal->ref_count() == 2 && gCrystalRegistry.GetNb() == baseline[0], "Adoption should end with the project");
    single.reset();
    crystal.reset();
    Check(Counts() == baseline, "The last owner should release the objects");

@@ -34,7 +34,8 @@ void TestScatteringPowerAtom()
 void TestCrystalAndAtom()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    Check(c.GetNbScatterer() == 5, "Crystal should contain 5 scatterers");
    Check(c.GetScatteringPowerRegistry().GetNb() == 3, "Crystal should contain 3 scattering powers");
 
@@ -57,7 +58,8 @@ void TestCrystalAndAtom()
 void TestCrystalScattererManagement()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    const long nbBefore = c.GetNbScatterer();
    Scatterer& toRemove = const_cast<Scatterer&>(c.GetScatt("O3"));
    c.RemoveScatterer(&toRemove, true);
@@ -105,7 +107,7 @@ void TestUnitCellGeometry()
 void TestCrystalRetainedScatterer()
 {
    using namespace ObjCryst;
-   auto c=make_ref<Crystal>(MakePbso4Crystal());
+   auto c=MakePbso4Crystal();
    ObjCryst::ref<Atom> o3(dynamic_cast<Atom*>(&c->GetScatt("O3")));
    ObjCryst::ref<const ScatteringPower> power(&o3->GetScatteringPower());
    Check(o3->ref_count()==2, "Crystal and caller each own one reference");
@@ -171,7 +173,7 @@ void TestCrystalXMLInputRetained()
 {
    using namespace ObjCryst;
    std::stringstream xml;
-   MakePbso4Crystal().XMLOutput(xml,0);
+   MakePbso4Crystal()->XMLOutput(xml,0);
    auto restored=make_ref<Crystal>();
    auto reload=[&](){
       std::stringstream is(xml.str());

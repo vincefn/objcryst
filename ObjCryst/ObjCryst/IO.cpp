@@ -470,54 +470,6 @@ LoadedObjects XMLCrystFileLoadOwnedObjects(
    return XMLCrystFileLoadOwnedObjects(is,approvedRoots);
 }
 
-void XMLCrystFileLoadAllObject(const string & filename)
-{
-   VFN_DEBUG_ENTRY("XMLCrystFileLoadAllObject(filename,)",5)
-   ifstream is(filename.c_str());
-   if(is.fail()) throw ObjCrystException("XMLCrystFileLoadAllObject()   failed input");
-   XMLCrystFileLoadAllObject(is);
-   (*fpObjCrystInformUser)("Finished loading XML file:"+filename);
-   VFN_DEBUG_EXIT("XMLCrystFileLoadAllObject(filename,)",5)
-}
-void XMLCrystFileLoadAllObject(istream &is)
-{
-   VFN_DEBUG_ENTRY("XMLCrystFileLoadAllObject(istream)",5)
-   is.imbue(std::locale::classic());
-   XMLCrystTag tag;
-   do {is>>tag;} while(("ObjCryst"!=tag.GetName()) && (false==is.eof()));
-
-   while(false==is.eof())
-   {
-      XMLCrystTag tag(is);
-      if(true==is.eof()) break;
-      if(tag.GetName()=="Crystal")
-      {
-         Crystal* obj = new Crystal;
-         obj->XMLInput(is,tag);
-         (*fpObjCrystInformUser)("XML: finished reading Crystal object:"+obj->GetName());
-      }
-      if(tag.GetName()=="PowderPattern")
-      {
-         PowderPattern* obj = new PowderPattern;
-         obj->XMLInput(is,tag);
-         (*fpObjCrystInformUser)("XML: finished reading Powder Pattern object:"+obj->GetName());
-      }
-      if(tag.GetName()=="DiffractionDataSingleCrystal")
-      {
-         DiffractionDataSingleCrystal* obj = new DiffractionDataSingleCrystal;
-         obj->XMLInput(is,tag);
-         (*fpObjCrystInformUser)("XML: finished reading Single Crystal Diffraction object:"+obj->GetName());
-      }
-      if(tag.GetName()=="GlobalOptimObj")
-      {
-         MonteCarloObj* obj = new MonteCarloObj;
-         obj->XMLInput(is,tag);
-         (*fpObjCrystInformUser)("XML: finished reading Global Optimization object:"+obj->GetName());
-      }
-   }
-   (*fpObjCrystInformUser)("Finished loading XML");
-   VFN_DEBUG_EXIT("XMLCrystFileLoadAllObject(istream)",5)
-}
 ////////////////////////////////////////////////////////////////////////
 //
 //    I/O ScatteringPowerAtom

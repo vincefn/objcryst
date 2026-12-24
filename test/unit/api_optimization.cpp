@@ -410,12 +410,14 @@ void TestLsqNumObjPreservesOriginalParameterNames()
    using namespace ObjCryst;
 
    // Phase 1: PbSO4 (orthorhombic Pnma – has independent a, b, c)
-   Crystal c1 = MakePbso4Crystal();
+   const auto c1Owner = MakePbso4Crystal();
+   Crystal& c1 = *c1Owner;
 
    // Phase 2: a simple orthorhombic crystal with different lattice constants
    // (shares parameter names a, b, c with phase 1 – the old "~" code would
    // have mutated one of them)
-   Crystal c2(4.212, 4.212, 4.212, "Pm3m"); // cubic; single independent parameter a
+   const auto c2Owner = make_ref<Crystal>(4.212, 4.212, 4.212, "Pm3m");
+   Crystal& c2 = *c2Owner; // cubic; single independent parameter a
    auto* sr = new ScatteringPowerAtom("Sr", "Sr", 1.2);
    c2.AddScatteringPower(sr);
    c2.AddScatterer(new Atom(0., 0., 0., "Sr1", sr, 1.));

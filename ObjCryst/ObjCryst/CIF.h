@@ -15,8 +15,8 @@ namespace ObjCryst
    class CIF;
    class CIFData;
 }
-#include "ObjCryst/ObjCryst/PowderPattern.h" // For CreatePowderPatternFromCIF only.
-#include "ObjCryst/ObjCryst/DiffractionDataSingleCrystal.h" // For CreateSingleCrystalDataFromCIF only.
+#include "ObjCryst/ObjCryst/PowderPattern.h" // For CreateOwnedPowderPatternsFromCIF only.
+#include "ObjCryst/ObjCryst/DiffractionDataSingleCrystal.h" // For CreateOwnedSingleCrystalDataFromCIF only.
 #include "ObjCryst/ObjCryst/Crystal.h" // For CreateCrystalFromCIF only.
 #include "ObjCryst/ObjCryst/IO.h" // For LoadedObjects
 #include "ObjCryst/ObjCryst/General.h" // TO identify wavelength type in CIFData::ExtractPowderPattern.
@@ -190,20 +190,9 @@ class CIF
 class Crystal;
 class PowderPattern;
 
-/** Extract Crystal object(s) from a CIF, if possible.
-* Returns a null pointer if no crystal structure could be extracted
-* (the minimum data is the unit cell parameters).
-*
-* \param checkSymAsXYZ: if true, and the CIF file does not have a (valid) Hall symbol
-* but has a list of symmetry operators, check we have the correct
-* setting by trying different ones using cctbx. If none matches the operators
-* (e.g. non-standard origin), the space group is built from the operators.
-*/
-Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose=true,const bool checkSymAsXYZ=true);
-
-/** Extract Crystal object(s) from a CIF, if possible.
-* Returns a null pointer if no crystal structure could be extracted
-* (the minimum data is the unit cell parameters).
+/** Import the first crystal structure of a CIF in an existing Crystal, which is only borrowed.
+* An exception is thrown if no crystal structure could be extracted (the minimum data is the
+* unit cell parameters). Use CreateOwnedCrystalsFromCIF() to create new Crystal objects.
 *
 * \param checkSymAsXYZ: if true, and the CIF file does not have a (valid) Hall symbol
 * but has a list of symmetry operators, check we have the correct
@@ -215,16 +204,15 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose=true,const bool checkS
 * e.g. when importing CIFs obtained from single crystal data refinement.
 * \param connectAtoms: if true, call Crystal::ConnectAtoms to try to create as many Molecules
 * as possible from the list of imported atoms.
-* \param pcryst: a pointer to an existing Crystal can be given. In this case,
-* only the first Crystal structure found is imported from the CIF. The given
-* Crystal is assumed to be empty.
+* \param pcryst: the Crystal, which is assumed to be empty. This cannot be null.
+* \return pcryst
 * \warning The behaviour of oneScatteringPowerPerElement has changed [2016/11/11]:
 * when set to false, it will return one scattering power per atom, where as prior to this
 * change, scattering powers where identical for identical Debye-Waller factors.
 */
 Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsXYZ,
                               const bool oneScatteringPowerPerElement, const bool connectAtoms,
-                              Crystal *pcryst=NULL);
+                              Crystal *pcryst);
 
 /** Import all the crystal structures of a CIF, and return them in the order of the data blocks.
 * The parameters are the same as for CreateCrystalFromCIF().
@@ -233,8 +221,7 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsX
 * absent from gCrystalRegistry and gTopRefinableObjRegistry. If an exception is thrown, all
 * the new objects are released.
 *
-* To import a structure in an existing Crystal, use CreateCrystalFromCIF() with a pointer to
-* this Crystal, which is only borrowed.
+* To import a structure in an existing Crystal, use CreateCrystalFromCIF().
 *
 * \param approvedRoots: a data block without any atom is ignored if a Crystal was already
 * imported from this CIF, or if there is one in this list. These objects are not kept in the
@@ -246,22 +233,11 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsX
    const bool oneScatteringPowerPerElement=false, const bool connectAtoms=false,
    const std::vector<ref<RefinableObj>> &approvedRoots={});
 
-/// Create PowderPattern object(s) from a CIF, if possible.
-/// Returns a null pointer if no pattern could be extracted.
-/// No components (background, crystal data) are created.
-PowderPattern* CreatePowderPatternFromCIF(CIF &cif);
-
 /** Import all the powder patterns of a CIF, in the order of the data blocks, without any
 * component. As for CreateOwnedCrystalsFromCIF(), the result owns the new objects, which are not
 * in the global project registries, and is empty if the CIF has no powder pattern.
 */
 [[nodiscard]] LoadedObjects CreateOwnedPowderPatternsFromCIF(CIF &cif);
-
-/// Create DiffractionDataSingleCrystal object(s) from a CIF, if possible.
-/// Returns a null pointer if no data could be extracted.
-/// A Crystal object must be supplied - if none is given, the last Crystal
-/// object will be used. If no Cyrstal data exists, a new one will be created.
-DiffractionDataSingleCrystal* CreateSingleCrystalDataFromCIF(CIF &cif, Crystal *pryst=0);
 
 /** Import all the single crystal data of a CIF, in the order of the data blocks. As for
 * CreateOwnedCrystalsFromCIF(), the result owns the new objects, which are not in the global

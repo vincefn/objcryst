@@ -1009,11 +1009,6 @@ int CIFNumeric2Int(const string &s)
    return v;
 }
 
-Crystal* CreateCrystalFromCIF(CIF &cif,bool verbose,bool checkSymAsXYZ)
-{
-   return CreateCrystalFromCIF(cif,verbose,checkSymAsXYZ,false,false);
-}
-
 /// Space group symbol of a CIF data block: Hall, else Hermann-Mauguin, else number, else P1.
 static string GetCIFSpaceGroupSymbol(const CIFData &data, const bool verbose)
 {
@@ -1346,12 +1341,10 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsX
                               const bool oneScatteringPowerPerElement, const bool connectAtoms,
                               Crystal *pCryst)
 {
+   if(pCryst==nullptr) throw ObjCrystException("CreateCrystalFromCIF: no Crystal given, see CreateOwnedCrystalsFromCIF()");
    (*fpObjCrystInformUser)("CIF: Opening CIF");
    Chronometer chrono;
    chrono.start();
-
-   const bool import_multiple = (pCryst==NULL);
-   bool crystal_found = false;
 
    for(const auto &block : cif.mvData)
    {
@@ -1364,14 +1357,11 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsX
       const string spg=GetCIFSpaceGroupSymbol(data,verbose);
       const vector<REAL> &cell=data.mvLatticePar;
       (*fpObjCrystInformUser)("CIF: Create Crystal=");
-      if(import_multiple) pCryst=new Crystal(cell[0],cell[1],cell[2],cell[3],cell[4],cell[5],spg);
-      else pCryst->Init(cell[0],cell[1],cell[2],cell[3],cell[4],cell[5],spg,"");
-      crystal_found = true;
+      pCryst->Init(cell[0],cell[1],cell[2],cell[3],cell[4],cell[5],spg,"");
       ImportCIFCrystalBlock(data,spg,*pCryst,chrono,verbose,checkSymAsXYZ,oneScatteringPowerPerElement,connectAtoms);
-      if(!import_multiple) return pCryst;
+      return pCryst;
    }
-   if(!crystal_found) throw ObjCrystException("CreateCrystalFromCIF: no structure found");
-   return pCryst;
+   throw ObjCrystException("CreateCrystalFromCIF: no structure found");
 }
 
 LoadedObjects CreateOwnedCrystalsFromCIF(CIF &cif, const bool verbose, const bool checkSymAsXYZ,
@@ -1404,21 +1394,6 @@ LoadedObjects CreateOwnedCrystalsFromCIF(CIF &cif, const bool verbose, const boo
    return result;
 }
 
-PowderPattern* CreatePowderPatternFromCIF(CIF &cif)
-{
-   PowderPattern* pPow=NULL;
-   for(map<string,CIFData>::iterator pos=cif.mvData.begin();pos!=cif.mvData.end();++pos)
-   {
-      if(pos->second.mPowderPatternObs.size()>10)
-      {
-         pPow=new PowderPattern();
-         pPow->ImportPowderPatternCIFBlock(pos->second);
-         (*fpObjCrystInformUser)((boost::format("CIF: Imported POWDER PATTERN, with %d points") % pPow->GetNbPoint()).str());
-      }
-   }
-   return pPow;
-}
-
 LoadedObjects CreateOwnedPowderPatternsFromCIF(CIF &cif)
 {
    LoadedObjects result;
@@ -1431,39 +1406,6 @@ LoadedObjects CreateOwnedPowderPatternsFromCIF(CIF &cif)
       result.mRefinableRoots.push_back(std::move(pattern));
    }
    return result;
-}
-
-DiffractionDataSingleCrystal* CreateSingleCrystalDataFromCIF(CIF &cif, Crystal *pcryst)
-{
-   DiffractionDataSingleCrystal* pData=NULL;
-   std::string name("");
-   for(map<string,CIFData>::iterator pos=cif.mvData.begin();pos!=cif.mvData.end();++pos)
-   {
-      if(pos->second.mH.numElements()>0)
-      {
-         (*fpObjCrystInformUser)((boost::format("CIF: Importing SINGLE CRYSTAL DIFFRACTION data")).str());
-         if(pcryst==0)
-         {
-            if(gCrystalRegistry.GetNb()>0)
-            {  // Use last Crystal created
-               pcryst=&(gCrystalRegistry.GetObj(gCrystalRegistry.GetNb()-1));
-               (*fpObjCrystInformUser)((boost::format("CIF: Importing SINGLE CRYSTAL DIFFRACTION data: using last Crystal structure as corresponding crystal [%s]") % pcryst->GetName().c_str()).str());
-               name = pcryst->GetName();
-            }
-            else
-            {
-               pcryst=new Crystal;
-               pcryst->SetName("Crystal data for Single Crystal Diffraction data imported from CIF");
-               (*fpObjCrystInformUser)((boost::format("CIF: Importing SINGLE CRYSTAL DIFFRACTION data: creating new empty Crystal structure")).str());
-            }
-         }
-         pData=new DiffractionDataSingleCrystal(*pcryst);
-         pData->SetHklIobs(pos->second.mH,pos->second.mK,pos->second.mL,pos->second.mIobs,pos->second.mSigma);
-         if(pData->GetName()=="") pData->SetName(name);
-         (*fpObjCrystInformUser)((boost::format("CIF: Imported SINGLE CRYSTAL DIFFRACTION data, with %d reflections") % pData->GetNbRefl()).str());
-      }
-   }
-   return pData;
 }
 
 LoadedObjects CreateOwnedSingleCrystalDataFromCIF(CIF &cif, const std::vector<ref<RefinableObj>> &approvedRoots)

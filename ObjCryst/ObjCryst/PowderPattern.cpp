@@ -1368,8 +1368,9 @@ bool PowderPatternDiffraction::HasPowderPatternCalcVariance()const
 
 void PowderPatternDiffraction::SetCrystal(Crystal &crystal)
 {
-   const bool reprep=(mpCrystal!=0);
-   const bool changed=reprep && mpCrystal!=&crystal;
+   const ref<Crystal> old=mpCrystal;// Kept until everything uses the new one
+   const bool reprep=(old!=nullptr);
+   const bool changed=reprep && old!=&crystal;
    this->ScatteringData::SetCrystal(crystal);
    if(changed) mpLeBailData.reset();
    if(auto *tof=dynamic_cast<ReflectionProfileDoubleExponentialPseudoVoigt*>(mpReflectionProfile.get()))

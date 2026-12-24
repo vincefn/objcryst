@@ -26,7 +26,8 @@ int main()
    using namespace ObjCryst;
 
    // Crystal structure creation
-   Crystal crystal(8.516, 5.399, 6.989, "Pnma");
+   const auto crystalOwner = make_ref<Crystal>(8.516, 5.399, 6.989, "Pnma");
+   Crystal& crystal = *crystalOwner;
    auto* pb = new ScatteringPowerAtom("Pb", "Pb", 1.48);
    auto* s = new ScatteringPowerAtom("S", "S", 0.74);
    crystal.AddScatteringPower(pb);

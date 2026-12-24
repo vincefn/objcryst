@@ -2869,18 +2869,19 @@ CrystVector_REAL GlobalScatteringPower::
    CrystVector_REAL sf(data.GetNbRefl()),rsf,isf;
    sf=0;
 
-   Crystal cryst(data.GetCrystal().GetLatticePar(0),data.GetCrystal().GetLatticePar(1),
-                 data.GetCrystal().GetLatticePar(2),data.GetCrystal().GetLatticePar(3),
-                 data.GetCrystal().GetLatticePar(4),data.GetCrystal().GetLatticePar(5),"P1");
+   const Crystal &old=data.GetCrystal();
+   const auto cryst=make_ref<Crystal>(old.GetLatticePar(0),old.GetLatticePar(1),old.GetLatticePar(2),
+                                      old.GetLatticePar(3),old.GetLatticePar(4),old.GetLatticePar(5),"P1");
    // Never attach the stored template to a temporary owner: use an independent
    // copy for the calculation and retain all its scattering-power dependencies.
    auto working=make_ref<ZScatterer>(*mpZScatterer);
    for(auto* atom : working->GetZAtomRegistry())
       if(auto* power=atom->GetScatteringPower())
-         cryst.AddScatteringPower(const_cast<ScatteringPower*>(power));
-   cryst.AddScatterer(working.get());
-   cryst.SetUseDynPopCorr(false);
-   pData->SetCrystal(cryst);
+         cryst->AddScatteringPower(const_cast<ScatteringPower*>(power));
+   cryst->AddScatterer(working.get());
+   cryst->SetUseDynPopCorr(false);
+   pData->SetCrystal(*cryst);
+   pData->GetPar("Global Biso").SetValue(0);// Already used in the calling object
    pData->SetName("GlobalScatteringPowerData!");
    VFN_DEBUG_MESSAGE("GlobalScatteringPower::GetScatteringFactor():No DEBUG Messages",5)
    VFN_DEBUG_LOCAL_LEVEL(10)

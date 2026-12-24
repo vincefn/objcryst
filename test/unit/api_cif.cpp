@@ -291,18 +291,6 @@ void TestCifOwnedCrystalsFailure()
    Check(gCrystalRegistry.Find(*borrowed) >= 0, "Failed in-place import should keep the Crystal");
 }
 
-void TestCifMultipleLegacyCrystals()
-{
-   using namespace ObjCryst;
-   CIF cif = ParseCif(CifBlock("a", 5, 2) + CifBlock("b", 6, 1));
-   const long nb0 = gCrystalRegistry.GetNb();
-   Crystal* const last = CreateCrystalFromCIF(cif, false);
-   Check(gCrystalRegistry.GetNb() == nb0 + 2, "Each structure should have its own Crystal");
-   const ObjCryst::ref<Crystal> first(&gCrystalRegistry.GetObj(nb0)), second(last);
-   Check(first->GetName() == "a" && first->GetNbScatterer() == 2, "First crystal is wrong");
-   Check(second->GetName() == "b" && second->GetNbScatterer() == 1, "Second crystal is wrong");
-}
-
 // CIF data block with a powder pattern
 std::string CifPowderBlock(const std::string& name, const int nbPoint, const int iobs)
 {
@@ -343,16 +331,6 @@ void TestCifOwnedPowderPatterns()
             "Owned patterns should not be in the project registries");
    }
    Check(ObserverCounts() == baseline, "Released CIF powder patterns left some objects");
-   CreatePowderPatternFromCIF(cif);
-   {
-      const long nb0 = baseline[2];
-      Check(gPowderPatternRegistry.GetNb() == nb0 + 2, "Expected two legacy powder patterns");
-      const ObjCryst::ref<PowderPattern> first(&gPowderPatternRegistry.GetObj(nb0)),
-                                         second(&gPowderPatternRegistry.GetObj(nb0 + 1));
-      check(*first, 20, 100);
-      check(*second, 30, 400);
-   }
-   Check(ObserverCounts() == baseline, "Released legacy powder patterns left some objects");
    CIF empty = ParseCif(CifBlock("a", 5, 1));
    Check(CreateOwnedPowderPatternsFromCIF(empty).GetRefinableRoots().empty(), "Expected no powder pattern");
 }
@@ -441,7 +419,6 @@ int main(int argc, char* argv[])
    else if(testName == "cif-owned-crystals-failure") TestCifOwnedCrystalsFailure();
    else if(testName == "cif-owned-powder-patterns") TestCifOwnedPowderPatterns();
    else if(testName == "cif-owned-single-crystal-data") TestCifOwnedSingleCrystalData();
-   else if(testName == "cif-multiple-legacy-crystals") TestCifMultipleLegacyCrystals();
    else if(testName == "spacegroup-nonstandard-origin") TestSpaceGroupNonStandardOrigin();
    else
    {

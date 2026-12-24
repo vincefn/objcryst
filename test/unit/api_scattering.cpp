@@ -5,11 +5,13 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/DiffractionDataSingleCrystal.h"
 #include "ObjCryst/ObjCryst/IO.h"
+#include "ObjCryst/ObjCryst/ZScatterer.h"
 #include "ObjCryst/RefinableObj/IO.h"
 
 #include "test_common.h"
@@ -34,6 +36,157 @@ void TestSingleCrystalHeapRadiation()
    Check(radiation->ref_count()==1,"Single crystal radiation should survive data destruction");
    radiation->SetRadiationType(RAD_NEUTRON);
    Check(radiation->GetRadiationType()==RAD_NEUTRON,"Detached radiation remains editable");
+}
+
+// Caesium chloride type structure
+ObjCryst::ref<ObjCryst::Crystal> MakeCsClCrystal()
+{
+   using namespace ObjCryst;
+   const auto c = make_ref<Crystal>(4.12, 4.12, 4.12, "Pm-3m");
+   const auto cs = make_ref<ScatteringPowerAtom>("Cs", "Cs", 1.1), cl = make_ref<ScatteringPowerAtom>("Cl", "Cl", 1.3);
+   c->AddScatteringPower(cs.get());
+   c->AddScatteringPower(cl.get());
+   c->AddScatterer(make_ref<Atom>(0., 0., 0., "Cs1", cs.get(), 1.).get());
+   c->AddScatterer(make_ref<Atom>(.5, .5, .5, "Cl1", cl.get(), 1.).get());
+   return c;
+}
+
+bool IsClient(const ObjCryst::Crystal& c, const ObjCryst::RefinableObj& data)
+{
+   return c.GetClientRegistry().Find(&data) >= 0;
+}
+
+void SetFewReflections(ObjCryst::ScatteringData& data)
+{
+   CrystVector_REAL h(4), k(4), l(4);
+   for(int i = 0; i < 4; ++i) { h(i) = 1 + i; k(i) = i % 2; l(i) = i / 2; }
+   data.SetHKL(h, k, l);
+}
+
+void CheckSameF2(const ObjCryst::ScatteringData& a, const ObjCryst::ScatteringData& b, const char* const message)
+{
+   const CrystVector_REAL &fa = a.GetFhklCalcSq(), &fb = b.GetFhklCalcSq();
+   Check(fa.numElements() == fb.numElements() && fa.numElements() > 0, message);
+   for(long i = 0; i < fa.numElements(); ++i) CheckNearAbs(fa(i), fb(i), 1e-3 * (1 + fb.max()), message);
+}
+
+void TestScatteringDataCrystalLifetime()
+{
+   using namespace ObjCryst;
+   const long nbObject = gRefinableObjRegistry.GetNb(), nbCrystal = gCrystalRegistry.GetNb();
+   {
+      auto c = MakePbso4Crystal();
+      auto data = make_ref<DiffractionDataSingleCrystal>(*c, false);
+      Check(c->ref_count() == 2 && IsClient(*c, *data), "The data should own and use the crystal");
+      data->SetCrystal(*c);
+      Check(c->ref_count() == 2 && c->GetClientRegistry().GetNb() == 1, "Setting the same crystal should change nothing");
+      SetFewReflections(*data);
+      const Crystal* const pCrystal = c.get();
+      c.reset();
+      Check(gCrystalRegistry.GetNb() == nbCrystal + 1 && &data->GetCrystal() == pCrystal, "The data should keep the crystal");
+      Check(data->GetFhklCalcSq().max() > 0, "The data should remain usable");
+
+      // A copy also uses the crystal, and all the parameters
+      data->GetPar("Global Biso").SetValue(.7);
+      auto copy = make_ref<DiffractionDataSingleCrystal>(*data);
+      Check(pCrystal->ref_count() == 2 && IsClient(*pCrystal, *copy), "The copy should own and use the crystal");
+      CheckNearAbs(copy->GetPar("Global Biso").GetValue(), .7, 1e-6, "The copy should have the same global Biso");
+      CheckSameF2(*copy, *data, "The copy should give the same structure factors");
+      data.reset();
+      Check(pCrystal->ref_count() == 1 && pCrystal->GetClientRegistry().GetNb() == 1, "Deleted data should leave the crystal");
+      const RefinableObjClock before = copy->GetClockMaster();
+      copy->GetCrystal().GetPar("a").SetValue(8.6);
+      Check(before < copy->GetClockMaster(), "The copy should follow the changes of the crystal");
+   }
+   Check(gRefinableObjRegistry.GetNb() == nbObject && gCrystalRegistry.GetNb() == nbCrystal, "Some objects are still alive");
+}
+
+void TestScatteringDataCrystalChange()
+{
+   using namespace ObjCryst;
+   // The second crystal is older than all the calculations with the first one
+   const auto next = MakeCsClCrystal();
+   auto first = MakePbso4Crystal();
+   first->GetScatteringPower("Pb").SetMaximumLikelihoodPositionError(.1);
+   first->GetScatteringPower("S").SetMaximumLikelihoodNbGhostAtom(1);
+   DiffractionDataSingleCrystal data(*first, false), reference(*next, false);
+   SetFewReflections(data);
+   SetFewReflections(reference);
+   Check(data.GetFhklCalcSq().max() > 0, "Invalid structure factors");
+   data.SetCrystal(*next);
+   Check(first->ref_count() == 1 && first->GetClientRegistry().GetNb() == 0, "The previous crystal should be free");
+   Check(data.GetSubObjRegistry().Find(first.get()) < 0 && data.GetSubObjRegistry().Find(next.get()) >= 0,
+         "The new crystal should replace the previous one");
+   const RefinableObjClock before = data.GetClockMaster();
+   first->GetPar("a").SetValue(8.7);
+   Check(!(before < data.GetClockMaster()), "The previous crystal should not update the data");
+   const long nbCrystal = gCrystalRegistry.GetNb();
+   first.reset();
+   Check(gCrystalRegistry.GetNb() == nbCrystal - 1, "The previous crystal should be deleted");
+   CheckSameF2(data, reference, "Structure factors should only depend on the new crystal");
+   CheckNearAbs(data.GetSinThetaOverLambda()(0), reference.GetSinThetaOverLambda()(0), 1e-6, "Wrong unit cell");
+}
+
+/// Crystal which cannot be used by any data
+class RefusingCrystal : public ObjCryst::Crystal
+{
+   public:
+      RefusingCrystal() : ObjCryst::Crystal(4, 5, 6, "P1") {}
+      void RegisterClient(ObjCryst::RefinableObj&) const override { throw std::runtime_error("refused"); }
+};
+
+void TestScatteringDataCrystalRejected()
+{
+   using namespace ObjCryst;
+   const auto c = MakePbso4Crystal();
+   DiffractionDataSingleCrystal data(*c, false);
+   SetFewReflections(data);
+   const CrystVector_REAL f2 = data.GetFhklCalcSq();
+   const auto unchanged = [&](const Crystal& other)
+   {
+      Check(&data.GetCrystal() == c.get() && c->ref_count() == 2 && IsClient(*c, data) &&
+            data.GetSubObjRegistry().Find(c.get()) >= 0, "The data should still use the previous crystal");
+      Check(other.GetClientRegistry().GetNb() == 0 && data.GetSubObjRegistry().Find(&other) < 0,
+            "The rejected crystal should not be used");
+      Check(data.GetFhklCalcSq()(0) == f2(0), "The structure factors should not change");
+   };
+   {
+      Crystal local(4, 5, 6, "P1");
+      bool rejected = false;
+      try { data.SetCrystal(local); } catch(const ObjCrystException&) { rejected = true; }
+      Check(rejected && local.ref_count() == 0, "A crystal without any owner should be rejected");
+      unchanged(local);
+      rejected = false;
+      try { DiffractionDataSingleCrystal other(local, false); } catch(const ObjCrystException&) { rejected = true; }
+      Check(rejected, "New data should also reject a crystal without any owner");
+   }
+   const auto refusing = make_ref<RefusingCrystal>();
+   bool failed = false;
+   try { data.SetCrystal(*refusing); } catch(const std::runtime_error&) { failed = true; }
+   Check(failed && refusing->ref_count() == 1, "A failed change should release the new crystal");
+   unchanged(*refusing);
+}
+
+void TestGlobalScatteringPowerBiso()
+{
+   using namespace ObjCryst;
+   const auto c = make_ref<Crystal>(9., 10., 11., "P1");
+   const auto carbon = make_ref<ScatteringPowerAtom>("C", "C", 1.);
+   c->AddScatteringPower(carbon.get());
+   const auto z = make_ref<ZScatterer>("Z", *c);
+   z->AddAtom("C1", carbon.get(), 0, 1.4, 0, 1.9, 0, 0, 1);
+   z->AddAtom("C2", carbon.get(), 0, 1.4, 0, 1.9, 0, 0, 1);
+   c->AddScatterer(z.get());
+   DiffractionDataSingleCrystal data(*c, false), withBiso(*c, false);
+   SetFewReflections(data);
+   SetFewReflections(withBiso);
+   withBiso.GetPar("Global Biso").SetValue(1.);
+   const auto power = make_ref<GlobalScatteringPower>(*z);
+   const CrystVector_REAL sf = power->GetScatteringFactor(data), sfBiso = power->GetScatteringFactor(withBiso);
+   Check(sf.numElements() == 4 && sf.min() > 0, "Invalid scattering factor");
+   for(long i = 0; i < 4; ++i)
+      CheckNearAbsRel(sfBiso(i), sf(i), 1e-5, 1e-5, "The scattering factor should not include the global Biso of the data");
+   Check(c->GetClientRegistry().GetNb() == 2, "The temporary data should not remain");
 }
 
 void TestRadiationParameterLifetime()
@@ -66,7 +219,8 @@ void TestRadiationParameterLifetime()
 void TestScatteringDataAndSingleCrystal()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    DiffractionDataSingleCrystal sc(c, false);
    sc.SetRadiationType(RAD_XRAY);
    sc.SetWavelength(1.54056);
@@ -85,7 +239,8 @@ void TestScatteringDataRadiationTypes()
    using namespace ObjCryst;
    // X-rays: form factors decrease with sin(theta)/lambda, so |F(000)| should
    // exceed |F| at higher scattering angle for the same reflection family.
-   Crystal cx = MakePbso4Crystal();
+   const auto cxOwner = MakePbso4Crystal();
+   Crystal& cx = *cxOwner;
    DiffractionDataSingleCrystal scX(cx, false);
    scX.SetRadiationType(RAD_XRAY);
    scX.SetWavelength(1.54056);
@@ -95,7 +250,8 @@ void TestScatteringDataRadiationTypes()
    // Neutrons: scattering lengths are essentially independent of scattering angle,
    // and can be negative for some elements - just check the simulation runs and
    // produces finite, non-trivial intensities.
-   Crystal cn = MakePbso4Crystal();
+   const auto cnOwner = MakePbso4Crystal();
+   Crystal& cn = *cnOwner;
    DiffractionDataSingleCrystal scN(cn, false);
    scN.SetRadiationType(RAD_NEUTRON);
    scN.SetWavelength(1.54056);
@@ -104,7 +260,8 @@ void TestScatteringDataRadiationTypes()
    Check(scN.GetFhklCalcSq().max() > 0, "Neutron |F|^2 should have positive values");
 
    // Electrons: exercised mainly to confirm the radiation type is accepted end-to-end.
-   Crystal ce = MakePbso4Crystal();
+   const auto ceOwner = MakePbso4Crystal();
+   Crystal& ce = *ceOwner;
    DiffractionDataSingleCrystal scE(ce, false);
    scE.SetRadiationType(RAD_ELECTRON);
    scE.SetWavelength(0.025);
@@ -116,7 +273,8 @@ void TestScatteringDataRadiationTypes()
 void TestDiffractionDataSingleCrystalObservedData()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    DiffractionDataSingleCrystal sc(c, false);
    sc.SetRadiationType(RAD_XRAY);
    sc.SetWavelength(1.54056);
@@ -162,7 +320,8 @@ void TestSingleCrystalGroundTruthNeutron()
 void TestSingleCrystalSimulateGrouped(const int groupChoice, const char* const label)
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    DiffractionDataSingleCrystal sc(c, false);
    sc.SetRadiationType(RAD_XRAY);
    sc.SetWavelength(1.54056);
@@ -244,7 +403,8 @@ void SetTestReflections(ObjCryst::DiffractionDataSingleCrystal& sc, const long n
 void TestSingleCrystalXMLEmptyList()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    c.SetName("xml-empty-list");
    for(int groupChoice = 0; groupChoice < 3; ++groupChoice)
    {
@@ -274,7 +434,8 @@ void TestSingleCrystalXMLEmptyList()
 void TestSingleCrystalXMLList()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    c.SetName("xml-list");
    // Arrays are enlarged every 100 reflections when loading
    const long vNb[] = {1, 2, 99, 100, 101, 200};
@@ -316,7 +477,8 @@ void TestSingleCrystalXMLList()
 void TestSingleCrystalXMLInterleavedGroups()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    c.SetName("xml-interleaved-groups");
    DiffractionDataSingleCrystal sc(c, false);
    sc.GetOption("Group Reflections").SetChoice(2);
@@ -405,7 +567,8 @@ long CountGroups(const std::string& xml)
 void TestSingleCrystalReplaceGroups()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    c.SetName("replace-groups");
    // Fewer, as many, and more reflections than before
    const long vNb[] = {3, 12, 40};
@@ -464,7 +627,8 @@ void TestSingleCrystalReplaceGroups()
 void TestSingleCrystalImportIncompleteGroup()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    const char* filename = "import_incomplete_group.hkl";
    DiffractionDataSingleCrystal sc(c, false);
    {
@@ -486,28 +650,22 @@ void TestSingleCrystalImportIncompleteGroup()
    Check(sc.GetNbRefl() == 0, "There should not be any reflection after a failed import");
 }
 
-// Return true if loading the file throws an exception. All loaded objects are deleted.
-bool LoadAllThrows(const std::string& xml)
+// Return true if loading the file throws an exception
+bool LoadThrows(const std::string& xml)
 {
-   using namespace ObjCryst;
-   const long nbData = gDiffractionDataSingleCrystalRegistry.GetNb();
-   const long nbCrystal = gCrystalRegistry.GetNb();
-   bool thrown = false;
    std::istringstream is(xml);
-   try { XMLCrystFileLoadAllObject(is); }
-   catch(const ObjCrystException&) { thrown = true; }
-   while(gDiffractionDataSingleCrystalRegistry.GetNb() > nbData)
-      delete &gDiffractionDataSingleCrystalRegistry.GetObj(gDiffractionDataSingleCrystalRegistry.GetNb() - 1);
-   while(gCrystalRegistry.GetNb() > nbCrystal)
-      delete &gCrystalRegistry.GetObj(gCrystalRegistry.GetNb() - 1);
-   return thrown;
+   try { const ObjCryst::LoadedObjects loaded = ObjCryst::XMLCrystFileLoadOwnedObjects(is); }
+   catch(const std::exception&) { return true; }
+   catch(const ObjCryst::ObjCrystException&) { return true; }
+   return false;
 }
 
-// A file truncated anywhere inside an object must throw instead of looping forever
+// A file truncated anywhere must throw instead of looping forever
 void TestXMLTruncatedFile()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    c.SetName("xml-truncated");
    DiffractionDataSingleCrystal sc(c);
    SetTestReflections(sc, 3);
@@ -516,28 +674,18 @@ void TestXMLTruncatedFile()
    XMLCrystFileSaveGlobal(os);
    const std::string xml = os.str();
 
-   Check(!LoadAllThrows(xml), "Complete XML file should be loaded");
-   Check(!LoadAllThrows(""), "Empty XML file should not throw");
-   const std::string vName[] = {"Crystal", "DiffractionDataSingleCrystal"};
-   for(const std::string& name : vName)
-   {
-      const std::string endTag = "</" + name + ">";
-      const std::size_t begin = xml.find("<" + name + " ");
-      const std::size_t end = xml.find(endTag, begin) + endTag.size();
-      Check((begin != std::string::npos) && (end > begin + endTag.size()), "Object missing in XML file");
-      Check(!LoadAllThrows(xml.substr(0, begin)), "XML file truncated before an object should not throw");
-      Check(!LoadAllThrows(xml.substr(0, end)), "XML file truncated after an object should not throw");
-      Check(LoadAllThrows(xml.substr(0, end - 1)), "XML file truncated in the end tag should throw");
-      for(std::size_t n = begin + 1; n < end; n += 13)
-         Check(LoadAllThrows(xml.substr(0, n)), "XML file truncated in an object should throw");
-   }
+   Check(!LoadThrows(xml), "Complete XML file should be loaded");
+   const std::size_t end = xml.rfind("</ObjCryst>") + 10;
+   for(std::size_t n = 0; n <= end; n += (n + 40 < end) ? 13 : 1)
+      Check(LoadThrows(xml.substr(0, n)), "Truncated XML file should throw");
 }
 
 // Truncated or invalid lists must stop with an exception instead of looping forever
 void TestSingleCrystalXMLInvalidList()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    c.SetName("xml-invalid-list");
    DiffractionDataSingleCrystal sc(c, false);
    SetTestReflections(sc, 3);
@@ -592,6 +740,10 @@ int main(int argc, char* argv[])
    const std::string testName = argv[1];
 
    if(testName == "singlecrystal-heap-radiation") TestSingleCrystalHeapRadiation();
+   else if(testName == "scatteringdata-crystal-lifetime") TestScatteringDataCrystalLifetime();
+   else if(testName == "scatteringdata-crystal-change") TestScatteringDataCrystalChange();
+   else if(testName == "scatteringdata-crystal-rejected") TestScatteringDataCrystalRejected();
+   else if(testName == "globalscatteringpower-biso") TestGlobalScatteringPowerBiso();
    else if(testName == "radiation-parameter-lifetime") TestRadiationParameterLifetime();
    else if(testName == "scatteringdata-singlecrystal") TestScatteringDataAndSingleCrystal();
    else if(testName == "scatteringdata-radiation-types") TestScatteringDataRadiationTypes();
