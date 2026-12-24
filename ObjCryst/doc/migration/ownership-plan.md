@@ -203,7 +203,7 @@ Every core change must pass make -C test all including ASan, ideally at each rev
 3. PowderPattern components, profiles, textures; parent pointer detach.
 4. ScatteringData strong Crystal refs and crystal replacement.
 5. Crystal ownership of scatterers and scattering powers; Atom/MolAtom/ZAtom dependencies; ConnectAtoms and MergeEqualScatteringPowers.
-6. XML/CIF loading, copying, replacement, ZScatterer/PDF/other discovered edges, undo/restoration and exception safety (some of these changes must accompany each affected feature rather than wait).
+6. XML/CIF loading, copying, replacement, ZScatterer/PDF/other discovered edges, normal project/configuration restoration and exception safety (some of these changes must accompany each affected feature rather than wait).
 7. Optimizer references and compiled parameter lists.
 8. Molecule children, geometry/restraints/rigid groups; lightweight counters; RefinablePar lifetime/invalidation.
 9. Remove RegisterClient, flags and del arguments; explicit non-owning hierarchy owner; wx Fourier-map lookup scans relevant registries; replace misleading deletion APIs.
@@ -214,7 +214,7 @@ Every core change must pass make -C test all including ASan, ideally at each rev
 - Owning vs observing registries, all constructor and destructor registration/deregistration paths.
 - AddSubRefObj and RemoveSubRefObj, clock children, cached pointers and optimizer alias lists.
 - Stack allocations, constructor failure, exception safety, copy/assignment/CreateCopy, polymorphic deletion.
-- All public accessors, factories, XML reload, CIF imports, Undo.cpp and Foo grid result loading.
+- All public accessors, factories, XML reload, CIF imports and Fox grid result loading. Experimental Undo.cpp is a lifetime-safety audit only; implementing Undo/Redo is out of scope.
 - ZScatterer/ZAtom/polyhedra, PDF, profile UnitCell dependencies, texture phases, stretch modes, indexing and other classes outside the first list in #107.
 - Python holder registration, wrapper cache and identity, virtual inheritance, embedded return values, ndarray/borrowed buffers, iterators and callbacks.
 - Explicit ownership changes in Remove/Replace APIs must unlink clocks, subobjects, attachment and registry entries before refs can vanish.
@@ -228,7 +228,8 @@ Acceptance checklist:
 - [ ] Replace profiles, remove Crystal while a diffraction object still depends on it.
 - [ ] XML load into existing session, repeated open/close/reload.
 - [ ] Least squares and global optimization.
-- [ ] Undo/redo, configuration restoration, Fourier map lookup/rendering.
+- [ ] Normal configuration load/replace, Fourier map lookup/rendering.
+- Experimental Undo/Redo is disabled in normal Fox builds (`__FOX_UNDO__`); implementing or enabling it is deferred. Do not make it an acceptance gate for #107. Make only changes necessary to keep dormant code compatible/safe after ownership API changes.
 - [ ] Fox grid results and no-GUI CLI workflows.
 - [ ] Close with multiple interdependent objects, queued wx events and windows.
 - [ ] Automated/headless tests where feasible; manual GUI tests when required. Report untested platforms/scenarios explicitly.
