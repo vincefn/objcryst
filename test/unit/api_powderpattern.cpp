@@ -267,7 +267,6 @@ void TestPowderPatternScaleFactorLifetime()
    const std::string removedName=scales[middle]->GetName();
    const REAL *nextValue=scales[middle+1]->GetPointer();
    pattern->RemovePowderPatternComponent(*components[middle]);
-   ReleaseObj(components[middle]);
    Check(scales[middle]->GetPointer()==nullptr,"Removing a phase must invalidate its scale");
    Check(scales[middle]->GetName()==removedName && !scales[middle]->IsFixed(),
          "The removed scale descriptor must retain its metadata");
@@ -285,9 +284,7 @@ void TestPowderPatternScaleFactorLifetime()
    CheckNearAbs(pattern->GetScaleFactor(*components[23]),24.,0.,"Last phase must retain its scale");
 
    pattern->RemovePowderPatternComponent(23);
-   ReleaseObj(background);
    pattern->RemovePowderPatternComponent(22);
-   ReleaseObj(components.back());
    Check(scales.back()->GetPointer()==nullptr,"Removing the final phase must invalidate its scale");
    bool invalidIndex=false;
    try{pattern->GetScaleFactor(22);}catch(const ObjCrystException&){invalidIndex=true;}
@@ -303,6 +300,174 @@ void TestPowderPatternScaleFactorLifetime()
    CheckNearAbs(snapshot(23),24.,0.,"A previous scale snapshot must be independent of component edits");
    pattern.reset();
    Check(scales[middle+1]->GetPointer()==nullptr,"Pattern destruction must invalidate remaining scales");
+}
+
+void TestPowderPatternComponentOwnership()
+{
+   using namespace ObjCryst;
+   auto background=make_ref<PowderPatternBackground>();
+   CrystVector_REAL x(2), y(2);
+   x(0)=0;
+   x(1)=1;
+   y=5;
+   background->SetInterpPoints(x,y);
+
+   {
+      PowderPattern temporary;
+      background->SetParentPowderPattern(temporary);
+      Check(background->ref_count()==1,"Direct parent setup must borrow the pattern");
+   }
+   bool expired=false;
+   try { background->GetParentPowderPattern(); } catch(const ObjCrystException&) { expired=true; }
+   Check(expired,"Borrowed pattern context must expire with its pattern");
+
+   PowderPattern other;
+   other.SetPowderPatternPar(0,.01,24);
+   {
+      PowderPattern first;
+      first.SetPowderPatternPar(0,.01,12);
+      first.AddPowderPatternComponent(*background);
+      first.AddPowderPatternComponent(*background);
+      Check(first.GetNbPowderPatternComponent()==1 && background->ref_count()==2,
+            "Repeated insertion must retain a component once");
+      Check(background->GetPowderPatternCalc().size()==12,"Background must use the first pattern grid");
+      bool conflict=false;
+      try { other.AddPowderPatternComponent(*background); } catch(const ObjCrystException&) { conflict=true; }
+      Check(conflict && other.GetNbPowderPatternComponent()==0 && background->ref_count()==2,
+            "Another pattern must reject the attached component without retaining it");
+      Check(&background->GetParentPowderPattern()==&first,"A rejected insertion must preserve the parent");
+
+      first.RemovePowderPatternComponent(*background);
+      Check(background->ref_count()==1,"Removal must release the owner's reference");
+      const RefinableObjClock detachedClock=background->GetClockMaster();
+      first.SetPowderPatternPar(0,.01,16);
+      first.SetWavelength(1.7);
+      Check(!(background->GetClockMaster()>detachedClock),
+            "The former pattern must no longer change the detached component clock");
+      bool detached=false;
+      try { background->GetPowderPatternCalc(); } catch(const ObjCrystException&) { detached=true; }
+      Check(detached,"Calculating a detached background must report its missing context");
+
+      other.AddPowderPatternComponent(*background);
+      Check(background->GetPowderPatternCalc().size()==24,"Reattachment must recalculate on the new grid");
+   }
+   Check(&background->GetParentPowderPattern()==&other,"Former host destruction must preserve the new parent");
+   auto phase=make_ref<PowderPatternDiffraction>();
+   {
+      PowderPattern owner;
+      owner.AddPowderPatternComponent(*phase);
+   }
+   Check(phase->ref_count()==1,"An outside reference must survive owner destruction");
+   bool detached=false;
+   try { phase->GetPowderPatternCalc(); } catch(const ObjCrystException&) { detached=true; }
+   Check(detached,"A retained phase must check its context before calculation");
+}
+
+void TestPowderPatternComponentCopy()
+{
+   using namespace ObjCryst;
+   Crystal crystal=MakePbso4Crystal();
+   PowderPattern source;
+   source.SetWavelength("CuA1");
+   source.SetPowderPatternPar(10*DEG2RAD,.04*DEG2RAD,2000);
+   CrystVector_REAL x(2), y(2), obs(2000);
+   x(0)=10*DEG2RAD;
+   x(1)=90*DEG2RAD;
+   y=5;
+   obs=27;
+   source.SetPowderPatternObs(obs);
+
+   auto background=make_ref<PowderPatternBackground>();
+   background->SetName("background");
+   background->SetInterpPoints(x,y);
+   background->GetPar(0L).SetIsFixed(true);
+   source.AddPowderPatternComponent(*background);
+   auto histogram=make_ref<PowderPatternBackgroundHist>();
+   histogram->SetName("histogram");
+   histogram->SetHistogram(obs);
+   source.AddPowderPatternComponent(*histogram);
+   auto phase=make_ref<PowderPatternDiffraction>();
+   phase->SetName("phase");
+   phase->SetCrystal(crystal);
+   source.AddPowderPatternComponent(*phase);
+   source.SetScaleFactor(*phase,3.);
+   source.GetPar("Scale_phase").SetIsFixed(false);
+   source.Prepare();
+   const REAL calculated=source.GetPowderPatternCalc().max();
+
+   PowderPattern copy(source);
+   Check(copy.GetNbPowderPatternComponent()==3,"A copy must attach all built-in component kinds");
+   for(int i=0;i<3;++i)
+   {
+      auto &component=copy.GetPowderPatternComponent(i);
+      Check(&component!=&source.GetPowderPatternComponent(i)
+            && &component.GetParentPowderPattern()==&copy,
+            "Copied components must have their own identity and parent");
+   }
+   auto &clone=dynamic_cast<PowderPatternDiffraction&>(copy.GetPowderPatternComponent(2));
+   Check(&clone.GetCrystal()==&crystal && &clone.GetProfile()!=&phase->GetProfile(),
+         "The phase copy must preserve the crystal dependency and clone the profile");
+   CheckNearAbs(copy.GetPowderPatternObs()(0),27.,0.,"Copy must preserve observed intensity");
+   CheckNearAbs(copy.GetScaleFactor(clone),3.,0.,"Copy must preserve phase scale");
+   Check(!copy.GetPar("Scale_phase").IsFixed(),"Copy must preserve scale parameter metadata");
+   Check(copy.GetPowderPatternComponent(0).GetPar(0L).IsFixed(),"Copy must preserve background parameter metadata");
+   copy.Prepare();
+   CheckNearAbs(copy.GetPowderPatternCalc().max(),calculated,1e-6,
+                "The copy must reproduce the source calculation");
+   copy.GetPowderPatternComponent(0).GetPar(0L).SetValue(8.);
+   copy.GetPowderPatternComponent(1).GetPar("Scale").SetValue(2.);
+   copy.SetScaleFactor(clone,7.);
+   CheckNearAbs(background->GetPar(0L).GetValue(),5.,0.,"Copied background scalar must be independent");
+   CheckNearAbs(histogram->GetPar("Scale").GetValue(),1.,0.,"Copied histogram scale must be independent");
+   CheckNearAbs(source.GetScaleFactor(*phase),3.,0.,"Copied phase scale must be independent");
+}
+
+void TestPowderPatternComponentXMLReload()
+{
+   using namespace ObjCryst;
+   PowderPattern source;
+   source.SetPowderPatternPar(0,.01,4);
+   CrystVector_REAL x(2), y(2), obs(4);
+   x(0)=0;
+   x(1)=1;
+   y=6;
+   obs=9;
+   source.SetPowderPatternObs(obs);
+   auto background=make_ref<PowderPatternBackground>();
+   background->SetName("duplicate");
+   background->SetInterpPoints(x,y);
+   source.AddPowderPatternComponent(*background);
+   auto histogram=make_ref<PowderPatternBackgroundHist>();
+   histogram->SetName("duplicate");
+   histogram->SetHistogram(obs);
+   source.AddPowderPatternComponent(*histogram);
+   source.SetScaleFactor(*background,1.5);
+   source.SetScaleFactor(*histogram,3.);
+
+   std::ostringstream saved;
+   source.XMLOutput(saved);
+   PowderPattern restored;
+   ObjCryst::ref<PowderPatternComponent> previous;
+   for(int i=0;i<2;++i)
+   {
+      std::istringstream xml(saved.str());
+      XMLCrystTag tag(xml);
+      restored.XMLInput(xml,tag);
+      Check(restored.GetNbPowderPatternComponent()==2,"Reload must replace existing components");
+      Check(dynamic_cast<PowderPatternBackground*>(&restored.GetPowderPatternComponent(0))
+            && dynamic_cast<PowderPatternBackgroundHist*>(&restored.GetPowderPatternComponent(1)),
+            "Same-name XML definitions must load in pattern order");
+      CheckNearAbs(restored.GetScaleFactor(0),1.5,0.,"XML must restore first component scale");
+      CheckNearAbs(restored.GetScaleFactor(1),3.,0.,"XML must restore second component scale");
+      if(previous)
+      {
+         bool detached=false;
+         try { previous->GetParentPowderPattern(); } catch(const ObjCrystException&) { detached=true; }
+         Check(detached && previous->ref_count()==1,"Reload must detach and release the old component");
+      }
+      previous=&restored.GetPowderPatternComponent(0);
+   }
+   Check(&background->GetParentPowderPattern()==&source,"XML must leave other patterns' same-name components attached");
 }
 
 void TestPowderPatternFitScaleBeginOptimization()
@@ -1289,6 +1454,9 @@ int main(int argc, char* argv[])
    else if(testName == "powderpattern-obs-initialized") TestPowderPatternObsInitialized();
    else if(testName == "powderpattern-diffraction") TestPowderPatternDiffraction();
    else if(testName == "powderpattern-scale-factor-lifetime") TestPowderPatternScaleFactorLifetime();
+   else if(testName == "powderpattern-component-ownership") TestPowderPatternComponentOwnership();
+   else if(testName == "powderpattern-component-copy") TestPowderPatternComponentCopy();
+   else if(testName == "powderpattern-component-xml-reload") TestPowderPatternComponentXMLReload();
    else if(testName == "powderpattern-fit-scale-begin-optimization") TestPowderPatternFitScaleBeginOptimization();
    else if(testName == "powderpattern-diffraction-mur") TestPowderPatternDiffractionMuRAbsorption();
    else if(testName == "powderpattern-linear-polar-rate") TestPowderPatternLinearPolarRateRecalc();

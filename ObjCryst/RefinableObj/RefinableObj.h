@@ -849,9 +849,9 @@ template<class T> class ObjRegistry
        */
       typename std::list<T*>::const_iterator list_end() const;
    private:
-      // Crystal owns the lifetime edges; its public registries provide a
-      // mutable object view, but membership can only change through Crystal.
+      // Owner-managed registries expose the objects without granting structural membership changes.
       friend class Crystal;
+      friend class PowderPattern;
       void RegisterManaged(T &obj);
       void DeRegisterManaged(T &obj);
       void CheckMembershipMutation() const;
