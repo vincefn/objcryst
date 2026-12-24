@@ -45,6 +45,10 @@ void TestOwnedRoots()
 {
    Crystal existing;
    existing.SetName("Shared");
+   auto approved = make_ref<Crystal>();
+   auto other = make_ref<Crystal>();
+   approved->SetName("Shared");
+   other->SetName("Shared");
    const auto baseline = ObserverCounts();
    const auto projectClocks = ProjectRegistryClocks();
    std::istringstream xml(R"(
@@ -69,7 +73,7 @@ void TestOwnedRoots()
 </ObjCryst>
 )");
    {
-      auto loaded = XMLCrystFileLoadOwnedObjects(xml);
+      auto loaded = XMLCrystFileLoadOwnedObjects(xml,{approved,other});
       LoadedObjects moved(std::move(loaded));
       LoadedObjects active;
       active = std::move(moved);
@@ -103,11 +107,108 @@ void TestOwnedRoots()
       const auto &nested = dynamic_cast<const DiffractionDataSingleCrystal &>(clients.GetObj(nestedIndex));
       Check(&nested.GetCrystal() == crystal, "Le Bail data resolved a global Crystal");
       Check(existing.GetClientRegistry().GetNb() == 0, "External Crystal should have no staged clients");
+      Check(approved->GetClientRegistry().GetNb() == 0 && other->GetClientRegistry().GetNb() == 0,
+            "The document Crystal should take precedence over ambiguous approved roots");
       Check(gCrystalRegistry.Find(&existing) >= 0, "Owned load removed the existing Crystal");
       CheckProjectRegistriesUnchanged(projectClocks);
    }
    Check(ObserverCounts() == baseline, "Owned load did not release all roots and their children");
    CheckProjectRegistriesUnchanged(projectClocks);
+}
+
+void TestApprovedRoots(const string &filename, bool usePath)
+{
+   Crystal observer;
+   observer.SetName("Shared");
+   const auto baseline = ObserverCounts();
+   bool destroyed = false;
+   struct TrackedCrystal : Crystal
+   {
+      explicit TrackedCrystal(bool &destroyed) : mDestroyed(destroyed) {}
+      ~TrackedCrystal() override
+      {
+         Check(GetClientRegistry().GetNb() == 0, "Approved Crystal died before its staged clients");
+         mDestroyed = true;
+      }
+      bool &mDestroyed;
+   };
+   LoadedObjects result;
+   Crystal *selected = nullptr;
+   PowderPattern *externalPattern = nullptr;
+   const auto projectClocks = [&]
+   {
+      auto crystal = make_ref<TrackedCrystal>(destroyed);
+      crystal->SetName("Shared");
+      selected = crystal.get();
+      auto pattern = make_ref<PowderPattern>();
+      pattern->SetName("Shared");
+      externalPattern = pattern.get();
+      const auto clocks = ProjectRegistryClocks();
+      const std::vector<ObjCryst::ref<RefinableObj>> approvals{crystal,pattern,crystal,{}};
+      if(usePath) result = XMLCrystFileLoadOwnedObjects(filename,approvals);
+      else
+      {
+         std::ifstream xml(filename);
+         Check(xml.good(), "Cannot open the approved roots XML fixture");
+         result = XMLCrystFileLoadOwnedObjects(xml,approvals);
+      }
+      return clocks;
+   }();
+
+   Check(!destroyed, "Loaded result should keep approved roots alive");
+   const auto &roots = result.GetRefinableRoots();
+   Check(roots.size() == 2, "Approved roots should not be listed as loaded roots");
+   auto &single = dynamic_cast<DiffractionDataSingleCrystal &>(*roots[0]);
+   auto &pattern = dynamic_cast<PowderPattern &>(*roots[1]);
+   auto &phase = dynamic_cast<PowderPatternDiffraction &>(pattern.GetPowderPatternComponent(0));
+   Check(&single.GetCrystal() == selected && &phase.GetCrystal() == selected,
+         "Single and powder data should resolve the approved Crystal");
+   const auto &clients = selected->GetClientRegistry();
+   const auto &nested = dynamic_cast<const DiffractionDataSingleCrystal &>(clients.GetObj("nested"));
+   Check(&nested.GetCrystal() == selected, "Nested Le Bail data should resolve the approved Crystal");
+   const auto &refined = result.GetOptimizerRoot(0).GetRefinedObjList();
+   Check(refined.GetNb() == 2 && &refined.GetObj(0) == selected && &refined.GetObj(1) == externalPattern,
+         "Optimizer should resolve approved roots by both name and class");
+   Check(observer.GetClientRegistry().GetNb() == 0, "Owned load used the unrelated Crystal observer");
+   CheckProjectRegistriesUnchanged(projectClocks);
+   result = LoadedObjects{};
+   Check(destroyed, "Loaded result should release its pins when cleared");
+   Check(ObserverCounts() == baseline, "Clearing the result leaked loaded or approved roots");
+}
+
+void TestFailedExternalReferences()
+{
+   auto crystal = make_ref<Crystal>();
+   auto other = make_ref<Crystal>();
+   auto wrongClass = make_ref<PowderPattern>();
+   crystal->SetName("Shared");
+   other->SetName("Shared");
+   wrongClass->SetName("Shared");
+   const auto baseline = ObserverCounts();
+   const auto clocks = ProjectRegistryClocks();
+   const string prefix =
+      "<ObjCryst><DiffractionDataSingleCrystal Crystal=\"Shared\"></DiffractionDataSingleCrystal>";
+   const auto reject = [&](const string &input, const std::vector<ObjCryst::ref<RefinableObj>> &approvals,
+                           const string &expected)
+   {
+      std::istringstream xml(input);
+      bool rejected = false;
+      const auto before = crystal->ref_count();
+      try { const auto loaded = XMLCrystFileLoadOwnedObjects(xml,approvals); }
+      catch(const std::runtime_error &error) { rejected = string(error.what()).find(expected) != string::npos; }
+      Check(rejected, "Owned load should report the failed reference or incomplete input");
+      Check(crystal->ref_count() == before, "Failed load did not release its approved pins");
+      Check(crystal->GetClientRegistry().GetNb() == 0 && other->GetClientRegistry().GetNb() == 0,
+            "Failed load left a client on an approved Crystal");
+      Check(ObserverCounts() == baseline, "Failed load leaked a root or a registered child");
+      CheckProjectRegistriesUnchanged(clocks);
+   };
+   reject(prefix+"</ObjCryst>",{crystal,other},"Ambiguous approved XML root: Crystal Shared");
+   reject(prefix+"</ObjCryst>",{wrongClass},"Missing XML root: Crystal Shared");
+   const string optimizer = "<GlobalOptimObj><RefinedObject ObjectType=\"Crystal\" ObjectName=\"Shared\"/>";
+   reject(prefix+optimizer+"<RefinedObject ObjectType=\"Crystal\" ObjectName=\"missing\"/>"
+          "</GlobalOptimObj></ObjCryst>",{crystal},"Missing XML root: Crystal missing");
+   reject(prefix+optimizer+"</GlobalOptimObj>",{crystal},"Expected an XML tag");
 }
 
 void TestFailedLoads()
@@ -215,9 +316,15 @@ void TestLegacyRegistration()
 
 int main(int argc, char **argv)
 {
-   Check(argc == 2, "Expected an XML load test name");
+   Check(argc >= 2, "Expected an XML load test name");
    const string test = argv[1];
    if(test == "owned-roots") TestOwnedRoots();
+   else if(test == "approved-roots-stream" || test == "approved-roots-path")
+   {
+      Check(argc == 3, "Expected an XML fixture path");
+      TestApprovedRoots(argv[2],test == "approved-roots-path");
+   }
+   else if(test == "failed-external-references") TestFailedExternalReferences();
    else if(test == "failed-loads") TestFailedLoads();
    else if(test == "legacy-registration") TestLegacyRegistration();
    else Check(false, "Unknown XML load test name");

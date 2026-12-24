@@ -556,7 +556,8 @@ class Crystal:public UnitCell
       ObjRegistry<Scatterer> mScattererRegistry;
    private:
       explicit Crystal(detail::StagedRoot);
-      friend LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
+      friend LoadedObjects XMLCrystFileLoadOwnedObjects(
+         std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots);
       friend class Scatterer;
       // A token for observing constructor-time context, not an owning Crystal reference.
       std::shared_ptr<const int> mContextLifetime = std::make_shared<const int>(0);

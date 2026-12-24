@@ -1213,7 +1213,8 @@ class PowderPattern : public RefinableObj
          REAL mDIFC,mDIFA;
    private:
       explicit PowderPattern(detail::StagedRoot);
-      friend LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
+      friend LoadedObjects XMLCrystFileLoadOwnedObjects(
+         std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots);
       friend class PowderPatternComponent;
       std::shared_ptr<const int> mComponentContext = std::make_shared<const int>(0);
       std::map<PowderPatternComponent*, ref<PowderPatternComponent>> mOwnedComponents;
