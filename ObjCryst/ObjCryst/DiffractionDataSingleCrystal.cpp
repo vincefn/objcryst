@@ -27,6 +27,7 @@
 #include <typeinfo>
 
 #include "ObjCryst/ObjCryst/DiffractionDataSingleCrystal.h"
+#include "ObjCryst/ObjCryst/ProjectRootRegistration.h"
 #include "ObjCryst/ObjCryst/CIF.h"
 #include "ObjCryst/Quirks/VFNDebug.h"
 #include "ObjCryst/Quirks/VFNStreamFormat.h"
@@ -60,10 +61,7 @@ mHasObservedData(false),mScaleFactor(1.),mRadiation(make_ref<Radiation>())
    VFN_DEBUG_MESSAGE("DiffractionDataSingleCrystal::DiffractionDataSingleCrystal()",5)
    this->InitRefParList();
    this->InitOptions();
-   if(regist) gDiffractionDataSingleCrystalRegistry.Register(*this);
-   if(regist) gTopRefinableObjRegistry.Register(*this);
-   mClockMaster.AddChild(mClockScaleFactor);
-   this->AddSubRefObj(*mRadiation);
+   this->AttachRadiationAndRegister(regist);
 }
 DiffractionDataSingleCrystal::DiffractionDataSingleCrystal(Crystal &cryst,const bool regist):
 mHasObservedData(false),mScaleFactor(1.),mRadiation(make_ref<Radiation>())
@@ -72,10 +70,7 @@ mHasObservedData(false),mScaleFactor(1.),mRadiation(make_ref<Radiation>())
    this->InitRefParList();
    this->SetCrystal(cryst);
    this->InitOptions();
-   if(regist) gDiffractionDataSingleCrystalRegistry.Register(*this);
-   if(regist) gTopRefinableObjRegistry.Register(*this);
-   mClockMaster.AddChild(mClockScaleFactor);
-   this->AddSubRefObj(*mRadiation);
+   this->AttachRadiationAndRegister(regist);
 }
 
 DiffractionDataSingleCrystal::DiffractionDataSingleCrystal(const DiffractionDataSingleCrystal &old):
@@ -94,10 +89,22 @@ mHasObservedData(old.mHasObservedData),mRadiation(make_ref<Radiation>(*old.mRadi
    mScaleFactor=old.mScaleFactor;
    this->InitOptions();
    mGroupOption.SetChoice(old.mGroupOption.GetChoice());
-   gDiffractionDataSingleCrystalRegistry.Register(*this);
-   gTopRefinableObjRegistry.Register(*this);
+   this->AttachRadiationAndRegister(true);
+}
+
+void DiffractionDataSingleCrystal::AttachRadiationAndRegister(bool regist)
+{
    mClockMaster.AddChild(mClockScaleFactor);
-   this->AddSubRefObj(*mRadiation);
+   try
+   {
+      this->AddSubRefObj(*mRadiation);
+      if(regist) detail::RegisterProjectRoot(*this,gDiffractionDataSingleCrystalRegistry);
+   }
+   catch(...)
+   {
+      this->RemoveSubRefObj(*mRadiation);
+      throw;
+   }
 }
 
 DiffractionDataSingleCrystal::~DiffractionDataSingleCrystal()

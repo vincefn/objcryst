@@ -1212,6 +1212,8 @@ class PowderPattern : public RefinableObj
          ///\f$ t = DIFC*\frac{\sin(\theta)}{\lambda} + DIFA*\left(\frac{\sin(\theta)}{\lambda}\right)^2 + mXZero\f$
          REAL mDIFC,mDIFA;
    private:
+      explicit PowderPattern(detail::StagedRoot);
+      friend LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
       friend class PowderPatternComponent;
       std::shared_ptr<const int> mComponentContext = std::make_shared<const int>(0);
       std::map<PowderPatternComponent*, ref<PowderPatternComponent>> mOwnedComponents;

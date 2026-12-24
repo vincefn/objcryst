@@ -26,6 +26,7 @@
 #include "ObjCryst/ObjCryst/General.h"
 #include "ObjCryst/ObjCryst/IO.h"
 #include "ObjCryst/ObjCryst/XMLLoadContext.h"
+#include "ObjCryst/ObjCryst/ProjectRootRegistration.h"
 #include "ObjCryst/RefinableObj/IO.h"
 #include "ObjCryst/RefinableObj/GlobalOptimObj.h"
 //#include "ObjCryst/ObjCryst/SpaceGroup.h"
@@ -364,16 +365,16 @@ LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is)
 
          if(type == "GlobalOptimObj")
          {
-            auto optimizer = std::make_unique<MonteCarloObj>();
+            std::unique_ptr<MonteCarloObj> optimizer(new MonteCarloObj(detail::StagedRoot{}));
             optimizer->XMLInput(is,tag);
             document.mOptimizerRoots.push_back(std::move(optimizer));
             continue;
          }
 
          ref<RefinableObj> root;
-         if(type == "Crystal") root = make_ref<Crystal>();
-         else if(type == "PowderPattern") root = make_ref<PowderPattern>();
-         else if(type == "DiffractionDataSingleCrystal") root = make_ref<DiffractionDataSingleCrystal>();
+         if(type == "Crystal") root = ref<Crystal>(new Crystal(detail::StagedRoot{}));
+         else if(type == "PowderPattern") root = ref<PowderPattern>(new PowderPattern(detail::StagedRoot{}));
+         else if(type == "DiffractionDataSingleCrystal") root = make_ref<DiffractionDataSingleCrystal>(false);
          else throw std::runtime_error("Unknown ObjCryst object tag: "+type);
 
          root->XMLInput(is,tag);

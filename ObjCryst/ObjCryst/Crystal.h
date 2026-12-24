@@ -41,6 +41,8 @@
 
 namespace ObjCryst
 {
+class LoadedObjects;
+namespace detail { struct StagedRoot; }
 class Scatterer; //forward declaration of another header's class :KLUDGE:
 extern const RefParType *gpRefParTypeCrystal;
 class NiftyStaticGlobalObjectsInitializer_Crystal
@@ -553,6 +555,8 @@ class Crystal:public UnitCell
       /// The registry of scatterers for this UnitCell
       ObjRegistry<Scatterer> mScattererRegistry;
    private:
+      explicit Crystal(detail::StagedRoot);
+      friend LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
       friend class Scatterer;
       // A token for observing constructor-time context, not an owning Crystal reference.
       std::shared_ptr<const int> mContextLifetime = std::make_shared<const int>(0);

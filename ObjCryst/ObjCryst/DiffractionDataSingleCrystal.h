@@ -287,6 +287,7 @@ class DiffractionDataSingleCrystal:public ScatteringData
 
    protected:
    private:
+      void AttachRadiationAndRegister(bool regist);
       virtual void InitRefParList();
       /// Calc intensities
       void CalcIcalc() const;
