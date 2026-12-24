@@ -43,7 +43,7 @@ run_test "integration::tutorial-ylid-singlecrystal" \
 
 # Saving a project, loading it and saving it again must give the same file, except for the date.
 run_test "integration::fox-xml-round-trip" \
-  bash -c 'cd "$3" && for f in Cimetidine-powder pbso4-joint; do "$1" "$2/Fox/example/$f.xml" --nogui -n 0 -o a.xml && "$1" a.xml --nogui -n 0 -o b.xml && [ "$(grep -c "^ *<Crystal " b.xml)" = 1 ] && diff <(tail -n +2 a.xml) <(tail -n +2 b.xml) || exit 1; done' \
+  bash -c 'cd "$3" && for f in Cimetidine-powder pbso4-joint; do "$1" "$2/Fox/example/$f.xml" --nogui -n 0 -o a.xml && "$1" a.xml --nogui -n 0 -o b.xml && [ "$(grep -c "^ *<Crystal " b.xml)" = 1 ] && a=$(tail -n +2 a.xml) && [ -n "$a" ] && [ "$a" = "$(tail -n +2 b.xml)" ] || { echo "$f: different after a round trip"; exit 1; }; done' \
   -- "$FOX_NOGUI" "$ROOT_DIR" "$TMP_DIR"
 
 run_test "integration::fox-cif-to-xml" \
