@@ -25,11 +25,13 @@
 #include <iostream>
 #include <ctime>
 #include "ObjCryst/ObjCryst/IO.h"
+#include "ObjCryst/ObjCryst/XMLLoadContext.h"
 
 namespace ObjCryst
 {
 
 bool ObjCrystException::verbose = true;
+thread_local bool detail::readingOwnedXMLDocument = false;
 
 ObjCrystException::ObjCrystException() : message()
 {
@@ -43,7 +45,7 @@ ObjCrystException::ObjCrystException(const string & _message)
 {
 
    message = _message;
-   if (!ObjCrystException::verbose)
+   if (!ObjCrystException::verbose || detail::readingOwnedXMLDocument)
    {
        return;
    }

@@ -28,6 +28,7 @@
 #include "ObjCryst/Quirks/VFNDebug.h"
 #include "ObjCryst/Quirks/Chronometer.h"
 #include "ObjCryst/ObjCryst/IO.h"
+#include "ObjCryst/ObjCryst/XMLLoadContext.h"
 #include "ObjCryst/RefinableObj/LSQNumObj.h"
 
 #include "ObjCryst/ObjCryst/Molecule.h"
@@ -2219,7 +2220,8 @@ void MonteCarloObj::XMLInput(istream &is,const XMLCrystTag &tagg)
             if("ObjectName"==tag.GetAttributeName(i)) name=tag.GetAttributeValue(i);
             if("ObjectType"==tag.GetAttributeName(i)) type=tag.GetAttributeValue(i);
          }
-         RefinableObj* obj=& (gRefinableObjRegistry.GetObj(name,type));
+         auto *obj = detail::FindXMLDocumentRoot(is,name,type);
+         if(obj == nullptr) obj = &gRefinableObjRegistry.GetObj(name,type);
          this->AddRefinableObj(*obj);
          continue;
       }
