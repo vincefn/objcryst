@@ -43,3 +43,29 @@ The persistent workspace uses a shared Git repository with separate worktrees. L
 6. C++ migration guide, Python compatibility report, final review.
 
 Strict ASan/UBSan checks here use `ASAN_OPTIONS=detect_leaks=0` (LSan unsupported in this sandbox); the final validation must include leak-capable infrastructure. Clean all affected Fox objects when switching build flags; mixed SSE/sanitized builds caused a false failure. Keep top-level make targets sequential because Fox-nogui must finish before the CLI regression.
+
+## Reproduction / new-agent handoff
+
+The remote feature head in the final row of the published stack is self-contained; a different agent can fetch that branch and create its own worktree. The local checkpoint IDs identify the tested source; the GitHub-created commits also contain migration docs inherited from integration. Do not start a later feature from master or an older PR. Preserve PR base order, and update this log plus the [master issue comment](https://github.com/vincefn/objcryst/issues/107#issuecomment-8027253490) at publication or interruption.
+
+After configuring/building the normal newmat/cctbx dependencies (see the repository's existing Makefiles and CI workflows), run from the worktree root, **one target at a time**:
+
+```bash
+for target in unit build-fox-nogui integration regression; do
+    make -C test "$target" || exit $?
+done
+```
+
+For the separate strict ASan/UBSan worktree, the exact completed checkpoint command was:
+
+```bash
+export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
+export UBSAN_OPTIONS=halt_on_error=1
+for target in unit build-fox-nogui integration regression; do
+    make -j5 -C test "$target" sse=0 shared-newmat=1 shared-cctbx=1 \
+      CPPFLAGS='-O1 -g1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-pie -fno-sanitize-recover=all' \
+      LDFLAGS='-fsanitize=address,undefined -no-pie' || exit $?
+done
+```
+
+Reuse only compatible third-party dependency archives; the strict ObjCryst/Fox/tests must be freshly instrumented, not linked to ordinary ObjCryst objects. Verify exact HEAD, clean tracked worktree, test/CLI binaries linked to ASan/UBSan, and `git diff --check`. Sanitizer/ordinary builds used separate worktrees and the prebuilt uninstrumented third-party archives. LSan should be enabled in a supported environment for the final independent gate. Full wx/Fox builds are tested by GitHub Actions; the local executor has no wxWidgets headers or Xvfb, so interactive GUI testing is still outstanding. 
