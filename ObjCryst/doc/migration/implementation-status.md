@@ -39,8 +39,9 @@ Suggested effort, for any agent family:
 | Optimizers and least squares keep the refined objects | ownership/18-optimizers | #142 | `fd13b35`; 143 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
 | Old release hooks removed, last raw pointers | ownership/19-legacy-hooks | #143 | `c505140`; 144 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
 | pyobjcryst bindings on the shared counter | intrusive/02-shared-counter, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#4](https://github.com/vincefn/pyobjcryst/pull/4) | `c31084c`, with ObjCryst `c505140`; 249 tests pass ordinary and ASan/UBSan on macOS, and ordinary on Linux with Python 3.15 (GitHub). Its CI job fails afterwards, as the fork has no Codecov token. 0 leaks. Base `refactor/intrusive-ownership` of the fork. |
-| C++ migration guide | ownership/20-migration-guide | #144 | `3c1f162`; documentation, and two comments in `IO.h`. GitHub CI pending at publication. |
+| C++ migration guide | ownership/20-migration-guide | #144 | `3c1f162`; documentation, and two comments in `IO.h`. All Fox and non-GUI CI jobs passed. |
 | Python compatibility report | intrusive/03-compatibility, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#5](https://github.com/vincefn/pyobjcryst/pull/5) | `38a069f`; documentation. GitHub CI pending at publication. |
+| Parts keep their parent in Python (prototype) | intrusive/04-keep-parents, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#6](https://github.com/vincefn/pyobjcryst/pull/6) | `9c4b67d`; 252 tests pass ordinary and ASan/UBSan on macOS, 0 leaks. |
 
 Issue #107 is the master public tracker, and this file is the durable detailed implementation log. All PRs are drafts, stacked so that each can be reviewed independently; the rows above are in dependency/merge order. Their destination is this integration branch, not master. Master was merged at `8f972e3` in #136; merge later master changes the same way, as their own checkpoint. From #136 on, commits are pushed with git, so local and remote IDs are the same.
 
@@ -235,7 +236,15 @@ Left open:
 - Testing a downstream refinement package showed a bug, fixed in vincefn/pyobjcryst#4: the parameters of `LSQ.GetCompiledRefinedObj()` are C++ proxies, and were given to Python as `Restraint`. The pyobjcryst tests did not cover it.
 - The same package has 3 failing tests, and one failing function, for one reason: `make_pattern().get_crystalline_components()` is used after the pattern was deleted. Fit results, time and memory are the same.
 
-**Open decision:** should a part keep its parent in Python, as with the previous bindings? A plain `keep_alive` makes a cycle which is never released. It would need the garbage collector support of nanobind (`tp_traverse`, `tp_clear`), so these objects would be released later, by the collector. Not tried yet.
+## Prototype — parts keep their parent in Python (vincefn/pyobjcryst#6)
+
+- Asked by Vincent, to keep the behaviour of the previous bindings. Only `nb_intrusive.hpp/.cpp` change.
+- The references of C++ to a wrapped object are counted in a table, not as Python references. When Python stops using a wrapper which C++ still needs, the wrapper "sleeps" and releases its parent, so there is no cycle. It wakes up when it is given to Python again.
+- `tp_dealloc`, `tp_finalize`, `tp_traverse` and `tp_clear` of the nanobind types are replaced. The "finalized" bit of the garbage collector (`_gc_prev`, private) is cleared, as Python otherwise calls `tp_finalize` only once. Free-threaded Python is not supported.
+- 150 fits with a new crystal and pattern each: +2 MB, with the garbage collector disabled. The downstream package passes without any change.
+- `sys.getrefcount()` no longer includes the references from C++.
+
+**Open decision:** adopt this prototype or not. If yes, the design notes of checkpoint 20 on parents and counting are replaced by these.
 
 ## Next checkpoint: 21, full validation
 
