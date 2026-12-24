@@ -24,10 +24,13 @@
 #include "wxFoxSlave.h"
 
 
+class FoxProject;
+
 class WXGrigWindow: public wxWindow
 {
 public:
-   WXGrigWindow(wxWindow *parent);
+   /// The project must outlive this window
+   WXGrigWindow(wxWindow *parent, FoxProject &project);
    ~WXGrigWindow(void);
    WXFoxMaster *StartServer();
    WXFoxSlave *StartClientWindow();
@@ -39,6 +42,8 @@ public:
    WXFoxSlave *m_WXFoxSlave;
    bool dataLoaded;
    wxString m_working_dir;
+private:
+   FoxProject &mrProject;
 
 
 };

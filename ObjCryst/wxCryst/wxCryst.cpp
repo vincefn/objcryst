@@ -30,6 +30,7 @@
 
 #include "ObjCryst/wxCryst/wxCryst.h"
 #include "ObjCryst/ObjCryst/Undo.h"
+#include "ObjCryst/RefinableObj/RefinableObj.h"
 
 //#include "ObjCryst/Quirks/VFNStreamFormat.h"
 #include "ObjCryst/Quirks/VFNDebug.h"
@@ -50,6 +51,22 @@
 namespace ObjCryst
 {
 std::map<wxWindowID,std::pair<wxPoint,wxSize> > gvWindowPosition;
+
+namespace
+{
+std::function<void(const ref<RefinableObj>&)> sAdoptRoot;
+}
+WXRootAdoption::WXRootAdoption(std::function<void(const ref<RefinableObj>&)> adopt)
+{
+   if(sAdoptRoot) throw ObjCrystException("WXRootAdoption: there is already an owner for new objects");
+   sAdoptRoot=std::move(adopt);
+}
+WXRootAdoption::~WXRootAdoption() {sAdoptRoot=nullptr;}
+void WXAdoptRoot(const ref<RefinableObj> &root)
+{
+   if(sAdoptRoot) sAdoptRoot(root);
+   else root->inc_ref();// No owner: keep it until the end, since diffraction data only borrow their Crystal
+}
 
 wxMultiChoiceDialog_ListBox::wxMultiChoiceDialog_ListBox(wxWindow* parent, const wxString& message, const wxString& caption,
                             int n, const wxString* choices):
@@ -286,6 +303,10 @@ WXCrystObjBasic(parent),mId(id)
    //mpSizer->SetSizeHints(this);
    //this->Layout();
    VFN_DEBUG_EXIT("WXField::WXField()",6)
+}
+WXField::~WXField()
+{
+   if(spLastWXFieldInputNotValidated==this) spLastWXFieldInputNotValidated=0;
 }
 void WXField::SetLabel(const string& s)
 {

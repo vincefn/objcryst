@@ -12,8 +12,8 @@ using namespace std;
 
 #include "wxGridWindow.h"
 
-WXGrigWindow::WXGrigWindow(wxWindow *parent):
-wxWindow(parent,-1)
+WXGrigWindow::WXGrigWindow(wxWindow *parent, FoxProject &project):
+wxWindow(parent,-1),mrProject(project)
 {
    dataLoaded = false;
    m_WXFoxMaster = NULL;
@@ -35,7 +35,7 @@ WXFoxMaster *WXGrigWindow::StartServer()
    //if client or server exist return NULL
    if(m_WXFoxSlave!=NULL) return NULL;
    if(m_WXFoxMaster!=NULL) return NULL;
-   m_WXFoxMaster = new WXFoxMaster(this, m_working_dir);
+   m_WXFoxMaster = new WXFoxMaster(this, m_working_dir, mrProject);
    m_WXFoxMaster->m_dataLoaded = dataLoaded;
    if(this->GetSizer()==NULL) this->SetSizer(new wxBoxSizer(wxVERTICAL));
    this->GetSizer()->Add(m_WXFoxMaster);

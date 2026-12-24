@@ -204,6 +204,9 @@
     <ClCompile Include="src\Fox.cpp">
       <Filter>Source Files\Fox</Filter>
     </ClCompile>
+    <ClCompile Include="src\FoxProject.cpp">
+      <Filter>Source Files\Fox</Filter>
+    </ClCompile>
     <ClCompile Include="..\ObjCryst\ObjCryst\Undo.cpp">
       <Filter>Source Files\ObjCryst</Filter>
     </ClCompile>
