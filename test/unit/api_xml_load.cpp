@@ -226,7 +226,6 @@ void TestFailedLoads()
       "</ObjCryst bogus=\"attribute\">",
       "</Wrong>",
       "</ObjCryst><ObjCryst></ObjCryst>",
-      "<Crystal Name=\"Earlier\"></Crystal></ObjCryst>",
       "<PowderPattern Name=\"unfinished",
       "<PowderPattern><XIobsSigmaWeightList> ",
       "<DiffractionDataSingleCrystal Crystal=\"Earlier\"><HKLIobsSigmaWeightList>1 2",
@@ -249,6 +248,33 @@ void TestFailedLoads()
       CheckProjectRegistriesUnchanged(projectClocks);
       Check(existing.GetClientRegistry().GetNb() == 0, "Failed load attached a client to an unrelated Crystal");
    }
+}
+
+void TestDuplicateNames()
+{
+   const auto baseline = ObserverCounts();
+   const string xml =
+      "<ObjCryst><Crystal Name=\"same\"></Crystal><Crystal Name=\"same\"></Crystal>"
+      "<DiffractionDataSingleCrystal Name=\"data\" Crystal=\"same\"></DiffractionDataSingleCrystal></ObjCryst>";
+   {
+      std::istringstream is(xml);
+      const auto loaded = XMLCrystFileLoadOwnedObjects(is);
+      const auto &roots = loaded.GetRefinableRoots();
+      Check(roots.size() == 3, "Two crystals with the same name should both be loaded");
+      Check(&dynamic_cast<DiffractionDataSingleCrystal&>(*roots[2]).GetCrystal() == roots[1].get(),
+            "A duplicate name should resolve to the last object, as with the legacy loader");
+   }
+   {
+      std::istringstream is(xml);
+      XMLCrystFileLoadAllObject(is);
+      std::unique_ptr<DiffractionDataSingleCrystal> single(&gDiffractionDataSingleCrystalRegistry.GetObj("data"));
+      std::unique_ptr<Crystal> last(&gCrystalRegistry.GetObj("same"));
+      Check(&single->GetCrystal() == last.get(), "The legacy loader should use the last duplicate");
+      single.reset();
+      last.reset();
+      std::unique_ptr<Crystal> first(&gCrystalRegistry.GetObj("same"));
+   }
+   Check(ObserverCounts() == baseline, "Duplicate names leaked a registration");
 }
 
 void TestLegacyRegistration()
@@ -326,6 +352,7 @@ int main(int argc, char **argv)
    }
    else if(test == "failed-external-references") TestFailedExternalReferences();
    else if(test == "failed-loads") TestFailedLoads();
+   else if(test == "duplicate-names") TestDuplicateNames();
    else if(test == "legacy-registration") TestLegacyRegistration();
    else Check(false, "Unknown XML load test name");
 }

@@ -52,6 +52,10 @@ class [[nodiscard]] LoadedObjects
       const std::vector<ref<RefinableObj>> &GetRefinableRoots() const noexcept;
       std::size_t GetNbOptimizerRoots() const noexcept;
       OptimizationObj &GetOptimizerRoot(std::size_t index) const;
+      /// External objects which the loaded ones may use
+      const std::vector<ref<RefinableObj>> &GetApprovedRoots() const noexcept;
+      /// Transfer the optimizers. They must be destroyed before the objects they use.
+      std::vector<std::unique_ptr<OptimizationObj>> TakeOptimizerRoots() noexcept;
 
    private:
       std::vector<ref<RefinableObj>> mApprovedRoots;
@@ -71,7 +75,8 @@ class [[nodiscard]] LoadedObjects
 /** Load the roots of one ObjCryst document in dependency order. The stream
 *   must contain the opening ObjCryst tag, its roots, and the closing tag,
 *   with optional surrounding whitespace.
-*   References resolve only to earlier roots in the document. The staged roots
+*   References resolve only to earlier roots in the document. If several have the
+*   same class and name, the last one is used, since Fox can write such files. The staged roots
 *   are absent from the typed root registries and gTopRefinableObjRegistry.
 *   Project lookup and global XML saving require explicit publication by a
 *   caller. General lifetime observers such as gRefinableObjRegistry may still
