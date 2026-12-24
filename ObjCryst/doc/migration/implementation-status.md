@@ -35,7 +35,8 @@ Suggested effort, for any agent family:
 | Owning powder and single crystal CIF imports | ownership/15-cif-data | #138 | `1001d0a`; 125 unit, 6 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. Both Fox and all four non-GUI CI jobs passed. |
 | Project owner and command-line Fox | ownership/16-fox-project | #139 | `7cb0618`; 133 unit, 10 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. The first CI run passed except `windows-x64`: the round trip test used `diff`, missing there. Fixed in `8f502bf`; all Fox and non-GUI CI jobs passed. |
 | Project owner for the Fox GUI | ownership/16b-fox-gui | #140 | `911c2bf`; 134 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; the real Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
-| Diffraction data keep their Crystal | ownership/17-scattering-crystal | #141 | `fc739d1`; 138 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. GitHub CI pending at publication. |
+| Diffraction data keep their Crystal | ownership/17-scattering-crystal | #141 | `fc739d1`; 138 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
+| Optimizers and least squares keep the refined objects | ownership/18-optimizers | #142 | `fd13b35`; 143 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. GitHub CI pending at publication. |
 
 Issue #107 is the master public tracker, and this file is the durable detailed implementation log. All PRs are drafts, stacked so that each can be reviewed independently; the rows above are in dependency/merge order. Their destination is this integration branch, not master. Master was merged at `8f972e3` in #136; merge later master changes the same way, as their own checkpoint. From #136 on, commits are pushed with git, so local and remote IDs are the same.
 
@@ -59,9 +60,9 @@ The persistent workspace uses a shared Git repository with separate worktrees. L
 
 1. Molecule and ZScatterer native integration validated; GUI and Python paths remain.
 2. Early invalidation added at the audited Crystal/Atom/Scatterer, UnitCell, Radiation/ScatteringData, and ScatteringPower levels, with regression coverage. PowderPattern scale slots are now stable and detached descriptors invalidate correctly; background reload fixed. Continue derived-storage audit as new ownership edges land.
-3. PowderPattern profile and Le Bail ownership complete; checked UnitCell remains borrowed until explicit root adoption. Owning XML with approved external dependencies and owning CIF factories complete. [Explicit Fox root adoption](fox-root-ownership-design.md) is done for the command-line version (#139) and the GUI (#140). ScatteringData->Crystal edge done (#141). Next: optimizers and recursive caches; remove legacy release/deletion hooks.
+3. PowderPattern profile and Le Bail ownership complete; checked UnitCell remains borrowed until explicit root adoption. Owning XML with approved external dependencies and owning CIF factories complete. [Explicit Fox root adoption](fox-root-ownership-design.md) is done for the command-line version (#139) and the GUI (#140). ScatteringData->Crystal edge done (#141). Optimizers, LSQ and recursive caches done (#142). Next: remove legacy release/deletion hooks.
 4. Production nanobind migration synchronized to the final C++ APIs; full regression + leak/GC/identity and keep-alive tests.
-5. Cross-platform non-GUI CI passed through #140; #141 pending. Fox CI initially failed at molecule-editor const/copy callsites (workflow 51427527241), fixed by #129; #129–#140 pass all Fox/non-GUI CI jobs. Fox/wxCryst build and interactive event/thread/queued destruction testing, not just Fox-nogui; scientific regression and performance checks across the full integrated branch.
+5. Cross-platform non-GUI CI passed through #141; #142 pending. Fox CI initially failed at molecule-editor const/copy callsites (workflow 51427527241), fixed by #129; #129–#141 pass all Fox/non-GUI CI jobs. Fox/wxCryst build and interactive event/thread/queued destruction testing, not just Fox-nogui; scientific regression and performance checks across the full integrated branch.
 6. C++ migration guide, Python compatibility report, final review.
 
 Strict ASan/UBSan checks here use `ASAN_OPTIONS=detect_leaks=0` (LSan unsupported in this sandbox); the final validation must include leak-capable infrastructure. Clean all affected Fox objects when switching build flags; mixed SSE/sanitized builds caused a false failure. Keep top-level make targets sequential because Fox-nogui must finish before the CLI regression.
@@ -138,9 +139,29 @@ Left open:
 - `PDFCrystal` borrows its `Crystal`; `PDF.cpp` is not in the default build.
 - `ZScatterer::SetUseGlobalScatteringPower(true)`: null pointer in `CalcStructFactor()`, as the global scattering power is not in the crystal registry. Reproduced with `911c2bf`.
 
-## Next implementation checkpoint: 18, optimizers and LSQ
+## Checkpoint 18 — optimizers and LSQ keep the refined objects (#142)
 
-Start from `ownership/17-scattering-crystal` (`fc739d1`), after checking the CI of #141. `OptimizationObj` and `LSQNumObj` borrow the objects they refine, directly and through the recursive lists. Make the refined objects strong, decide what the recursive and compiled parameter lists need, and check for cycles and for objects removed during an optimization. Read section 6 of [core-ownership-audit.md](core-ownership-audit.md) first: `ZMoveMinimizer` and `CellExplorer` refine themselves with an embedded optimizer, and the Bayesian minimizer is a stack object, so these must not become strong. `FoxProject` and `LoadedObjects` release optimizers first: keep this. See also `mpDiff`/`mpPattern` in `WXProfileFitting`. No worker or task is in progress, and nothing is unpublished.
+`OptimizationObj` and `LSQNumObj` own the objects given to them and all their sub-objects. Decisions:
+
+- Both keep their raw registry or map, plus a vector of `ref` for the same objects. A sub-object without an owner (embedded in its parent) is not retained: its parent is in the list. New `IntrusiveBase::has_owner()`.
+- `AddRefinableObj()` and `SetRefinedObj()` throw for an object without an owner. For the migration guide: stack patterns and crystals given to an optimizer become `make_ref<>()`.
+- Objects which refine themselves, or a local object, use the private `BorrowRefinableObj()` and `BorrowRefinedObj()`, for friends only: `Molecule`, `ZMoveMinimizer`, `CellExplorer`, `PowderPatternBackground`. The internal LSQ of a `MonteCarloObj` borrows the same objects. A copy of an optimizer refuses a borrowed object which has no owner.
+- `OptimizationObj` rebuilds its list when a sub-object registry has changed, now also in `GetLogLikelihood()` when it is not optimizing. The trackers are then deleted, and the weights and statistics of removed objects erased. The internal LSQ releases removed objects when the next optimization starts.
+- `LSQNumObj` does not follow changes: its list is a snapshot, as before. If `SetRefinedObj()` drops objects, the compiled list, covariances and derivatives are cleared.
+- `LSQNumObj` is not copyable, and the non-const `GetRefinedObjMap()` is replaced by `SetLSQFuncIndex()`. The Python bindings use neither.
+- A removed phase can now outlive its removal. Anything which lists the clients of a `Crystal` must check `HasParentPowderPattern()`: this was needed for the Fourier maps of Fox, found by the GUI scripts (an exception, not a crash).
+
+With the previous library the 5 new tests fail. Fox without GUI gives the same files as `911c2bf`, except for `--fitprofile`, which varies from run to run in both versions.
+
+Left open:
+
+- `mpDiff`/`mpPattern` in `WXProfileFitting` are raw pointers.
+- `OptimizationObj` has no shared counter: `FoxProject` and `LoadedObjects` own them with `unique_ptr`, which may not suit a handoff to Python.
+- **Python:** an object stored as an attribute of an object that it refines is a cycle through C++, which the Python garbage collector does not see. pyobjcryst does not do this itself (`quick_fit_profile` uses a local `LSQ`), but the bindings need a test and a note, or `tp_traverse`.
+
+## Next implementation checkpoint: 19, remaining C++ edges
+
+Start from `ownership/18-optimizers` (`fd13b35`), after checking the CI of #142. Remove the legacy release hooks (`RegisterClient()` as an owner, delete flags such as in `RemoveScatterer()`, `ReleaseObj`), and review the raw pointers which are left: `WXProfileFitting`, `PDFCrystal`, the `ScatteringPowerAtom::Init()` double delete, the registry of `ZScatterer::SetUseGlobalScatteringPower()`. Decide whether optimizers need the shared counter for Python. Then the pyobjcryst migration can start. No worker or task is in progress, and nothing is unpublished.
 
 ## Local environment on Vincent's Mac (from checkpoint 13)
 
