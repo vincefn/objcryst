@@ -1,6 +1,8 @@
 # ObjCryst #107 — Common C++/Python intrusive ownership migration
 
-**Agreed scope and execution plan — 23 December 2026**
+**Agreed scope and execution plan — 23 December 2026; execution policy updated 24 December 2026**
+
+**Live tracking:** [implementation-status.md](implementation-status.md) records the actual ordered draft-PR stack, tested commit IDs, handoffs and known failures. Issue #107 is the public master tracking point. The original proposed phase order below has been adjusted to the dependency order discovered in the source audit.
 
 Tracking issue: [vincefn/objcryst #107](https://github.com/vincefn/objcryst/issues/107).
 Related prior fixes: [ObjCryst #106](https://github.com/vincefn/objcryst/pull/106), [pyobjcryst #133](https://github.com/diffpy/pyobjcryst/pull/133).
@@ -96,7 +98,7 @@ RefinablePar retains its own metadata and identity, but borrows numerical storag
 
 ## 3. Agent roles and dependencies
 
-The following are logical roles, not eight agents running simultaneously. Use up to three specialized agents plus the architect at a time; rotate roles and isolate changes in worktrees/feature branches.
+The following are logical roles, not eight agents running simultaneously. Use a sequential, bounded specialist checkpoint by default (GPT-6.2 Sol/medium); escalate reasoning only for hard debugging or architecture review. Avoid parallel complex agent tasks and shared-file conflicts. Rotate roles and isolate changes in worktrees/feature branches. Commit implementation before lengthy tests so a quota interruption cannot erase progress.
 
 ```mermaid
 flowchart TD
@@ -160,7 +162,7 @@ gitGraph
   commit id: "unrelated production work"
 ```
 
-This diagram illustrates one repository (ObjCryst uses master, Python uses main). The pyobjcryst integration branch pins exact ObjCryst integration commits via the existing submodule. Keep production branches unchanged. Use feature PRs targeting integration, with focused commit messages. No automatic production merge. Temporary bridge mechanisms only where needed for testing; remove for final design. Do not create two competing ownership mechanisms during transitional phases.
+This diagram illustrates one repository (ObjCryst uses master, Python uses main). The pyobjcryst integration branch pins exact ObjCryst integration commits via the existing submodule. Keep production branches unchanged. Use a stacked series of draft feature PRs, each targeting its immediate predecessor (first targets integration), with focused commit messages. Review and integrate in dependency order; the actual current stack is in [implementation-status.md](implementation-status.md). No automatic production merge. Temporary bridge mechanisms only where needed for testing; remove for final design. Do not create two competing ownership mechanisms during transitional phases.
 
 ## 5. Execution phases
 
