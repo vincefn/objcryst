@@ -30,9 +30,10 @@ Suggested effort, for any agent family:
 | Owning XML result and scoped lookup | ownership/10-owned-xml | #133 | `df85c6d`; 105 unit, 6 integration, CLI regression, Fox-nogui build and 3 real fixture probes passed ordinary and strict ASan/UBSan. Both Fox and all four non-GUI CI jobs passed (51555208603, 51555208546). |
 | Staged XML registry isolation | ownership/11-xml-staging | #134 | `d331251`; 106 unit, 6 integration, CLI regression, Fox-nogui and 3 fixture probes passed clean ordinary and strict ASan/UBSan. Both Fox and all four non-GUI CI jobs passed (51557067146, 51557067176). |
 | Approved external XML dependencies | ownership/12-xml-external | #135 | `b314e6f`; 109 unit, 6 integration, CLI regression, Fox-nogui and 3 real fixture probes pass ordinary and strict ASan/UBSan. Both Fox and all four non-GUI CI jobs passed (51600085602, 51600085688). |
-| Merge of master `8f972e3` | ownership/13-sync-master | #136 | `3a9ac59`; 120 unit, 6 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan. GitHub CI pending at publication. |
-| Owning Crystal CIF import | ownership/14-cif-crystal | #137 | `66272ff`; 123 unit, 6 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. GitHub CI pending at publication. |
-| Owning powder and single crystal CIF imports | ownership/15-cif-data | #138 | `1001d0a`; 125 unit, 6 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. GitHub CI pending at publication. |
+| Merge of master `8f972e3` | ownership/13-sync-master | #136 | `3a9ac59`; 120 unit, 6 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan. Both Fox and all four non-GUI CI jobs passed. |
+| Owning Crystal CIF import | ownership/14-cif-crystal | #137 | `66272ff`; 123 unit, 6 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. Both Fox and all four non-GUI CI jobs passed. |
+| Owning powder and single crystal CIF imports | ownership/15-cif-data | #138 | `1001d0a`; 125 unit, 6 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. Both Fox and all four non-GUI CI jobs passed. |
+| Project owner and command-line Fox | ownership/16-fox-project | #139 | `7cb0618`; 133 unit, 10 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. GitHub CI pending at publication. |
 
 Issue #107 is the master public tracker, and this file is the durable detailed implementation log. All PRs are drafts, stacked so that each can be reviewed independently; the rows above are in dependency/merge order. Their destination is this integration branch, not master. Master was merged at `8f972e3` in #136; merge later master changes the same way, as their own checkpoint. From #136 on, commits are pushed with git, so local and remote IDs are the same.
 
@@ -56,9 +57,9 @@ The persistent workspace uses a shared Git repository with separate worktrees. L
 
 1. Molecule and ZScatterer native integration validated; GUI and Python paths remain.
 2. Early invalidation added at the audited Crystal/Atom/Scatterer, UnitCell, Radiation/ScatteringData, and ScatteringPower levels, with regression coverage. PowderPattern scale slots are now stable and detached descriptors invalidate correctly; background reload fixed. Continue derived-storage audit as new ownership edges land.
-3. PowderPattern profile and Le Bail ownership complete; checked UnitCell remains borrowed until explicit root adoption. Owning XML with approved external dependencies and owning CIF factories complete. Next [explicit Fox root adoption](fox-root-ownership-design.md) before strong ScatteringData->Crystal edges; optimizers and recursive caches; remove legacy release/deletion hooks.
+3. PowderPattern profile and Le Bail ownership complete; checked UnitCell remains borrowed until explicit root adoption. Owning XML with approved external dependencies and owning CIF factories complete. [Explicit Fox root adoption](fox-root-ownership-design.md) is done for the command-line version, and is next for the GUI, before strong ScatteringData->Crystal edges; optimizers and recursive caches; remove legacy release/deletion hooks.
 4. Production nanobind migration synchronized to the final C++ APIs; full regression + leak/GC/identity and keep-alive tests.
-5. Cross-platform non-GUI CI passed through #135; #136 to #138 pending. Fox CI initially failed at molecule-editor const/copy callsites (workflow 51427527241), fixed by #129; #129–#135 pass all Fox/non-GUI CI jobs. Fox/wxCryst build and interactive event/thread/queued destruction testing, not just Fox-nogui; scientific regression and performance checks across the full integrated branch.
+5. Cross-platform non-GUI CI passed through #138; #139 pending. Fox CI initially failed at molecule-editor const/copy callsites (workflow 51427527241), fixed by #129; #129–#138 pass all Fox/non-GUI CI jobs. Fox/wxCryst build and interactive event/thread/queued destruction testing, not just Fox-nogui; scientific regression and performance checks across the full integrated branch.
 6. C++ migration guide, Python compatibility report, final review.
 
 Strict ASan/UBSan checks here use `ASAN_OPTIONS=detect_leaks=0` (LSan unsupported in this sandbox); the final validation must include leak-capable infrastructure. Clean all affected Fox objects when switching build flags; mixed SSE/sanitized builds caused a false failure. Keep top-level make targets sequential because Fox-nogui must finish before the CLI regression.
@@ -86,12 +87,30 @@ Seen by reading, not fixed:
 - `FoxLoadCIF()` leaves `gCrystalRegistry.AutoUpdateUI(false)` set if the import throws, and a CIF with only diffraction data throws before the data are imported. Checkpoint 16 replaces this code.
 - `ScatteringPowerAtom::Init()` deletes `mpGaussian` twice when an object which already has one is given an unknown symbol.
 
-## Next implementation checkpoint: 16, Fox project ownership
+## Checkpoint 16a — project owner and command-line Fox (#139)
 
-Start from `ownership/15-cif-data` (`1001d0a`), after checking the CI of #136 to #138. Read [fox-root-ownership-design.md](fox-root-ownership-design.md), checkpoint 2 and the consumer table. Suggested split, each with its own PR:
+`Fox/src/FoxProject.{h,cpp}`: `Adopt()` (a `LoadedObjects` or a single `ref`), `Replace()`, `Clear()`, `LoadXML()`, `LoadCIF()`. `Fox-nogui` uses it for all loading, and returns from `main()` (`FOX_EXIT`) so that the project is released before the registries. Decisions:
 
-1. **16a, project owner and headless Fox.** `FoxProject` with adopt (from `LoadedObjects` or a single `ref`), clear and replace. Adoption publishes staged roots in the registries (`detail::RegisterProjectRoot` is internal today) and rolls back if this fails. Decide there on duplicate names. Use it in `FoxLoadCIF()`, the XML loading and all the exits of the command line version.
-2. **16b, wx Fox.** Menus, file opening, indexing dialog, Close All, quit, grid results, and the order between views and models. Needs interactive tests.
+- Adoption is atomic. The objects are listed in the registries with `detail::RegisterProjectRoot`, and removed again if anything fails. An object which was already listed before adoption stays listed on failure.
+- Approved roots used by a load result must already belong to the project, otherwise it could not be saved. The objects given to `Replace()` cannot use those of the current project.
+- `Clear()` empties the project before any object is destroyed, then releases optimizers, data and patterns, and crystals.
+- **Duplicate names are accepted and not changed.** Fox can save files with two crystals of the same name, so the owning XML loader no longer refuses them (it did since #133). References use the last one, like the old loader, with a message. An ambiguous reference to *approved* roots is still an error. Making names unique on adoption would be a new visible behaviour, and was not done.
+- The wx version still uses the raw loaders and `DeleteAll()`, also with `--nogui`. It cannot be mixed with the project, since `DeleteAll()` would delete the objects which the project owns. `FoxProject.cpp` is compiled in the wx version by `Fox/src/gnu.mak`, but not used.
+
+Comparison with the previous `Fox-nogui`: same files and exit codes for 10 command lines. The old and owning XML loaders also give the same XML output for the 17 files tried (examples, test outputs, pyobjcryst runs). The old version stopped with exit code 134 for a missing XML file or a CIF without a structure.
+
+## Next implementation checkpoint: 16b, wx Fox
+
+Start from `ownership/16-fox-project` (`7cb0618`), after checking the CI of #139. Read [fox-root-ownership-design.md](fox-root-ownership-design.md), checkpoint 2 and the consumer table. All the wx call sites must change together, for the reason above:
+
+1. `MyApp` owns the `FoxProject`, and passes it to the main frame and to the grid code. Release it in `OnExit()` or earlier, while the registries and windows are alive, including for the `exit()` calls and the `return` after the tests in `OnInit()`.
+2. Loading: command line, `WXCrystMainFrame::Load()`, COD, compressed files. Pass the wx preferences to `LoadCIF()`, then remove `FoxLoadCIF()`.
+3. New objects from the menus, and `WXCellExplorer::OnAutoLeBail`. A single optimizer needs its own `Adopt()`.
+4. Close All, quit and grid results: `Clear()` and `Replace()` instead of `DeleteAll()`.
+5. Order between views and models: `WXRegistry::Remove()` destroys the view of an object which is still alive. Needs interactive tests.
+6. Add `FoxProject.cpp` to `Fox.xcodeproj` and to `Fox_vc12.vcxproj`, once `Fox.cpp` uses it.
+
+Trap: the wx code reads files with `sst<<tmpbuf` from a buffer without a final zero, and compressed files with `while(!zstream.Eof()) sst<<(char)zstream.GetC()`, which adds a character at the end. The old loader ignored what follows `</ObjCryst>`, but the owning one refuses it. Copy the exact number of bytes read.
 
 Then 17, the strong ScatteringData -> Crystal edge. No worker or task is in progress, and nothing is unpublished.
 
