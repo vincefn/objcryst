@@ -41,6 +41,8 @@ class FoxProject
       * is already in the project. The Crystal used by diffraction data must be adopted first.
       */
       void Adopt(const ObjCryst::ref<ObjCryst::RefinableObj> &root);
+      /// Add an optimizer. It must only optimize objects of the project.
+      void Adopt(std::unique_ptr<ObjCryst::OptimizationObj> optimizer);
       /// Replace the whole project by new objects, which cannot use those of the current one.
       void Replace(ObjCryst::LoadedObjects &&loaded);
       /** Remove all objects from the project and the registries: optimizers, then diffraction data, then

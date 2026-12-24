@@ -106,6 +106,8 @@ class PowderPatternComponent : virtual public RefinableObj
       */
       virtual pair<const CrystVector_REAL*,const RefinableObjClock*> GetPowderPatternIntegratedCalc()const=0;
       virtual std::map<RefinablePar*,CrystVector_REAL>& GetPowderPatternIntegrated_FullDeriv(std::set<RefinablePar *> &vPar);
+      /// Is this component part of a PowderPattern ?
+      bool HasParentPowderPattern() const;
       /** \brief Is this component scalable ?
       *
       * This is used by the PowderPattern class, which fits all
@@ -198,8 +200,6 @@ class PowderPatternComponent : virtual public RefinableObj
          /// When was the 'integrated' powder pattern variance last computed ?
          mutable RefinableObjClock mClockPowderPatternIntegratedVarianceCalc;
 
-      /// True when the component has a live calculation context.
-      bool HasParentPowderPattern() const;
       virtual void ResetParentDependentCaches();
       /// Get last time the Bragg Limits were changed
       mutable RefinableObjClock mClockBraggLimits;

@@ -2095,8 +2095,9 @@ class WXCellExplorer:public wxWindow
       WXFieldChoice *mpFieldCrystal;
       wxTextCtrl *mpStopOnScore,*mpStopOnDepth;
       wxTextCtrl *mpReportOnScore,*mpReportOnDepth;
-      Crystal *mpCrystal;
-      PowderPatternDiffraction *mpDiff;
+      /// Kept alive if they are removed while this window is open
+      ref<Crystal> mpCrystal;
+      ref<PowderPatternDiffraction> mpDiff;
       wxCheckBox *mpWeakDiffraction;
       wxCheckBox *mpContinueOnSolution;
       wxCheckBox *mpTryCenteredLattice;
@@ -2130,7 +2131,7 @@ END_EVENT_TABLE()
 //:TODO: make systematic Le Bail + profile fitting of all solutions, and allow to sort by GoF
 
 WXCellExplorer::WXCellExplorer(wxWindow *parent, PeakList &peaklist, WXPowderPatternGraph *graph):
-wxWindow(parent,-1),mpGraph(graph),mpPeakList(&peaklist),mpCellExplorer(0),mpCrystal(0),mpDiff(0)
+wxWindow(parent,-1),mpGraph(graph),mpPeakList(&peaklist),mpCellExplorer(0)
 {
    wxBoxSizer *pSizer1=new wxBoxSizer(wxHORIZONTAL);
    this->SetSizer(pSizer1);
@@ -2346,7 +2347,7 @@ wxWindow(parent,-1),mpGraph(graph),mpPeakList(&peaklist),mpCellExplorer(0),mpCry
 
 WXCellExplorer::~WXCellExplorer()
 {
-   if(mpDiff!=0)
+   if(mpDiff && mpDiff->HasParentPowderPattern())
    {
       mpDiff->SetExtractionMode(false,false);
       mpDiff->UpdateDisplay();
@@ -2678,7 +2679,7 @@ void WXCellExplorer::OnSelectCell(wxCommandEvent &event)
       for(int i=0;i<choice;++i)++pos;// We need a random access ?
       // This will update the hkl in the list and therefore on the graph
       Score(*mpPeakList,pos->first,nbspurious,true,true,true);
-      if(mpCrystal!=NULL)
+      if(mpCrystal)
       {
          // Apply crystal structure
          list<pair<RecUnitCell,float> >::const_iterator pos=mpCellExplorer->GetSolutions().begin();
@@ -3016,7 +3017,7 @@ void WXCellExplorer::OnSelectCell(wxCommandEvent &event)
 void WXCellExplorer::OnApplyCell(wxCommandEvent &event)
 {
    const int choice=mpCell->GetSelection();
-   if((mpCrystal!=0)&&(choice!=wxNOT_FOUND))
+   if(mpCrystal&&(choice!=wxNOT_FOUND))
    {
       list<pair<RecUnitCell,float> >::const_iterator pos=mpCellExplorer->GetSolutions().begin();
       for(int i=0;i<choice;++i)++pos;// We need a random access ?
@@ -3042,8 +3043,8 @@ void WXCellExplorer::OnChooseCrystal(wxCommandEvent &event)
    WXCrystValidateAllUserInput();
    int choice;
 
-   mpCrystal=WXDialogChooseFromRegistry(gCrystalRegistry,(wxWindow*)this, "Choose a Crystal Structure:",choice);
-   if(0==mpCrystal)
+   mpCrystal=ref<Crystal>(WXDialogChooseFromRegistry(gCrystalRegistry,(wxWindow*)this, "Choose a Crystal Structure:",choice));
+   if(!mpCrystal)
    {
       mpFieldCrystal->SetValue("No Crystal chosen");
       mpAutomaticLeBail->SetValue(false);
@@ -3086,12 +3087,13 @@ void WXCellExplorer::OnAutoLeBail(wxCommandEvent &event)
       mpGraph->GetWXPowderPattern().OnMenuAddCompBackgdBayesian(ev);
    }
    // Check if a crystal structure has been selected to apply the calculated cell
-   if(mpCrystal==NULL)
+   if(!mpCrystal)
    {
       if(gCrystalRegistry.GetNb()==0)
       {
-         mpCrystal=new Crystal(4,5,6,"P1");
+         mpCrystal=make_ref<Crystal>(4,5,6,"P1");
          mpCrystal->SetName("Indexing Result");
+         WXAdoptRoot(mpCrystal);
          wxTheApp->GetTopWindow()->Layout();
          wxTheApp->GetTopWindow()->SendSizeEvent();
       }
@@ -3105,8 +3107,9 @@ void WXCellExplorer::OnAutoLeBail(wxCommandEvent &event)
                                  _T("Select Crystal ?"),wxYES_NO|wxICON_QUESTION);
          if(answer==wxNO)
          {
-            mpCrystal=new Crystal(4,5,6,"P1");
+            mpCrystal=make_ref<Crystal>(4,5,6,"P1");
             mpCrystal->SetName("Indexing Result");
+            WXAdoptRoot(mpCrystal);
             wxTheApp->GetTopWindow()->Layout();
             wxTheApp->GetTopWindow()->SendSizeEvent();
          }
@@ -3114,7 +3117,7 @@ void WXCellExplorer::OnAutoLeBail(wxCommandEvent &event)
          {
             wxCommandEvent ev;
             this->OnChooseCrystal(ev);
-            if(0==mpCrystal) return;
+            if(!mpCrystal) return;
          }
       }
    }
@@ -3126,8 +3129,8 @@ void WXCellExplorer::OnAutoLeBail(wxCommandEvent &event)
       if(mpGraph->GetWXPowderPattern().GetPowderPattern().GetPowderPatternComponent(i).GetClassName()=="PowderPatternDiffraction")
       {
          nbPowderPatternDiffraction++;
-         mpDiff=dynamic_cast<PowderPatternDiffraction*>
-            (&(mpGraph->GetWXPowderPattern().GetPowderPattern().GetPowderPatternComponent(i)));
+         mpDiff=ref<PowderPatternDiffraction>(dynamic_cast<PowderPatternDiffraction*>
+            (&(mpGraph->GetWXPowderPattern().GetPowderPattern().GetPowderPatternComponent(i))));
          if(&(mpDiff->GetCrystal())==mpCrystal)
          {
             needPowderPatternDiffraction=false;
@@ -3151,8 +3154,8 @@ void WXCellExplorer::OnAutoLeBail(wxCommandEvent &event)
                for(unsigned int i=0;i<nbcomp;++i)
                   if(mpGraph->GetWXPowderPattern().GetPowderPattern().GetPowderPatternComponent(i).GetClassName()=="PowderPatternDiffraction")
                   {
-                     mpDiff=dynamic_cast<PowderPatternDiffraction*>
-                        (&(mpGraph->GetWXPowderPattern().GetPowderPattern().GetPowderPatternComponent(i)));
+                     mpDiff=ref<PowderPatternDiffraction>(dynamic_cast<PowderPatternDiffraction*>
+                        (&(mpGraph->GetWXPowderPattern().GetPowderPattern().GetPowderPatternComponent(i))));
                      mpDiff->SetCrystal(*mpCrystal);
                      return;
                   }
@@ -3165,7 +3168,7 @@ void WXCellExplorer::OnAutoLeBail(wxCommandEvent &event)
          auto diffraction=make_ref<PowderPatternDiffraction>();
          diffraction->SetCrystal(*mpCrystal);
          mpGraph->GetWXPowderPattern().GetPowderPattern().AddPowderPatternComponent(*diffraction);
-         mpDiff=diffraction.get();
+         mpDiff=diffraction;
          if(mpGraph->GetWXPowderPattern().GetPowderPattern().GetRadiation().GetWavelengthType()==WAVELENGTH_TOF)
          {
             wxCommandEvent event(wxEVT_COMMAND_MENU_SELECTED,ID_POWDERDIFF_PROFILE_DEPV);

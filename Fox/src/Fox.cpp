@@ -88,8 +88,8 @@
   #endif
 #else
 #define _T(x) x
-#include "FoxProject.h"
 #endif
+#include "FoxProject.h"
 
 using namespace ObjCryst;
 using namespace std;
@@ -106,41 +106,68 @@ static std::string foxVersion;
 // ----------------------------------------------------------------------------
 void standardSpeedTest();
 
-#ifdef __WX__CRYST__
-/** Load CIF data (crystal structure, powder and single crystal diffraction data).
-* \param in: the input stream (can be an ifstream, stringstream, etc..)
-* \param connectAtoms: if true, will connect the atoms after import. This is ignored
-* in the GUI version, as the option is read from the Fox preferences.
-* \note: this function will disable automatic UI update when loading the Crystal structure,
-* until after the scattering powers have been merged and the atoms connected.
-*/
-void FoxLoadCIF(std::istream &in, const bool verbose=true, bool connectAtoms=true)
+/// Call a loading function, and return the error message, which is empty if it succeeded
+template<class F> string FoxLoadError(F load)
 {
-   Chronometer chrono;
-   chrono.start();
-   gCrystalRegistry.AutoUpdateUI(false);
-   ObjCryst::CIF cif(in,true,verbose);
+   string error;
+   try
+   {
+      load();
+      return error;
+   }
+   catch(const ObjCrystException &except) {error=except.message;}
+   catch(const std::exception &except) {error=except.what();}
+   return error.empty() ? "unknown error" : error;
+}
+
+/// Call a loading function for a file from the command line, and report any error
+template<class F> bool FoxLoad(F load, const string &filename)
+{
+   const string error=FoxLoadError(load);
+   if(!error.empty()) cout<<"Failed loading: "<<filename<<" ("<<error<<")"<<endl;
+   return error.empty();
+}
+
+#ifdef __WX__CRYST__
+/// Copy exactly all the data from a wx stream
+void FoxCopyStream(wxInputStream &in, std::ostream &out)
+{
+   std::vector<char> buffer(65536);
+   while(in.Read(buffer.data(),buffer.size()).LastRead()>0) out.write(buffer.data(),in.LastRead());
+}
+
+/// Is this a compressed xml file ?
+bool FoxIsCompressedXML(const wxString &filename)
+{
+   return filename.EndsWith(_T(".xmlgz")) || filename.EndsWith(_T(".xml.gz"));
+}
+
+/// Read a whole file, which is uncompressed if necessary. Throws if it cannot be opened.
+void FoxReadFile(const wxString &filename, std::ostream &out)
+{
+   wxFileInputStream file(filename);
+   if(!file.IsOk()) throw std::runtime_error("cannot open the file");
+   if(FoxIsCompressedXML(filename))
+   {
+      wxZlibInputStream uncompressed(file);
+      FoxCopyStream(uncompressed,out);
+   }
+   else FoxCopyStream(file,out);
+}
+
+/** Add the crystal structures, powder and single crystal diffraction data from a CIF to the project,
+* using the import options from the Fox preferences.
+* \param connectAtoms: default for connecting the atoms, if there is no preference
+*/
+void FoxLoadCIF(FoxProject &project, std::istream &in, const bool verbose=true, bool connectAtoms=true)
+{
    bool oneScatteringPowerPerElement=true;
    wxConfigBase::Get()->Read(_T("Fox/BOOL/CIF import: automatically convert to molecules"), &connectAtoms);
    wxConfigBase::Get()->Read(_T("Fox/BOOL/CIF import: only one scattering power per element"), &oneScatteringPowerPerElement);
-   // In case several Crystal structures are loaded, record the number of crystal structures rather than rely on the last one returned by the function
-   const int nb0 = gCrystalRegistry.GetNb();
-   CreateCrystalFromCIF(cif, verbose, true, false, false);
-   for(int i=nb0;i<gCrystalRegistry.GetNb();i++)
-   {
-      Crystal *pCryst = &(gCrystalRegistry.GetObj(i));
-      pCryst->MergeEqualScatteringPowers(oneScatteringPowerPerElement);
-      if(connectAtoms) pCryst->ConnectAtoms();
-      if(pCryst->GetNbScatterer()>20)
-         (*fpObjCrystInformUser)((boost::format("CIF: updating graphical user interface for Crystal. This could take a while, there are %d independent scatterers...") % pCryst->GetNbScatterer()).str());
-      else
-         (*fpObjCrystInformUser)("CIF: updating graphical user interface for Crystal");
-   }
-   gCrystalRegistry.AutoUpdateUI(true);
-   gCrystalRegistry.UpdateUI();
-   (*fpObjCrystInformUser)((boost::format("CIF: finished updating graphical user interface for Crystal (Crystal creation=%6.3fs total)") % chrono.seconds()).str());
-   CreatePowderPatternFromCIF(cif);
-   CreateSingleCrystalDataFromCIF(cif);
+   Chronometer chrono;
+   chrono.start();
+   project.LoadCIF(in,verbose,connectAtoms,oneScatteringPowerPerElement);
+   (*fpObjCrystInformUser)((boost::format("CIF: finished import (%6.3fs total)") % chrono.seconds()).str());
 }
 
 // ----------------------------------------------------------------------------
@@ -262,7 +289,8 @@ struct cod_record
 class WXCrystMainFrame : public wxFrame
 {
 public:
-   WXCrystMainFrame(const wxString& title, const wxPoint& pos, const wxSize& size,
+   /// The project must outlive this window
+   WXCrystMainFrame(FoxProject &project, const wxString& title, const wxPoint& pos, const wxSize& size,
                     const bool splashscreen=true);
    void OnQuit(wxCommandEvent& WXUNUSED(event));
    void OnAbout(wxCommandEvent& WXUNUSED(event));
@@ -304,6 +332,12 @@ public:
    WXGrigWindow *mpGridWindow;
 private:
     DECLARE_EVENT_TABLE()
+    /// Add the objects from a CIF, or report the error
+    void ImportCIF(std::istream &in, const wxString &name);
+    /// Owner of all the objects displayed in this window
+    FoxProject &mrProject;
+    /// Adds the objects created by the library windows (e.g. after indexing) to the project
+    WXRootAdoption mRootAdoption;
     RefinableObjClock mClockLastSave;
     wxNotebook *mpNotebook;
     /// List of available updates
@@ -344,6 +378,7 @@ class MyApp : public wxApp
       virtual void MacOpenFile(const wxString &fileName);
 #endif
    private:
+      FoxProject mProject;
       WXCrystMainFrame *mpFrame;
       wxLocale mLocale;
 };
@@ -550,27 +585,13 @@ std::set<wxString> vMacOpenFile_Ignore;
 #endif
 // 'Main program' equivalent: the program execution "starts" here
 bool MyApp::OnInit()
-#define FOX_EXIT(code) exit(code)
+// exit() does not destroy the application
+#define FOX_EXIT(code) do {mProject.Clear(); exit(code);} while(false)
 #else
 // Return from main(), so that the project is released
 #define FOX_EXIT(code) return code
 
 int STRCMP(const char* s1,const char* s2){ return strcmp(s1,s2);}
-
-/// Call a loading function, and report any error
-template<class F> bool FoxLoad(F load, const char *filename)
-{
-   string error;
-   try
-   {
-      load();
-      return true;
-   }
-   catch(const ObjCrystException &except) {error=except.message;}
-   catch(const std::exception &except) {error=except.what();}
-   cout<<"Failed loading: "<<filename<<" ("<<error<<")"<<endl;
-   return false;
-}
 
 int main (int argc, char *argv[])
 #endif
@@ -583,7 +604,7 @@ int main (int argc, char *argv[])
    mLocale.Init(wxLANGUAGE_DEFAULT);
    #else
    setlocale(LC_NUMERIC,"C");
-   FoxProject project;
+   FoxProject mProject;
    #endif
    std::cout.imbue(std::locale::classic());
    std::cin.imbue(std::locale::classic());
@@ -1001,74 +1022,23 @@ int main (int argc, char *argv[])
       #endif
       {
          #ifdef __WX__CRYST__
-         cout<<"Loading: "<<wxString(argv[i]).ToAscii()<<endl;
-         wxString name(argv[i]);
-         if(name.size()>4)
+         const wxString name(argv[i]);
+         cout<<"Loading: "<<name.ToAscii()<<endl;
+         if(name.EndsWith(_T(".xml")) || FoxIsCompressedXML(name))
          {
-            if(name.Mid(name.size()-4)==wxString(_T(".xml")))
-            {
-               wxFileInputStream is(name);
-               stringstream sst;
-               if(is.GetSize()>0)
+            if(!FoxLoad([&]
                {
-                  char * tmpbuf=new char[is.GetSize()+1];
-                  is.Read(tmpbuf,is.GetSize());
-                  sst<<tmpbuf;
-                  delete[] tmpbuf;
-               }
-               else while (!is.Eof()) sst<<(char)is.GetC();
-               try
-               {
-                  XMLCrystFileLoadAllObject(sst);
-                  #ifdef __WXMAC__
-                  vMacOpenFile_Ignore.insert(name);
-                  #endif
-               }
-               catch(const ObjCrystException &except)
-               {
-                    if(useGUI) {
-                        cout<<"Failed loading xml file: "<<name<<endl;
-                        FOX_EXIT(-1);
-                    } else {
-                        wxMessageDialog d(NULL,_T("Failed loading file:\n")+name,_T("Error"),wxOK|wxICON_ERROR);
-                        d.ShowModal();
-                    }
-              };
-            }
-            else
-            {
-               bool gz=false;
-               if(name.size()>6) if(name.Mid(name.size()-6)==wxString(_T(".xmlgz"))) gz=true;
-               if(name.size()>7) if(name.Mid(name.size()-7)==wxString(_T(".xml.gz"))) gz=true;
-               if(gz)
-               {//compressed file
-                  wxFileInputStream is(name);
-                  wxZlibInputStream zstream(is);
-                  stringstream sst;
-                  while (!zstream.Eof()) sst<<(char)zstream.GetC();
-                  try
-                  {
-                     XMLCrystFileLoadAllObject(sst);
-                     #ifdef __WXMAC__
-                     vMacOpenFile_Ignore.insert(name);
-                     #endif
-                  }
-                  catch(const ObjCrystException &except)
-                  {
-                     if(useGUI) {
-                        cout<<"Failed loading xml file: "<<name<<endl;
-                        FOX_EXIT(-1);
-                     } else {
-                        wxMessageDialog d(NULL,_T("Failed loading file:\n")+name,_T("Error"),wxOK|wxICON_ERROR);
-                        d.ShowModal();
-                     }
-                  };
-               }
-            }
+                  stringstream in;
+                  FoxReadFile(name,in);
+                  mProject.LoadXML(in);
+               },string(name.ToAscii()))) FOX_EXIT(EXIT_FAILURE);
+            #ifdef __WXMAC__
+            vMacOpenFile_Ignore.insert(name);
+            #endif
          }
          #else
          cout<<"Loading: "<<argv[i]<<endl;
-         if(!FoxLoad([&]{project.LoadXML(string(argv[i]));},argv[i])) return EXIT_FAILURE;
+         if(!FoxLoad([&]{mProject.LoadXML(string(argv[i]));},argv[i])) return EXIT_FAILURE;
          #endif
          if(!cif2pattern)continue;
          cout<<"Loading: Done"<<endl;
@@ -1080,28 +1050,24 @@ int main (int argc, char *argv[])
       #endif
       {
          #ifdef __WX__CRYST__
+         const wxString name(argv[i]);
+         cout<<"Loading: "<<name.ToAscii()<<endl;
+         if(!FoxLoad([&]
+            {
+               stringstream in;
+               FoxReadFile(name,in);
+               FoxLoadCIF(mProject, in, !silent, !cif2pattern);
+            },string(name.ToAscii()))) FOX_EXIT(EXIT_FAILURE);
          #ifdef __WXMAC__
-         vMacOpenFile_Ignore.insert(wxString(argv[i]).ToAscii());
+         vMacOpenFile_Ignore.insert(name);
          #endif
-         cout<<"Loading: "<<wxString(argv[i]).ToAscii()<<endl;
-         wxFileInputStream is(argv[i]);
-         stringstream in;
-         if(is.GetSize()>0)
-         {
-            char * tmpbuf=new char[is.GetSize()+1];
-            is.Read(tmpbuf,is.GetSize());
-            in<<tmpbuf;
-            delete[] tmpbuf;
-         }
-         else while (!is.Eof()) in<<(char)is.GetC();
-         FoxLoadCIF(in, !silent, !cif2pattern);
          #else
          cout<<"Loading: "<<argv[i]<<endl;
          if(!FoxLoad([&]
             {
                ifstream in(argv[i]);
                if(!in) throw runtime_error("cannot open the file");
-               project.LoadCIF(in, !silent, !cif2pattern);
+               mProject.LoadCIF(in, !silent, !cif2pattern);
             },argv[i])) return EXIT_FAILURE;
          #endif
          if(!cif2pattern)continue;
@@ -1555,7 +1521,7 @@ int main (int argc, char *argv[])
       wxConfigBase::Get()->Write(_T("Fox/BOOL/CIF import: only one scattering power per element"), true);
 
    string title(string("FOX: Free Objects for Xtal structures v")+foxVersion);
-   mpFrame = new WXCrystMainFrame(wxString::FromAscii(title.c_str()),
+   mpFrame = new WXCrystMainFrame(mProject, wxString::FromAscii(title.c_str()),
                                  wxPoint(50, 50), wxSize(600, 600),
                                  !(loadFourierGRD||loadFourierDSN6||runclient));
    // Use the main frame status bar to pass messages to the user
@@ -1627,6 +1593,8 @@ int main (int argc, char *argv[])
 #ifdef __WX__CRYST__
 int MyApp::OnExit()
 {
+   // Before the registries are destroyed. This is already empty after closing the main window.
+   mProject.Clear();
    delete wxConfigBase::Set((wxConfigBase *) NULL);
    TAU_REPORT_STATISTICS();
    return this->wxApp::OnExit();
@@ -1675,9 +1643,11 @@ void WXCrystScrolledWindow::OnWXCrystChildFocus(wxChildFocusEvent& event)
 // main frame
 // ----------------------------------------------------------------------------
 
-WXCrystMainFrame::WXCrystMainFrame(const wxString& title, const wxPoint& pos, const wxSize& size,
+WXCrystMainFrame::WXCrystMainFrame(FoxProject &project, const wxString& title, const wxPoint& pos, const wxSize& size,
                                    const bool splashscreen)
-: wxFrame((wxFrame *)NULL, -1, title, pos, size), mpNotebook(NULL), mvUpdatesAutoCheck(false)
+: wxFrame((wxFrame *)NULL, -1, title, pos, size), mrProject(project),
+mRootAdoption([&project](const ObjCryst::ref<RefinableObj> &root){project.Adopt(root);}),
+mpNotebook(NULL), mvUpdatesAutoCheck(false)
 #ifdef __FOX_COD__
 ,mpCODFrame(0)
 #endif
@@ -1804,7 +1774,7 @@ WXCrystMainFrame::WXCrystMainFrame(const wxString& title, const wxPoint& pos, co
       mpNotebook->AddPage(mpWin4,_T("Global Optimization"),true);
        // Fift window - FoxGrid
       WXCrystScrolledWindow *mpWin5 = new WXCrystScrolledWindow(mpNotebook);
-      mpGridWindow = new WXGrigWindow(mpWin5);
+      mpGridWindow = new WXGrigWindow(mpWin5,mrProject);
       mpWin5->SetChild(mpGridWindow);
       mpWin5->Layout();
       mpNotebook->AddPage(mpWin5,_T("FOXGrid"),true);
@@ -1942,77 +1912,34 @@ void WXCrystMainFrame::OnLoad(wxCommandEvent& event)
 void WXCrystMainFrame::Load(const wxString &filename)
 {
   VFN_DEBUG_ENTRY("WXCrystMainFrame::Load("<<filename<<")", 10)
-  if(filename.size()>4)
+  if(filename.EndsWith(_T(".cif")))
   {
-    if(filename.Mid(filename.size()-4)==wxString(_T(".xml")))
-    {
-        wxFileInputStream is(filename);
-        stringstream in;
-        if(is.GetSize()>0)
-        {
-          char * tmpbuf=new char[is.GetSize()];
-          is.Read(tmpbuf,is.GetSize());
-          in.write(tmpbuf,is.GetSize());
-          delete[] tmpbuf;
-        }
-        else while (!is.Eof()) in<<(char)is.GetC();
-        try{XMLCrystFileLoadAllObject(in);}
-        catch(const ObjCrystException &except)
-        {
-          wxMessageDialog d(this,_T("Failed loading file1:\n")+filename,_T("Error loading file"),wxOK|wxICON_ERROR);
-          d.ShowModal();
-          this->PostSizeEvent();
-          VFN_DEBUG_EXIT("WXCrystMainFrame::Load("<<filename<<"): error loading file", 10)
-          return;
-        };
-        //FoxGrid
-        mpGridWindow->DataLoaded();
-    }
-    else
-      if(filename.Mid(filename.size()-4)==wxString(_T(".cif")))
+    stringstream in;
+    const string error=FoxLoadError([&]{FoxReadFile(filename,in);});
+    if(error.empty()) this->ImportCIF(in,filename);
+    else wxMessageBox(_T("Failed loading file:\n")+filename+_T("\n\n")+error,_T("Error loading file"),wxOK|wxICON_ERROR,this);
+  }
+  else if(filename.EndsWith(_T(".xml")) || FoxIsCompressedXML(filename))
+  {
+    const string error=FoxLoadError([&]
       {
-        wxFileInputStream is(filename);
         stringstream in;
-        if(is.GetSize()>0)
-        {
-            char * tmpbuf=new char[is.GetSize()];
-            is.Read(tmpbuf,is.GetSize());
-            in.write(tmpbuf,is.GetSize());
-            delete[] tmpbuf;
-        }
-        else while (!is.Eof()) in<<(char)is.GetC();
-        FoxLoadCIF(in);
-        //FoxGrid
-        mpGridWindow->DataLoaded();
-      }
-      else
-      {
-         bool gz=false;
-         if(filename.size()>6) if(filename.Mid(filename.size()-6)==wxString(_T("xml.gz"))) gz=true;
-         if(filename.size()>6) if(filename.Mid(filename.size()-6)==wxString(_T(".xmlgz"))) gz=true;
-         if(gz)
-         {//compressed file
-            wxFileInputStream is(filename);
-            wxZlibInputStream zstream(is);
-            stringstream sst;
-            while (!zstream.Eof()) sst<<(char)zstream.GetC();
-            try{XMLCrystFileLoadAllObject(sst);}
-            catch(const ObjCrystException &except)
-            {
-               wxMessageDialog d(this,_T("Failed loading file2:\n")+filename,_T("Error loading file"),wxOK|wxICON_ERROR);
-               d.ShowModal();
-               this->PostSizeEvent();
-               VFN_DEBUG_EXIT("WXCrystMainFrame::Load("<<filename<<"): error loading file", 10)
-               return;
-            };
-            //FoxGrid
-            mpGridWindow->DataLoaded();
-         }
-      }
-   }
+        FoxReadFile(filename,in);
+        mrProject.LoadXML(in);
+      });
+    if(error.empty()) mpGridWindow->DataLoaded();//FoxGrid
+    else wxMessageBox(_T("Failed loading file:\n")+filename+_T("\n\n")+error,_T("Error loading file"),wxOK|wxICON_ERROR,this);
+  }
    VFN_DEBUG_MESSAGE("WXCrystMainFrame::Load():sending event", 10)
    this->PostSizeEvent();
    VFN_DEBUG_EXIT("WXCrystMainFrame::Load("<<filename<<")", 10)
+}
+
+void WXCrystMainFrame::ImportCIF(std::istream &in, const wxString &name)
+{
+   const string error=FoxLoadError([&]{FoxLoadCIF(mrProject,in);});
+   if(error.empty()) mpGridWindow->DataLoaded();//FoxGrid
+   else wxMessageBox(_T("Failed importing CIF:\n")+name+_T("\n\n")+error,_T("Error importing CIF"),wxOK|wxICON_ERROR,this);
 }
 
 void WXCrystMainFrame::OnBrowse(wxCommandEvent& event)
@@ -2095,14 +2022,7 @@ void WXCrystMainFrame::Close(bool safe)
          if(wxID_YES!=d.ShowModal()) return;
       }
    }
-   cout<<"Removing all Optimization objects..."<<endl;
-   gOptimizationObjRegistry.DeleteAll();
-   cout<<"Removing all DiffractionDataSingleCrystal objects..."<<endl;
-   gDiffractionDataSingleCrystalRegistry.DeleteAll();
-   cout<<"Removing all PowderPattern objects..."<<endl;
-   gPowderPatternRegistry.DeleteAll();
-   cout<<"Removing all Crystal objects..."<<endl;
-   gCrystalRegistry.DeleteAll();
+   mrProject.Clear();
    (*fpObjCrystInformUser)("");
    (*fpObjCrystInformUser)("Closed all objects");
    (*fpObjCrystInformUser)("");
@@ -2128,14 +2048,8 @@ void WXCrystMainFrame::SafeQuit()
    }
    bool safe=true;
    wxConfigBase::Get()->Read(_T("Fox/BOOL/Ask confirmation before exiting Fox"),&safe);
-   if(!safe)
-   {
-      this->Destroy();
-      return;
-   }
-
    bool saved=true;
-   for(int i=0;i<gRefinableObjRegistry.GetNb();i++)
+   if(safe) for(int i=0;i<gRefinableObjRegistry.GetNb();i++)
       if(gRefinableObjRegistry.GetObj(i).GetClockMaster()>mClockLastSave)
       {
          saved=false;
@@ -2150,14 +2064,8 @@ void WXCrystMainFrame::SafeQuit()
       wxMessageDialog d(this,msg, _T("Really Exit ?"), wxYES | wxNO | wxCENTER | wxSTAY_ON_TOP);
       if(wxID_YES!=d.ShowModal()) return;
    }
-   cout<<"Removing all Optimization objects..."<<endl;
-   gOptimizationObjRegistry.DeleteAll();
-   cout<<"Removing all DiffractionDataSingleCrystal objects..."<<endl;
-   gDiffractionDataSingleCrystalRegistry.DeleteAll();
-   cout<<"Removing all PowderPattern objects..."<<endl;
-   gPowderPatternRegistry.DeleteAll();
-   cout<<"Removing all Crystal objects..."<<endl;
-   gCrystalRegistry.DeleteAll();
+   // Remove the objects while all the windows still exist
+   mrProject.Clear();
    //FoxGrid
    mpGridWindow->Clear();
 
@@ -2208,8 +2116,7 @@ void WXCrystMainFrame::OnSave(wxCommandEvent& WXUNUSED(event))
 }
 void WXCrystMainFrame::OnAddCrystal(wxCommandEvent& WXUNUSED(event))
 {
-   Crystal* obj;
-   obj=new Crystal;
+   const auto obj=ObjCryst::make_ref<Crystal>();
    stringstream s;s<<"Crystal #"<<gCrystalRegistry.GetNb();
    obj->SetName(s.str());
    if(!wxConfigBase::Get()->HasEntry(_T("Crystal/BOOL/Default-use Dynamical Occupancy Correction")))
@@ -2221,6 +2128,7 @@ void WXCrystMainFrame::OnAddCrystal(wxCommandEvent& WXUNUSED(event))
       if(doc) obj->GetOption(0).SetChoice(0);
       else obj->GetOption(0).SetChoice(1);
    }
+   mrProject.Adopt(obj);
    obj->UpdateDisplay();
    mpNotebook->SetSelection(0);
 
@@ -2232,11 +2140,11 @@ void WXCrystMainFrame::OnAddCrystal(wxCommandEvent& WXUNUSED(event))
 }
 void WXCrystMainFrame::OnAddPowderPattern(wxCommandEvent& WXUNUSED(event))
 {
-   PowderPattern* obj;
-   obj=new PowderPattern;
+   const auto obj=ObjCryst::make_ref<PowderPattern>();
    stringstream s;s<<"Powder Pattern #"<<gPowderPatternRegistry.GetNb();
    obj->SetName(s.str());
    obj->SetMaxSinThetaOvLambda(0.4);
+   mrProject.Adopt(obj);
    obj->UpdateDisplay();
    mpNotebook->SetSelection(1);
    this->PostSizeEvent();
@@ -2256,11 +2164,11 @@ void WXCrystMainFrame::OnAddSingleCrystalData(wxCommandEvent& WXUNUSED(event))
       if(0==cryst) return;
    }
 
-   DiffractionDataSingleCrystal* obj;
-   obj=new DiffractionDataSingleCrystal(*cryst);
+   const auto obj=ObjCryst::make_ref<DiffractionDataSingleCrystal>(*cryst);
    stringstream s;s<<"Diffraction data for "<<cryst->GetName();
    obj->SetName(s.str());
    obj->SetMaxSinThetaOvLambda(0.4);
+   mrProject.Adopt(obj);
    obj->UpdateDisplay();
    mpNotebook->SetSelection(2);
    this->PostSizeEvent();
@@ -2268,7 +2176,7 @@ void WXCrystMainFrame::OnAddSingleCrystalData(wxCommandEvent& WXUNUSED(event))
 void WXCrystMainFrame::OnAddGlobalOptimObj(wxCommandEvent& WXUNUSED(event))
 {
    stringstream s;s<<"OptimizationObj #"<<gOptimizationObjRegistry.GetNb();
-   MonteCarloObj* obj=new MonteCarloObj(s.str());
+   mrProject.Adopt(std::unique_ptr<OptimizationObj>(new MonteCarloObj(s.str())));
    mpNotebook->SetSelection(3);
    this->PostSizeEvent();
 }
@@ -2356,7 +2264,8 @@ void WXCrystMainFrame::OnDebugTest(wxCommandEvent& event)
    }
    if(event.GetId()== MENU_DEBUG_TEST2)
    {
-      Crystal *cryst=new Crystal(25.,30.,35.,"P1");
+      const auto cryst=ObjCryst::make_ref<Crystal>(25.,30.,35.,"P1");
+      mrProject.Adopt(cryst);
       ScatteringPowerAtom *ScattPowS=new ScatteringPowerAtom("S" ,"S",0.74);
       ScatteringPowerAtom *ScattPowO=new ScatteringPowerAtom("O","O",1.87);
       cryst->AddScatteringPower(ScattPowS);
@@ -2368,7 +2277,8 @@ void WXCrystMainFrame::OnDebugTest(wxCommandEvent& event)
    }
    if(event.GetId()== MENU_DEBUG_TEST3)
    {
-      Crystal *cryst=new Crystal(25.,30.,35.,"P1");
+      const auto cryst=ObjCryst::make_ref<Crystal>(25.,30.,35.,"P1");
+      mrProject.Adopt(cryst);
       ScatteringPowerAtom *ScattPowS=new ScatteringPowerAtom("S" ,"S",0.74);
       ScatteringPowerAtom *ScattPowO=new ScatteringPowerAtom("O","O",1.87);
       cryst->AddScatteringPower(ScattPowS);
@@ -3322,15 +3232,11 @@ void WXCrystMainFrame::OnCODSelect(wxGridEvent &ev)
    if(fp!=NULL)
    {
       wxInputStream *fstream = fp->GetStream();
-      wxStringOutputStream wxcif;
-      fstream->Read(wxcif);
-      cout<<wxcif.GetString()<<endl;
-      //this->Close(false);
       std::stringstream in;
-      in<<wxcif.GetString();
-      FoxLoadCIF(in);
-      //FoxGrid
-      mpGridWindow->DataLoaded();
+      FoxCopyStream(*fstream,in);
+      cout<<in.str()<<endl;
+      //this->Close(false);
+      this->ImportCIF(in,cifurl);
       mpNotebook->SetSelection(0);
    }
    cout<<cifurl<<endl;

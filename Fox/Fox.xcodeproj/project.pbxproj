@@ -76,6 +76,7 @@
 		BF11E8222440C1EB009C104D /* wxCryst.h in Headers */ = {isa = PBXBuildFile; fileRef = BF11E80E2440C1EB009C104D /* wxCryst.h */; };
 		BF11E8232440C1EB009C104D /* trackball.h in Headers */ = {isa = PBXBuildFile; fileRef = BF11E80F2440C1EB009C104D /* trackball.h */; };
 		BF1DDDEE0D228E3700A3939D /* Fox.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BFFCD88E0890422000044EBA /* Fox.cpp */; };
+		BF16B0022C80000000000002 /* FoxProject.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BF16B0012C80000000000001 /* FoxProject.cpp */; };
 		BF1DDDEF0D228E3700A3939D /* Atom.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BFFCD8900890426600044EBA /* Atom.cpp */; };
 		BF1DDDF00D228E3700A3939D /* Crystal.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BFFCD8910890426600044EBA /* Crystal.cpp */; };
 		BF1DDDF10D228E3700A3939D /* CrystVector.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BFFCD8920890426600044EBA /* CrystVector.cpp */; };
@@ -1889,6 +1890,7 @@
 		BFFCD2C8089038A400044EBA /* type_traits.hpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.h; path = type_traits.hpp; sourceTree = "<group>"; };
 		BFFCD88A089041A600044EBA /* Fox-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Fox-Info.plist"; sourceTree = SOURCE_ROOT; };
 		BFFCD88E0890422000044EBA /* Fox.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; name = Fox.cpp; path = src/Fox.cpp; sourceTree = SOURCE_ROOT; };
+		BF16B0012C80000000000001 /* FoxProject.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; name = FoxProject.cpp; path = src/FoxProject.cpp; sourceTree = SOURCE_ROOT; };
 		BFFCD8900890426600044EBA /* Atom.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; name = Atom.cpp; path = ../ObjCryst/ObjCryst/Atom.cpp; sourceTree = SOURCE_ROOT; };
 		BFFCD8910890426600044EBA /* Crystal.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; name = Crystal.cpp; path = ../ObjCryst/ObjCryst/Crystal.cpp; sourceTree = SOURCE_ROOT; };
 		BFFCD8920890426600044EBA /* CrystVector.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; name = CrystVector.cpp; path = ../ObjCryst/CrystVector/CrystVector.cpp; sourceTree = "<group>"; };
@@ -2215,6 +2217,7 @@
 			children = (
 				99B133342C74790200B909C6 /* FoxGrid */,
 				BFFCD88E0890422000044EBA /* Fox.cpp */,
+				BF16B0012C80000000000001 /* FoxProject.cpp */,
 				BF26F598089306500008175B /* Fox.icns */,
 			);
 			name = Fox;
@@ -4641,6 +4644,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BF1DDDEE0D228E3700A3939D /* Fox.cpp in Sources */,
+				BF16B0022C80000000000002 /* FoxProject.cpp in Sources */,
 				BF1DDDEF0D228E3700A3939D /* Atom.cpp in Sources */,
 				BF1DDDF00D228E3700A3939D /* Crystal.cpp in Sources */,
 				BF1DDDF10D228E3700A3939D /* CrystVector.cpp in Sources */,

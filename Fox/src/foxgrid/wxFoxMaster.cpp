@@ -14,7 +14,10 @@ using namespace ObjCryst;
 using namespace std;
 
 #include "wxFoxMaster.h"
+#include "../FoxProject.h"
+#include <fstream>
 #include <iostream>
+#include <stdexcept>
 
 
 static long STOP_TO_CLIENT=                        WXCRYST_ID();
@@ -47,8 +50,8 @@ BEGIN_EVENT_TABLE(WXFoxMaster, wxWindow)
 
 END_EVENT_TABLE()
 
-WXFoxMaster::WXFoxMaster(wxWindow* parent, wxString workingDir):
-wxWindow(parent,-1),m_parent(parent)
+WXFoxMaster::WXFoxMaster(wxWindow* parent, wxString workingDir, FoxProject &project):
+wxWindow(parent,-1),mrProject(project),m_parent(parent)
 {
    m_dataLoaded = false;
    m_working_dir = workingDir;
@@ -846,36 +849,26 @@ void WXFoxMaster::OnShowResultsServer(wxCommandEvent& event)
 
     (*fpObjCrystInformUser)(wxString::Format("Show Results: opening file: "+m_Results[r].filename).ToStdString());
 
-    if(m_dataLoaded) {
-        gOptimizationObjRegistry.DeleteAll();
-        gDiffractionDataSingleCrystalRegistry.DeleteAll();
-        gPowderPatternRegistry.DeleteAll();
-        gCrystalRegistry.DeleteAll();
-        (*fpObjCrystInformUser)("");
-        (*fpObjCrystInformUser)("Closed all objects");
-        (*fpObjCrystInformUser)("");
-        m_dataLoaded = false;
-    }
-
-    if(m_Results[r].filename.size()>4 && m_Results[r].filename.Mid(m_Results[r].filename.size()-4)==wxString(_T(".xml"))) {
-        wxFileInputStream is(this->m_working_dir + "\\GridRslt\\" + m_Results[r].filename);
-        stringstream in;
-        if(is.GetSize()>0)
+    if(m_Results[r].filename.EndsWith(_T(".xml"))) {
+        #ifdef WIN32
+        const wxString path = this->m_working_dir + "\\GridRslt\\" + m_Results[r].filename;
+        #else
+        const wxString path = this->m_working_dir + "/GridRslt/" + m_Results[r].filename;
+        #endif
+        string error;
+        try
         {
-            char * tmpbuf=new char[is.GetSize()];
-            is.Read(tmpbuf,is.GetSize());
-            in.write(tmpbuf,is.GetSize());
-            delete[] tmpbuf;
-        }
-        else while (!is.Eof()) in<<(char)is.GetC();
-        try{XMLCrystFileLoadAllObject(in);}
-        catch(const ObjCrystException &except)
-        {
-            wxMessageDialog d(this,_T("Failed loading file1:\n")+m_Results[r].filename,_T("Error loading file"),wxOK|wxICON_ERROR);
-            d.ShowModal();
+            std::ifstream in(path.fn_str());
+            if(!in) throw std::runtime_error("cannot open the file");
+            // Only replace the project if it came from a file. It is not changed if loading fails.
+            if(m_dataLoaded) mrProject.Replace(XMLCrystFileLoadOwnedObjects(in));
+            else mrProject.LoadXML(in);
+            m_dataLoaded = true;
             return;
-        };
-        m_dataLoaded = true;
+        }
+        catch(const ObjCrystException &except) {error = except.message;}
+        catch(const std::exception &except) {error = except.what();}
+        wxMessageBox(_T("Failed loading file:\n")+path+_T("\n\n")+error,_T("Error loading file"),wxOK|wxICON_ERROR,this);
     }
 }
 void WXFoxMaster::OnShowResults(wxCommandEvent& event)

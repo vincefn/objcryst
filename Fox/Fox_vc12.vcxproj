@@ -285,6 +285,7 @@
     <ClCompile Include="..\ObjCryst\wxCryst\wxTrackerGraph.cpp" />
     <ClCompile Include="..\ObjCryst\wxCryst\wxZScatterer.cpp" />
     <ClCompile Include="src\Fox.cpp" />
+    <ClCompile Include="src\FoxProject.cpp" />
     <ClCompile Include="src\foxgrid\FoxGridMaster.cpp" />
     <ClCompile Include="src\foxgrid\FoxGridSlave.cpp" />
     <ClCompile Include="src\foxgrid\GridClient.cpp" />

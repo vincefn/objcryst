@@ -18,7 +18,7 @@ run_test "unit::xml-approved-roots-path" "$SCRIPT_DIR/api_xml_load" "approved-ro
 run_test "unit::xml-failed-external-references" "$SCRIPT_DIR/api_xml_load" "failed-external-references"
 run_test "unit::xml-failed-loads" "$SCRIPT_DIR/api_xml_load" "failed-loads"
 run_test "unit::xml-duplicate-names" "$SCRIPT_DIR/api_xml_load" "duplicate-names"
-for t in load-clear failed-load external-owners duplicate-adoption replace cif cif-diffraction-only; do
+for t in load-clear failed-load external-owners duplicate-adoption adopt-optimizer replace cif cif-diffraction-only; do
   run_test "unit::fox-project-$t" "$SCRIPT_DIR/api_fox_project" "$t" "$ROOT_DIR"
 done
 run_test "unit::xml-legacy-registration" "$SCRIPT_DIR/api_xml_load" "legacy-registration"
