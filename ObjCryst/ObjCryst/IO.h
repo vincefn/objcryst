@@ -33,9 +33,9 @@ class OptimizationObj;
 class CIF;
 
 /** Owns the roots of a single XML document or CIF and retains any approved external
-*   roots. Keep the result alive while using the loaded objects or copies of
-*   their handles, since they can still borrow these dependencies. Loaded
-*   root accessors preserve file order and report only newly loaded objects.
+*   roots. Diffraction data keep their Crystal alive, but optimizers only borrow
+*   the objects they use. Loaded root accessors preserve file order and report
+*   only newly loaded objects.
 *   The result releases optimizers first, then models in reverse file order,
 *   then external roots in reverse approval order.
 */
@@ -143,12 +143,6 @@ ObjRegistry<XMLCrystTag> XMLCrystFileLoadObjectList(const string & filename);
 template<class T> void XMLCrystFileLoadObject(const string & file,
                                               const string &tagName,
                                               const string &name, T*obj);
-
-/// Transitional allocating loader for legacy Fox and Python callers that manage
-/// raw roots through the global registries. New code should use the owned loader.
-void XMLCrystFileLoadAllObject(const string & file);
-/// Stream overload of the transitional raw-root loader.
-void XMLCrystFileLoadAllObject(std::istream &is);
 
 }
 

@@ -40,6 +40,8 @@ IMPROVEMENTS
   * Clamp limited params to within their bounds before refinement
 
 BUG FIXES
+  * Diffraction data keep their Crystal alive: ScatteringData::SetCrystal() needs one created with make_ref<Crystal>()
+  * Remove XMLCrystFileLoadAllObject() and the CIF functions returning new objects, replaced by the owned versions
   * Fox without GUI: import CIF files with only diffraction data, and report files
     which cannot be loaded instead of crashing
   * Fox: a file which cannot be loaded is reported and leaves the open objects unchanged

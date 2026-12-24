@@ -262,30 +262,20 @@ void TestDuplicateNames()
       const auto &roots = loaded.GetRefinableRoots();
       Check(roots.size() == 3, "Two crystals with the same name should both be loaded");
       Check(&dynamic_cast<DiffractionDataSingleCrystal&>(*roots[2]).GetCrystal() == roots[1].get(),
-            "A duplicate name should resolve to the last object, as with the legacy loader");
-   }
-   {
-      std::istringstream is(xml);
-      XMLCrystFileLoadAllObject(is);
-      std::unique_ptr<DiffractionDataSingleCrystal> single(&gDiffractionDataSingleCrystalRegistry.GetObj("data"));
-      std::unique_ptr<Crystal> last(&gCrystalRegistry.GetObj("same"));
-      Check(&single->GetCrystal() == last.get(), "The legacy loader should use the last duplicate");
-      single.reset();
-      last.reset();
-      std::unique_ptr<Crystal> first(&gCrystalRegistry.GetObj("same"));
+            "A duplicate name should resolve to the last object");
    }
    Check(ObserverCounts() == baseline, "Duplicate names leaked a registration");
 }
 
-void TestLegacyRegistration()
+void TestOrdinaryRegistration()
 {
    const auto baseline = ObserverCounts();
    {
-      Crystal crystal;
+      const auto crystal = make_ref<Crystal>();
       PowderPattern pattern;
-      DiffractionDataSingleCrystal single(crystal);
+      DiffractionDataSingleCrystal single(*crystal);
       MonteCarloObj optimizer;
-      Check(gCrystalRegistry.Find(&crystal) >= 0 &&
+      Check(gCrystalRegistry.Find(crystal.get()) >= 0 &&
             gPowderPatternRegistry.Find(&pattern) >= 0 &&
             gDiffractionDataSingleCrystalRegistry.Find(&single) >= 0 &&
             gOptimizationObjRegistry.Find(&optimizer) >= 0,
@@ -314,28 +304,6 @@ void TestLegacyRegistration()
       CheckProjectRegistriesUnchanged(clocks);
    }
 
-   {
-      std::istringstream xml(R"(
-<ObjCryst>
-  <Crystal Name="legacy crystal"></Crystal>
-  <PowderPattern Name="legacy pattern"></PowderPattern>
-  <DiffractionDataSingleCrystal Name="legacy data" Crystal="legacy crystal"></DiffractionDataSingleCrystal>
-  <GlobalOptimObj Name="legacy optimizer">
-    <RefinedObject ObjectType="Crystal" ObjectName="legacy crystal"/>
-  </GlobalOptimObj>
-</ObjCryst>
-)");
-      XMLCrystFileLoadAllObject(xml);
-      std::unique_ptr<Crystal> crystal(&gCrystalRegistry.GetObj("legacy crystal"));
-      std::unique_ptr<PowderPattern> pattern(&gPowderPatternRegistry.GetObj("legacy pattern"));
-      std::unique_ptr<DiffractionDataSingleCrystal> single(&gDiffractionDataSingleCrystalRegistry.GetObj("legacy data"));
-      std::unique_ptr<OptimizationObj> optimizer(&gOptimizationObjRegistry.GetObj("legacy optimizer"));
-      Check(gTopRefinableObjRegistry.GetNb() == baseline[1] + 3,
-            "Legacy XML should publish its top-level models");
-      Check(&single->GetCrystal() == crystal.get() && &optimizer->GetRefinedObjList().GetObj(0) == crystal.get(),
-            "Legacy XML should resolve its globally registered models");
-   }
-   Check(ObserverCounts() == baseline, "Released legacy XML roots should deregister");
 }
 
 }
@@ -353,6 +321,6 @@ int main(int argc, char **argv)
    else if(test == "failed-external-references") TestFailedExternalReferences();
    else if(test == "failed-loads") TestFailedLoads();
    else if(test == "duplicate-names") TestDuplicateNames();
-   else if(test == "legacy-registration") TestLegacyRegistration();
+   else if(test == "ordinary-registration") TestOrdinaryRegistration();
    else Check(false, "Unknown XML load test name");
 }

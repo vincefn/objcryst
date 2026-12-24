@@ -460,7 +460,7 @@ WXCrystObjBasic* Radiation::WXCreate(wxWindow* parent)
 
 ScatteringData::ScatteringData():
 mNbRefl(0),
-mpCrystal(0),mGlobalBiso(0),mUseFastLessPreciseFunc(false),
+mGlobalBiso(0),mUseFastLessPreciseFunc(false),
 mIgnoreImagScattFact(false),mMaxSinThetaOvLambda(10)
 {
    VFN_DEBUG_MESSAGE("ScatteringData::ScatteringData()",10)
@@ -479,39 +479,24 @@ mIgnoreImagScattFact(false),mMaxSinThetaOvLambda(10)
 }
 
 ScatteringData::ScatteringData(const ScatteringData &old):
-mNbRefl(old.mNbRefl),
-mpCrystal(old.mpCrystal),mUseFastLessPreciseFunc(old.mUseFastLessPreciseFunc),
-//Do not copy temporary arrays
-mClockHKL(old.mClockHKL),
-mIgnoreImagScattFact(old.mIgnoreImagScattFact),
-mMaxSinThetaOvLambda(old.mMaxSinThetaOvLambda)
+ScatteringData()// The destructor is then called if there is an exception below
 {
    VFN_DEBUG_MESSAGE("ScatteringData::ScatteringData(&old)",10)
-   mClockStructFactor.Reset();
-   mClockTheta.Reset();
-   mClockScattFactor.Reset();
-   mClockScattFactorResonant.Reset();
-   mClockThermicFact.Reset();
+   //Do not copy temporary arrays
+   mGlobalBiso=old.mGlobalBiso;
+   mUseFastLessPreciseFunc=old.mUseFastLessPreciseFunc;
+   mIgnoreImagScattFact=old.mIgnoreImagScattFact;
+   mMaxSinThetaOvLambda=old.mMaxSinThetaOvLambda;
+   if(old.mpCrystal) this->ScatteringData::SetCrystal(*old.mpCrystal);
    this->SetHKL(old.GetH(),old.GetK(),old.GetL());
    VFN_DEBUG_MESSAGE("ScatteringData::ScatteringData(&old):End",5)
-   {//This should be done elsewhere...
-      RefinablePar tmp("Global Biso",&mGlobalBiso,-1.,1.,
-                        gpRefParTypeScattPowTemperatureIso,REFPAR_DERIV_STEP_ABSOLUTE,
-                        true,true,true,false,1.0);
-      tmp.SetDerivStep(1e-4);
-      tmp.AssignClock(mClockGlobalBiso);
-      this->AddPar(tmp);
-   }
-   mClockMaster.AddChild(mClockHKL);
-   mClockMaster.AddChild(mClockGlobalBiso);
-   mClockMaster.AddChild(mClockNbReflUsed);
-   mClockMaster.AddChild(mClockFhklObsSq);
 }
 
 ScatteringData::~ScatteringData()
 {
    InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ScatteringData::~ScatteringData()",10)
+   if(mpCrystal) this->UnlinkCrystal(*mpCrystal);
 }
 
 void ScatteringData::SetHKL(const CrystVector_REAL &h,
@@ -658,16 +643,56 @@ RadiationType ScatteringData::GetRadiationType()const {return this->GetRadiation
 void ScatteringData::SetCrystal(Crystal &crystal)
 {
    VFN_DEBUG_MESSAGE("ScatteringData::SetCrystal()",5)
-   if(mpCrystal!=0) mpCrystal->DeRegisterClient(*this);
-   mpCrystal=&crystal;
-   this->AddSubRefObj(crystal);
-   crystal.RegisterClient(*this);
-   mClockMaster.AddChild(mpCrystal->GetClockLatticePar());
-   mClockMaster.AddChild(mpCrystal->GetClockScattererList());
-   mClockMaster.AddChild(mpCrystal->GetSpaceGroup().GetClockSpaceGroup());
+   if(mpCrystal!=&crystal)
+   {
+      if((crystal.ref_count()==0)&&(crystal.self_py()==nullptr))
+         throw ObjCrystException("ScatteringData::SetCrystal(): the Crystal must be owned by a ref, e.g. use make_ref<Crystal>()");
+      ref<Crystal> next(&crystal);
+      try
+      {
+         this->AddSubRefObj(crystal);
+         crystal.RegisterClient(*this);
+         mClockMaster.AddChild(crystal.GetClockLatticePar());
+         mClockMaster.AddChild(crystal.GetClockScattererList());
+         mClockMaster.AddChild(crystal.GetSpaceGroup().GetClockSpaceGroup());
+      }
+      catch(...)
+      {
+         this->UnlinkCrystal(crystal);
+         throw;
+      }
+      if(mpCrystal) this->UnlinkCrystal(*mpCrystal);
+      next.swap(mpCrystal);// The previous crystal is released at the end
+      // These were computed for the ScatteringPowers of the previous crystal
+      mvFprime.clear();
+      mvFsecond.clear();
+      mvTemperatureFactor.clear();
+      mvScatteringFactor.clear();
+      mvLuzzatiFactor.clear();
+      mvRealGeomSF.clear();
+      mvImagGeomSF.clear();
+      mvRealGeomSF_FullDeriv.clear();
+      mvImagGeomSF_FullDeriv.clear();
+      mClockTheta.Reset();
+      mClockScattFactor.Reset();
+      mClockScattFactorResonant.Reset();
+      mClockThermicFact.Reset();
+      mClockLuzzatiFactor.Reset();
+      mClockFhklCalcVariance.Reset();
+   }
    mClockGeomStructFact.Reset();
    mClockStructFactor.Reset();
 }
+
+void ScatteringData::UnlinkCrystal(Crystal &crystal)
+{
+   mClockMaster.RemoveChild(crystal.GetSpaceGroup().GetClockSpaceGroup());
+   mClockMaster.RemoveChild(crystal.GetClockScattererList());
+   mClockMaster.RemoveChild(crystal.GetClockLatticePar());
+   crystal.DeRegisterClient(*this);
+   this->RemoveSubRefObj(crystal);
+}
+
 const Crystal& ScatteringData::GetCrystal()const {return *mpCrystal;}
 
 Crystal& ScatteringData::GetCrystal() {return *mpCrystal;}

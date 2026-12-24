@@ -21,7 +21,7 @@ run_test "unit::xml-duplicate-names" "$SCRIPT_DIR/api_xml_load" "duplicate-names
 for t in load-clear failed-load external-owners duplicate-adoption adopt-optimizer replace cif cif-diffraction-only; do
   run_test "unit::fox-project-$t" "$SCRIPT_DIR/api_fox_project" "$t" "$ROOT_DIR"
 done
-run_test "unit::xml-legacy-registration" "$SCRIPT_DIR/api_xml_load" "legacy-registration"
+run_test "unit::xml-ordinary-registration" "$SCRIPT_DIR/api_xml_load" "ordinary-registration"
 
 # --- api_spacegroup ---
 run_test "unit::spacegroup" "$SCRIPT_DIR/api_spacegroup" "spacegroup"
@@ -54,6 +54,10 @@ run_test "unit::molecule-reload-retained" "$SCRIPT_DIR/api_molecule" "molecule-r
 
 # --- api_scattering ---
 run_test "unit::singlecrystal-heap-radiation" "$SCRIPT_DIR/api_scattering" "singlecrystal-heap-radiation"
+run_test "unit::scatteringdata-crystal-lifetime" "$SCRIPT_DIR/api_scattering" "scatteringdata-crystal-lifetime"
+run_test "unit::scatteringdata-crystal-change" "$SCRIPT_DIR/api_scattering" "scatteringdata-crystal-change"
+run_test "unit::scatteringdata-crystal-rejected" "$SCRIPT_DIR/api_scattering" "scatteringdata-crystal-rejected"
+run_test "unit::globalscatteringpower-biso" "$SCRIPT_DIR/api_scattering" "globalscatteringpower-biso"
 run_test "unit::radiation-parameter-lifetime" "$SCRIPT_DIR/api_scattering" "radiation-parameter-lifetime"
 run_test "unit::scatteringdata-singlecrystal" "$SCRIPT_DIR/api_scattering" "scatteringdata-singlecrystal"
 run_test "unit::scatteringdata-radiation-types" "$SCRIPT_DIR/api_scattering" "scatteringdata-radiation-types"
@@ -79,7 +83,6 @@ run_test "unit::cif-coordinate-conversion" "$SCRIPT_DIR/api_cif" "cif-coordinate
 run_test "unit::cif-truncated-values" "$SCRIPT_DIR/api_cif" "cif-truncated-values"
 run_test "unit::cif-owned-crystals" "$SCRIPT_DIR/api_cif" "cif-owned-crystals"
 run_test "unit::cif-owned-crystals-failure" "$SCRIPT_DIR/api_cif" "cif-owned-crystals-failure"
-run_test "unit::cif-multiple-legacy-crystals" "$SCRIPT_DIR/api_cif" "cif-multiple-legacy-crystals"
 run_test "unit::cif-owned-powder-patterns" "$SCRIPT_DIR/api_cif" "cif-owned-powder-patterns"
 run_test "unit::cif-owned-single-crystal-data" "$SCRIPT_DIR/api_cif" "cif-owned-single-crystal-data"
 run_test "unit::cif-symop-origin" "$SCRIPT_DIR/api_cif" "cif-symop-origin"
@@ -137,6 +140,7 @@ run_test "unit::powderpattern-texture-march-dollase" "$SCRIPT_DIR/api_powderpatt
 run_test "unit::texture-march-dollase-delete-phase" "$SCRIPT_DIR/api_powderpattern" "texture-march-dollase-delete-phase"
 run_test "unit::powderpattern-profile-ownership" "$SCRIPT_DIR/api_powderpattern" "powderpattern-profile-ownership"
 run_test "unit::reflectionprofile-cell-lifetime" "$SCRIPT_DIR/api_powderpattern" "reflectionprofile-cell-lifetime"
+run_test "unit::powderpattern-crystal-lifetime" "$SCRIPT_DIR/api_powderpattern" "powderpattern-crystal-lifetime"
 run_test "unit::powderpattern-lebail-ownership-xml" "$SCRIPT_DIR/api_powderpattern" "powderpattern-lebail-ownership-xml"
 run_test "unit::powderpattern-release-hook" "$SCRIPT_DIR/api_powderpattern" "powderpattern-release-hook"
 run_test "unit::powderpattern-diffraction-lebail-fhklobs" "$SCRIPT_DIR/api_powderpattern" "powderpattern-diffraction-lebail-fhklobs"

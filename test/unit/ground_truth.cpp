@@ -94,7 +94,8 @@ void DumpGroundTruthData()
    using namespace ObjCryst;
    std::cout << std::setprecision(9) << std::fixed;
 
-   Crystal cx = MakePbso4Crystal();
+   const auto cxOwner = MakePbso4Crystal();
+   Crystal& cx = *cxOwner;
    DiffractionDataSingleCrystal scX(cx, false);
    scX.SetRadiationType(RAD_XRAY);
    scX.SetWavelength(1.54056f);
@@ -108,7 +109,8 @@ void DumpGroundTruthData()
                 << scX.GetFhklCalcSq()(i) << "\n";
    }
 
-   Crystal cn = MakePbso4Crystal();
+   const auto cnOwner = MakePbso4Crystal();
+   Crystal& cn = *cnOwner;
    DiffractionDataSingleCrystal scN(cn, false);
    scN.SetRadiationType(RAD_NEUTRON);
    scN.SetWavelength(1.54056f);
@@ -122,7 +124,8 @@ void DumpGroundTruthData()
                 << scN.GetFhklCalcSq()(i) << "\n";
    }
 
-   Crystal cXg = MakePbso4Crystal();
+   const auto cXgOwner = MakePbso4Crystal();
+   Crystal& cXg = *cXgOwner;
    PowderPattern pXg;
    pXg.SetRadiationType(RAD_XRAY);
    pXg.SetWavelength(1.54056f);
@@ -137,7 +140,8 @@ void DumpGroundTruthData()
    pXg.Prepare();
    DumpPowderGroundTruth("powder-xray-pseudo-voigt-gaussian", pXg);
 
-   Crystal cXl = MakePbso4Crystal();
+   const auto cXlOwner = MakePbso4Crystal();
+   Crystal& cXl = *cXlOwner;
    PowderPattern pXl;
    pXl.SetRadiationType(RAD_XRAY);
    pXl.SetWavelength(1.54056f);
@@ -152,7 +156,8 @@ void DumpGroundTruthData()
    pXl.Prepare();
    DumpPowderGroundTruth("powder-xray-pseudo-voigt-lorentzian", pXl);
 
-   Crystal cXa = MakePbso4Crystal();
+   const auto cXaOwner = MakePbso4Crystal();
+   Crystal& cXa = *cXaOwner;
    PowderPattern pXa;
    pXa.SetRadiationType(RAD_XRAY);
    pXa.SetWavelength(1.54056f);
@@ -166,7 +171,8 @@ void DumpGroundTruthData()
    pXa.Prepare();
    DumpPowderGroundTruth("powder-xray-anisotropic", pXa);
 
-   Crystal cNg = MakePbso4Crystal();
+   const auto cNgOwner = MakePbso4Crystal();
+   Crystal& cNg = *cNgOwner;
    PowderPattern pNg;
    pNg.SetRadiationType(RAD_NEUTRON);
    pNg.SetWavelength(1.54056f);
@@ -181,7 +187,8 @@ void DumpGroundTruthData()
    pNg.Prepare();
    DumpPowderGroundTruth("powder-neutron-pseudo-voigt-gaussian", pNg);
 
-   Crystal cNl = MakePbso4Crystal();
+   const auto cNlOwner = MakePbso4Crystal();
+   Crystal& cNl = *cNlOwner;
    PowderPattern pNl;
    pNl.SetRadiationType(RAD_NEUTRON);
    pNl.SetWavelength(1.54056f);
