@@ -511,6 +511,66 @@ void TestPowderPatternFitScaleBeginOptimization()
    CheckNearAbs(p.GetScaleFactor(0), 2, 1e-3, "Scale factor must be fitted with option 'Yes'");
 }
 
+void TestPowderPatternFitScaleExcludedRegionsMultiPhase()
+{
+   // FitScaleFactorForR/Rw with two phases and several excluded regions:
+   // the observed pattern is an exact linear combination of the two phases,
+   // so the least-squares scale factors must be recovered exactly, whatever
+   // regions are excluded. This used to fail because the normal matrix
+   // skipped the excluded region indexed by the phase number instead of
+   // all excluded regions.
+   using namespace ObjCryst;
+   Crystal c1 = MakePbso4Crystal();
+   Crystal c2(5.64, 5.64, 5.64, "Fm-3m");
+   auto* na = new ScatteringPowerAtom("Na", "Na", 1.0);
+   auto* cl = new ScatteringPowerAtom("Cl", "Cl", 1.0);
+   c2.AddScatteringPower(na);
+   c2.AddScatteringPower(cl);
+   c2.AddScatterer(new Atom(0, 0, 0, "Na1", na, 1.));
+   c2.AddScatterer(new Atom(.5, .5, .5, "Cl1", cl, 1.));
+
+   PowderPattern p;
+   p.SetRadiationType(RAD_XRAY);
+   p.SetWavelength("CuA1");
+   p.SetPowderPatternPar(10 * DEG2RAD, 0.02 * DEG2RAD, 4000);
+   CrystVector_REAL obs(4000);
+   obs = 1;
+   p.SetPowderPatternObs(obs);
+
+   auto* phase1 = new PowderPatternDiffraction;
+   phase1->SetCrystal(c1);
+   phase1->SetReflectionProfilePar(PROFILE_PSEUDO_VOIGT, .03 * DEG2RAD * DEG2RAD, 0, 0, 0.3, 0);
+   p.AddPowderPatternComponent(*phase1);
+   auto* phase2 = new PowderPatternDiffraction;
+   phase2->SetCrystal(c2);
+   phase2->SetReflectionProfilePar(PROFILE_PSEUDO_VOIGT, .03 * DEG2RAD * DEG2RAD, 0, 0, 0.3, 0);
+   p.AddPowderPatternComponent(*phase2);
+   p.Prepare();
+
+   // Observed pattern = 2 x phase1 + 3 x phase2
+   p.SetScaleFactor(0, 2);
+   p.SetScaleFactor(1, 3);
+   obs = p.GetPowderPatternCalc();
+   p.SetPowderPatternObs(obs);
+
+   // More excluded regions than phases, each covering strong peaks
+   p.AddExcludedRegion(25 * DEG2RAD, 35 * DEG2RAD);
+   p.AddExcludedRegion(44 * DEG2RAD, 47 * DEG2RAD);
+   p.AddExcludedRegion(55 * DEG2RAD, 58 * DEG2RAD);
+
+   p.SetScaleFactor(0, 1);
+   p.SetScaleFactor(1, 1);
+   p.FitScaleFactorForRw();
+   CheckNearAbsRel(p.GetScaleFactor(0), 2, 1e-6, 1e-4, "FitScaleFactorForRw scale factor, phase 1");
+   CheckNearAbsRel(p.GetScaleFactor(1), 3, 1e-6, 1e-4, "FitScaleFactorForRw scale factor, phase 2");
+
+   p.SetScaleFactor(0, 1);
+   p.SetScaleFactor(1, 1);
+   p.FitScaleFactorForR();
+   CheckNearAbsRel(p.GetScaleFactor(0), 2, 1e-6, 1e-4, "FitScaleFactorForR scale factor, phase 1");
+   CheckNearAbsRel(p.GetScaleFactor(1), 3, 1e-6, 1e-4, "FitScaleFactorForR scale factor, phase 2");
+}
+
 void TestPowderPatternDiffractionMuRAbsorption()
 {
    using namespace ObjCryst;
@@ -1565,6 +1625,7 @@ int main(int argc, char* argv[])
    else if(testName == "powderpattern-component-copy") TestPowderPatternComponentCopy();
    else if(testName == "powderpattern-component-xml-reload") TestPowderPatternComponentXMLReload();
    else if(testName == "powderpattern-fit-scale-begin-optimization") TestPowderPatternFitScaleBeginOptimization();
+   else if(testName == "powderpattern-fit-scale-excluded-regions") TestPowderPatternFitScaleExcludedRegionsMultiPhase();
    else if(testName == "powderpattern-diffraction-mur") TestPowderPatternDiffractionMuRAbsorption();
    else if(testName == "powderpattern-linear-polar-rate") TestPowderPatternLinearPolarRateRecalc();
    else if(testName == "powderpattern-texture-march-dollase") TestPowderPatternTextureMarchDollaseRecalc();
