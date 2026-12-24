@@ -38,7 +38,9 @@ Suggested effort, for any agent family:
 | Diffraction data keep their Crystal | ownership/17-scattering-crystal | #141 | `fc739d1`; 138 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
 | Optimizers and least squares keep the refined objects | ownership/18-optimizers | #142 | `fd13b35`; 143 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
 | Old release hooks removed, last raw pointers | ownership/19-legacy-hooks | #143 | `c505140`; 144 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
-| pyobjcryst bindings on the shared counter | intrusive/02-shared-counter, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#4](https://github.com/vincefn/pyobjcryst/pull/4) | `c3c4d99`, with ObjCryst `c505140`; 248 tests pass ordinary and ASan/UBSan, 0 leaks. Base `refactor/intrusive-ownership` of the fork. GitHub CI pending at publication. |
+| pyobjcryst bindings on the shared counter | intrusive/02-shared-counter, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#4](https://github.com/vincefn/pyobjcryst/pull/4) | `c31084c`, with ObjCryst `c505140`; 249 tests pass ordinary and ASan/UBSan on macOS, and ordinary on Linux with Python 3.15 (GitHub). Its CI job fails afterwards, as the fork has no Codecov token. 0 leaks. Base `refactor/intrusive-ownership` of the fork. |
+| C++ migration guide | ownership/20-migration-guide | #144 | `3c1f162`; documentation, and two comments in `IO.h`. GitHub CI pending at publication. |
+| Python compatibility report | intrusive/03-compatibility, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#5](https://github.com/vincefn/pyobjcryst/pull/5) | `38a069f`; documentation. GitHub CI pending at publication. |
 
 Issue #107 is the master public tracker, and this file is the durable detailed implementation log. All PRs are drafts, stacked so that each can be reviewed independently; the rows above are in dependency/merge order. Their destination is this integration branch, not master. Master was merged at `8f972e3` in #136; merge later master changes the same way, as their own checkpoint. From #136 on, commits are pushed with git, so local and remote IDs are the same.
 
@@ -63,9 +65,9 @@ The persistent workspace uses a shared Git repository with separate worktrees. L
 1. Molecule and ZScatterer native integration validated; GUI and Python paths remain.
 2. Early invalidation added at the audited Crystal/Atom/Scatterer, UnitCell, Radiation/ScatteringData, and ScatteringPower levels, with regression coverage. PowderPattern scale slots are now stable and detached descriptors invalidate correctly; background reload fixed. Continue derived-storage audit as new ownership edges land.
 3. PowderPattern profile and Le Bail ownership complete; checked UnitCell remains borrowed until explicit root adoption. Owning XML with approved external dependencies and owning CIF factories complete. [Explicit Fox root adoption](fox-root-ownership-design.md) is done for the command-line version (#139) and the GUI (#140). ScatteringData->Crystal edge done (#141). Optimizers, LSQ and recursive caches done (#142). Legacy release/deletion hooks removed (#143).
-4. Production nanobind migration done, with leak, identity and lifetime tests (vincefn/pyobjcryst#4). Only tested on macOS arm64 with Python 3.12.
+4. Production nanobind migration done, with leak, identity and lifetime tests (vincefn/pyobjcryst#4). Tested on macOS arm64 (Python 3.12) and Linux x86-64 (Python 3.15).
 5. Cross-platform non-GUI CI passed through #143. Fox CI initially failed at molecule-editor const/copy callsites (workflow 51427527241), fixed by #129; #129–#143 pass all Fox/non-GUI CI jobs. Fox/wxCryst build and interactive event/thread/queued destruction testing, not just Fox-nogui; scientific regression and performance checks across the full integrated branch.
-6. C++ migration guide, Python compatibility report, final review.
+6. C++ migration guide (#144) and Python compatibility report (vincefn/pyobjcryst#5) written. Final review remains.
 
 Strict ASan/UBSan checks here use `ASAN_OPTIONS=detect_leaks=0` (LSan unsupported in this sandbox); the final validation must include leak-capable infrastructure. Clean all affected Fox objects when switching build flags; mixed SSE/sanitized builds caused a false failure. Keep top-level make targets sequential because Fox-nogui must finish before the CLI regression.
 
@@ -215,7 +217,7 @@ Changes for Python users, for the compatibility report:
 
 Results, macOS arm64, Python 3.12:
 
-- 248 tests pass, 224 existing and 24 new, ordinary and ASan/UBSan, without any sanitizer report. 4 existing tests were changed: 3 for the new exception, 1 for the copy of an `Atom`.
+- 249 tests pass, 224 existing and 25 new, ordinary and ASan/UBSan, without any sanitizer report. 4 existing tests were changed: 3 for the new exception, 1 for the copy of an `Atom`.
 - `leaks` on one script (molecules, CIF, XML, powder patterns, LSQ, Monte-Carlo): 22771 leaks with the previous bindings, 0 now. Memory is stable in repeated runs.
 
 Sanitized runs: the ASan library of the conda clang 21 hangs on this macOS, even for an empty program. Build with `/usr/bin/clang++`, preload its library with `DYLD_INSERT_LIBRARIES`, and use `strip_env=0` for the tests which start another Python.
@@ -226,13 +228,21 @@ Left open:
 - `ZScatterer.AddAtom()` refuses any `ScatteringPowerAtom`: older bug of the nanobind bindings.
 - `wrap_boost_*` helpers of the global registries fail for objects of XML files (`MethodType` not defined, `_plot_fig` missing): older bug.
 
+## Guides (#144, vincefn/pyobjcryst#5)
+
+- C++: `ObjCryst/doc/migration/intrusive-ownership.md`, from a comparison of all headers between `master` and #143. Its 5 complete examples compile and run with ASan.
+- Python: `docs/source/ownership-compatibility.rst` in pyobjcryst. All statements on the parents were measured with the previous and new bindings, each in its own process.
+- Testing a downstream refinement package showed a bug, fixed in vincefn/pyobjcryst#4: the parameters of `LSQ.GetCompiledRefinedObj()` are C++ proxies, and were given to Python as `Restraint`. The pyobjcryst tests did not cover it.
+- The same package has 3 failing tests, and one failing function, for one reason: `make_pattern().get_crystalline_components()` is used after the pattern was deleted. Fit results, time and memory are the same.
+
+**Open decision:** should a part keep its parent in Python, as with the previous bindings? A plain `keep_alive` makes a cycle which is never released. It would need the garbage collector support of nanobind (`tp_traverse`, `tp_clear`), so these objects would be released later, by the collector. Not tried yet.
+
 ## Next checkpoint: 21, full validation
 
-- Check the CI of vincefn/pyobjcryst#4.
-- Linux: LeakSanitizer on the C++ tests and on Fox-nogui, then the pyobjcryst tests.
+- First the open decision above.
+- Linux: LeakSanitizer on the C++ tests and on Fox-nogui, then on the pyobjcryst tests.
 - Windows and other Python versions for pyobjcryst.
 - Scientific results and speed compared with master.
-- Then the C++ migration guide and the Python compatibility report.
 
 No worker or task is in progress, and nothing is unpublished.
 
