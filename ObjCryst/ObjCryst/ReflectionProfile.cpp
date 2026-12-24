@@ -1286,8 +1286,7 @@ mGaussianSigma1(7.0),
 mGaussianSigma2(0.0),
 mLorentzianGamma0(0.0),
 mLorentzianGamma1(0.0),
-mLorentzianGamma2(0.414),
-mpCell(0)
+mLorentzianGamma2(0.414)
 {
    VFN_DEBUG_MESSAGE("ReflectionProfileDoubleExponentialPseudoVoigt::ReflectionProfileDoubleExponentialPseudoVoigt()",10)
    this->InitParameters();
@@ -1306,7 +1305,7 @@ mGaussianSigma2(0.0),
 mLorentzianGamma0(0.0),
 mLorentzianGamma1(0.0),
 mLorentzianGamma2(0.414),
-mpCell(&cell)
+mpCell(&cell),mCellLifetime(cell.mProfileContext)
 {
    VFN_DEBUG_MESSAGE("ReflectionProfileDoubleExponentialPseudoVoigt::ReflectionProfileDoubleExponentialPseudoVoigt()",10)
    this->InitParameters();
@@ -1325,7 +1324,7 @@ mGaussianSigma2(old.mGaussianSigma2),
 mLorentzianGamma0(old.mLorentzianGamma0),
 mLorentzianGamma1(old.mLorentzianGamma1),
 mLorentzianGamma2(old.mLorentzianGamma2),
-mpCell(old.mpCell)
+mpCell(old.mpCell),mCellLifetime(old.mCellLifetime)
 {
    VFN_DEBUG_MESSAGE("ReflectionProfileDoubleExponentialPseudoVoigt::ReflectionProfileDoubleExponentialPseudoVoigt()",10)
    this->InitParameters();
@@ -1361,10 +1360,10 @@ CrystVector_REAL ReflectionProfileDoubleExponentialPseudoVoigt
 {
    VFN_DEBUG_ENTRY("ReflectionProfileDoubleExponentialPseudoVoigt::GetProfile()",4)
    REAL dcenter=0;
-   if(mpCell!=0)
+   if(const UnitCell *cell = this->GetUnitCell())
    {
       REAL hh=h,kk=k,ll=l;// orthonormal coordinates in reciprocal space
-      mpCell->MillerToOrthonormalCoords(hh,kk,ll);
+      cell->MillerToOrthonormalCoords(hh,kk,ll);
       dcenter=1.0/sqrt(hh*hh+kk*kk+ll*ll);//d_hkl, in Angstroems
    }
    const REAL alpha=mInstrumentAlpha0+mInstrumentAlpha1/dcenter;
@@ -1482,11 +1481,11 @@ REAL ReflectionProfileDoubleExponentialPseudoVoigt
 {
    VFN_DEBUG_ENTRY("ReflectionProfileDoubleExponentialPseudoVoigt::GetFullProfileWidth()",5)
    REAL dcenter=0;
-   if(mpCell!=0)
+   if(const UnitCell *cell = this->GetUnitCell())
    {
       REAL hh=h,kk=k,ll=l;// orthonormal coordinates in reciprocal space
-      VFN_DEBUG_MESSAGE("ReflectionProfileDoubleExponentialPseudoVoigt::GetFullProfileWidth(),"<<dcenter<<","<<mpCell->GetName(),5)
-      mpCell->MillerToOrthonormalCoords(hh,kk,ll);
+      VFN_DEBUG_MESSAGE("ReflectionProfileDoubleExponentialPseudoVoigt::GetFullProfileWidth(),"<<dcenter<<","<<cell->GetName(),5)
+      cell->MillerToOrthonormalCoords(hh,kk,ll);
       VFN_DEBUG_MESSAGE("ReflectionProfileDoubleExponentialPseudoVoigt::GetFullProfileWidth(),"<<dcenter,5)
       dcenter=sqrt(hh*hh+kk*kk+ll*ll);//1/d
    }
@@ -1625,6 +1624,15 @@ void ReflectionProfileDoubleExponentialPseudoVoigt::SetUnitCell(const UnitCell &
 {
    VFN_DEBUG_MESSAGE("ReflectionProfileDoubleExponentialPseudoVoigt::SetUnitCell()",10)
    mpCell=&cell;
+   mCellLifetime=cell.mProfileContext;
+   mClockMaster.Click();
+}
+
+const UnitCell* ReflectionProfileDoubleExponentialPseudoVoigt::GetUnitCell() const
+{
+   if(mpCell && mCellLifetime.expired())
+      throw ObjCrystException("Double-exponential pseudo-Voigt profile: unit cell has expired");
+   return mpCell;
 }
 
 void ReflectionProfileDoubleExponentialPseudoVoigt

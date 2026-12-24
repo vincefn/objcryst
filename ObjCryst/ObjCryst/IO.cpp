@@ -1868,7 +1868,7 @@ void PowderPatternDiffraction::XMLOutput(ostream &os,int indent)const
       os<<t<<endl;
    }
 
-   if(mpReflectionProfile!=0) mpReflectionProfile->XMLOutput(os,indent);
+   mpReflectionProfile->XMLOutput(os,indent);
 
    this->GetPar(&mGlobalBiso).XMLOutput(os,"globalBiso",indent);
    this->GetPar(&m2ThetaPhaseFlatDetDispRatio).XMLOutput(os,"2ThetaFlatDetDispRatioPhase",indent);
@@ -1902,7 +1902,7 @@ void PowderPatternDiffraction::XMLOutput(ostream &os,int indent)const
       os <<tag2<<endl;
    }
    #else
-   if(mpLeBailData!=0) mpLeBailData->XMLOutput(os,indent);
+   if(mpLeBailData) mpLeBailData->XMLOutput(os,indent);
    #endif
 
    indent--;
@@ -2054,58 +2054,29 @@ void PowderPatternDiffraction::XMLInput(istream &is,const XMLCrystTag &tagg)
       }
       if("ReflectionProfilePseudoVoigt"==tag.GetName())
       {
-         if(mpReflectionProfile==0)
-         {
-            mpReflectionProfile=new ReflectionProfilePseudoVoigt;
-         }
-         else
-            if(mpReflectionProfile->GetClassName()!="ReflectionProfilePseudoVoigt")
-            {
-               this->SetProfile(new ReflectionProfilePseudoVoigt);
-            }
+         if(mpReflectionProfile->GetClassName()!="ReflectionProfilePseudoVoigt")
+            this->SetProfile(new ReflectionProfilePseudoVoigt);
          mpReflectionProfile->XMLInput(is,tag);
          continue;
       }
       if("ReflectionProfilePseudoVoigtTCH"==tag.GetName())
       {
-         if(mpReflectionProfile==0)
-         {
-            mpReflectionProfile=new ReflectionProfilePseudoVoigtTCH;
-         }
-         else
-            if(mpReflectionProfile->GetClassName()!="ReflectionProfilePseudoVoigtTCH")
-            {
-               this->SetProfile(new ReflectionProfilePseudoVoigtTCH);
-            }
+         if(mpReflectionProfile->GetClassName()!="ReflectionProfilePseudoVoigtTCH")
+            this->SetProfile(new ReflectionProfilePseudoVoigtTCH);
          mpReflectionProfile->XMLInput(is,tag);
          continue;
       }
       if("ReflectionProfilePseudoVoigtAnisotropic"==tag.GetName())
       {
-         if(mpReflectionProfile==0)
-         {
-            mpReflectionProfile=new ReflectionProfilePseudoVoigtAnisotropic;
-         }
-         else
-            if(mpReflectionProfile->GetClassName()!="ReflectionProfilePseudoVoigtAnisotropic")
-            {
-               this->SetProfile(new ReflectionProfilePseudoVoigtAnisotropic);
-            }
+         if(mpReflectionProfile->GetClassName()!="ReflectionProfilePseudoVoigtAnisotropic")
+            this->SetProfile(new ReflectionProfilePseudoVoigtAnisotropic);
          mpReflectionProfile->XMLInput(is,tag);
          continue;
       }
       if("ReflectionProfileDoubleExponentialPseudoVoigt"==tag.GetName())
       {
-         if(mpReflectionProfile==0)
-         {
-            mpReflectionProfile
-               =new ReflectionProfileDoubleExponentialPseudoVoigt(this->GetCrystal());
-         }
-         else
-            if(mpReflectionProfile->GetClassName()!="ReflectionProfileDoubleExponentialPseudoVoigt")
-            {
-               this->SetProfile(new ReflectionProfileDoubleExponentialPseudoVoigt(this->GetCrystal()));
-            }
+         if(mpReflectionProfile->GetClassName()!="ReflectionProfileDoubleExponentialPseudoVoigt")
+            this->SetProfile(new ReflectionProfileDoubleExponentialPseudoVoigt(this->GetCrystal()));
          mpReflectionProfile->XMLInput(is,tag);
          continue;
       }
@@ -2137,7 +2108,7 @@ void PowderPatternDiffraction::XMLInput(istream &is,const XMLCrystTag &tagg)
          sigma.resizeAndPreserve(nbrefl);
          sigma=1;
 
-         if(mpLeBailData==0)  mpLeBailData=new DiffractionDataSingleCrystal(this->GetCrystal(),false);
+         if(!mpLeBailData)  mpLeBailData=make_ref<DiffractionDataSingleCrystal>(this->GetCrystal(),false);
 
          mpLeBailData->SetHklIobs(h,k,l,iobs,sigma);
          mpLeBailData->SetWavelength(this->GetRadiation().GetWavelength()(0));
@@ -2154,7 +2125,7 @@ void PowderPatternDiffraction::XMLInput(istream &is,const XMLCrystTag &tagg)
       }
       if("DiffractionDataSingleCrystal"==tag.GetName())
       {// Le Bail data
-         if(mpLeBailData==0) mpLeBailData=new DiffractionDataSingleCrystal(this->GetCrystal(),false);
+         if(!mpLeBailData) mpLeBailData=make_ref<DiffractionDataSingleCrystal>(this->GetCrystal(),false);
          mpLeBailData->XMLInput(is,tag);
       }
       if("FrozenLatticePar"==tag.GetName())
