@@ -59,6 +59,9 @@ class [[nodiscard]] LoadedObjects
       std::vector<std::unique_ptr<OptimizationObj>> mOptimizerRoots;
       friend LoadedObjects XMLCrystFileLoadOwnedObjects(
          std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots);
+      friend LoadedObjects CreateOwnedPowderPatternsFromCIF(CIF &cif);
+      friend LoadedObjects CreateOwnedSingleCrystalDataFromCIF(
+         CIF &cif, const std::vector<ref<RefinableObj>> &approvedRoots);
       friend LoadedObjects CreateOwnedCrystalsFromCIF(
          CIF &cif, const bool verbose, const bool checkSymAsXYZ,
          const bool oneScatteringPowerPerElement, const bool connectAtoms,

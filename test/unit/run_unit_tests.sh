@@ -76,6 +76,8 @@ run_test "unit::cif-truncated-values" "$SCRIPT_DIR/api_cif" "cif-truncated-value
 run_test "unit::cif-owned-crystals" "$SCRIPT_DIR/api_cif" "cif-owned-crystals"
 run_test "unit::cif-owned-crystals-failure" "$SCRIPT_DIR/api_cif" "cif-owned-crystals-failure"
 run_test "unit::cif-multiple-legacy-crystals" "$SCRIPT_DIR/api_cif" "cif-multiple-legacy-crystals"
+run_test "unit::cif-owned-powder-patterns" "$SCRIPT_DIR/api_cif" "cif-owned-powder-patterns"
+run_test "unit::cif-owned-single-crystal-data" "$SCRIPT_DIR/api_cif" "cif-owned-single-crystal-data"
 run_test "unit::cif-symop-origin" "$SCRIPT_DIR/api_cif" "cif-symop-origin"
 run_test "unit::spacegroup-nonstandard-origin" "$SCRIPT_DIR/api_cif" "spacegroup-nonstandard-origin"
 

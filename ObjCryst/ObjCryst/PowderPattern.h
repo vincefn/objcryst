@@ -925,9 +925,11 @@ class PowderPattern : public RefinableObj
          * \warning : partial support (only CONST-constant wavelength- data so far)
          */
          void ImportPowderPatternGSAS(const string &fileName);
-         /** Import CIF powder pattern data.
+         /** Import CIF powder pattern data. If there are several patterns, the last one is used.
          */
          void ImportPowderPatternCIF(const CIF &cif);
+         /// Import the powder pattern data from a single CIF data block.
+         void ImportPowderPatternCIFBlock(const CIFData &data);
          /** \brief Set observed powder pattern from vector array.
          *
          * Note: powder pattern parameters must have been set before calling this function,
@@ -1215,6 +1217,7 @@ class PowderPattern : public RefinableObj
       explicit PowderPattern(detail::StagedRoot);
       friend LoadedObjects XMLCrystFileLoadOwnedObjects(
          std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots);
+      friend LoadedObjects CreateOwnedPowderPatternsFromCIF(CIF &cif);
       friend class PowderPatternComponent;
       std::shared_ptr<const int> mComponentContext = std::make_shared<const int>(0);
       std::map<PowderPatternComponent*, ref<PowderPatternComponent>> mOwnedComponents;
