@@ -492,7 +492,7 @@ void PowderPatternBackground::OptimizeBayesianBackground()
    TAU_PROFILE("PowderPatternBackground::OptimizeBayesianBackground()","void ()",TAU_DEFAULT);
    PowderPatternBackgroundBayesianMinimiser min(*this);
    SimplexObj simplex("Simplex Test");
-   simplex.AddRefinableObj(min);
+   simplex.BorrowRefinableObj(min);
 
    long nbcycle;
    REAL llk=simplex.GetLogLikelihood();
@@ -520,7 +520,7 @@ void PowderPatternBackground::OptimizeBayesianBackground()
    }
 
    LSQNumObj lsq;
-   lsq.SetRefinedObj(min,0,true,true);
+   lsq.BorrowRefinedObj(min,0,true,true);
    lsq.PrepareRefParList(true);
    lsq.SetParIsUsed(gpRefParTypeScattDataBackground,true);
    try {lsq.Refine(10,true,false);}

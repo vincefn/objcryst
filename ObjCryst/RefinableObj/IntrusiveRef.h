@@ -78,6 +78,8 @@ class IntrusiveBase
       bool dec_ref() const noexcept { return mCounter.dec_ref(); }
       size_t ref_count() const noexcept { return mCounter.ref_count(); }
       PyObject* self_py() const noexcept { return mCounter.self_py(); }
+      /// False for a stack or embedded object, which must never be stored in a ref.
+      bool has_owner() const noexcept { return (this->ref_count()>0)||(this->self_py()!=nullptr); }
       void set_self_py(PyObject* self) noexcept { mCounter.set_self_py(self); }
       virtual ~IntrusiveBase() { assert(ref_count()==0); }
 
