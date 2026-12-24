@@ -1728,7 +1728,7 @@ class TestCrystalThread: public wxThread
             mpCryst->BeginGlobalOptRandomMove();
             mpCryst->GlobalOptRandomMove(0.05,gpRefParTypeObjCryst);
             wxMilliSleep(1);// Slow down display for simple structures
-            if((chrono.seconds()-dt0)>0.05) {mpCryst->UpdateDisplay();dt0=chrono.seconds();}
+            if((chrono.seconds()-dt0)>0.05) {WXUpdateDisplayFromThread(mpCryst);dt0=chrono.seconds();}
          }
          mpCryst->EndOptimization();
          return NULL;

@@ -1984,7 +1984,7 @@ public:
 
          // Display
          wxMilliSleep(1);// Slow down display for simple structures
-         if((chrono.seconds()-dt0)>0.05) {mpCrystal->UpdateDisplay();dt0=chrono.seconds();}
+         if((chrono.seconds()-dt0)>0.05) {WXUpdateDisplayFromThread(mpCrystal);dt0=chrono.seconds();}
       }
       return NULL;
    };
