@@ -1354,6 +1354,7 @@ public:
    /** Constructor
    *
    * \param pd: the PowderPatternDiffraction for which we are trying to find the spacegroup.
+   * It is kept alive by this object, and must have an owner (e.g. a PowderPattern).
    */
    SpaceGroupExplorer(PowderPatternDiffraction *pd);
    /** Run test on a single spacegroup
@@ -1416,7 +1417,7 @@ private:
    /// have not been initialised and the spaceroup is not P1, zero is returned.
    REAL GetP1IntegratedGoF();
    /// PwderPatternDiffraction for which we explore the spacegroups
-   PowderPatternDiffraction *mpDiff;
+   ref<PowderPatternDiffraction> mpDiff;
    /// Min and max of intervals for integration domains, for the P1 specegroup. This is
    /// used to compute a normalised integrated goodness of fit using the same intervals
    CrystVector_REAL mP1IntegratedProfileMin,mP1IntegratedProfileMax;

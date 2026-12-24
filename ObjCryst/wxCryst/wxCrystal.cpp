@@ -1736,10 +1736,11 @@ class TestCrystalThread: public wxThread
       virtual void OnExit()
       {
          cout <<endl<<"Exiting refinement thread "<<endl<<endl;
+         WXReleaseInMainThread(mpCryst);
       };
    private:
-      /// The molecule to randomly
-      Crystal *mpCryst;
+      /// The crystal to move randomly, kept alive if the project is closed before the end
+      ref<Crystal> mpCryst;
       /// Test duration
       float mSeconds;
 };

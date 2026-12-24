@@ -1877,7 +1877,7 @@ class MoleculeMDTestThread: public wxThread
 {
 public:
    MoleculeMDTestThread(Molecule  &mol,float seconds):
-   wxThread(wxTHREAD_DETACHED),mpMolecule(&mol),mSeconds(seconds){};
+   wxThread(wxTHREAD_DETACHED),mpMolecule(&mol),mpCrystal(&(mol.GetCrystal())),mSeconds(seconds){};
    virtual void *Entry()
    {
       cout<<endl<<"Entering refinement thread "<<endl<<endl;
@@ -1885,7 +1885,7 @@ public:
       Chronometer chrono;
       float dt0=chrono.seconds();
       unsigned long ct=0;
-      while(chrono.seconds()<30)
+      while((chrono.seconds()<30) && mpMolecule->HasCrystal())
       {
          cout<<"MD Test, cycle #"<<ct++<<endl;
          // Use Same procedure as in Molecule::GLobalOptRandomMove
@@ -1984,17 +1984,20 @@ public:
 
          // Display
          wxMilliSleep(1);// Slow down display for simple structures
-         if((chrono.seconds()-dt0)>0.05) {mpMolecule->GetCrystal().UpdateDisplay();dt0=chrono.seconds();}
+         if((chrono.seconds()-dt0)>0.05) {mpCrystal->UpdateDisplay();dt0=chrono.seconds();}
       }
       return NULL;
    };
    virtual void OnExit()
    {
       cout <<endl<<"Exiting refinement thread "<<endl<<endl;
+      WXReleaseInMainThread(mpMolecule);
+      WXReleaseInMainThread(mpCrystal);
    };
 private:
-   /// The molecule to randomly
-   Molecule *mpMolecule;
+   /// The molecule to move randomly, and its crystal. Kept alive if they are removed before the end
+   ref<Molecule> mpMolecule;
+   ref<Crystal> mpCrystal;
    /// Test duration
    float mSeconds;
 };

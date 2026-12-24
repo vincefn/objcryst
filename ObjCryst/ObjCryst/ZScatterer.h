@@ -467,7 +467,7 @@ class ZScatterer: public Scatterer
       mutable CrystVector_REAL mXCoord,mYCoord,mZCoord;
       /// Last time the cartesian coordinates were computed
       mutable RefinableObjClock mClockCoord;
-      ZMoveMinimizer *mpZMoveMinimizer;
+      std::unique_ptr<ZMoveMinimizer> mpZMoveMinimizer;
    #ifdef __WX__CRYST__
    public:
       virtual WXCrystObjBasic* WXCreate(wxWindow*);

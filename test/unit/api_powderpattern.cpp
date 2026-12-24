@@ -1598,14 +1598,6 @@ void TestPowderGroundTruthNeutronPseudoVoigtLorentzian()
                                         kPowderGroundTruthAbsTol, kPowderGroundTruthRelTol);
 }
 
-int gNbReleasedPar = 0;
-
-bool CountReleasedPar(ObjCryst::RefinablePar*)
-{
-   ++gNbReleasedPar;
-   return false;
-}
-
 void TestPowderPatternProfileOwnership()
 {
    using namespace ObjCryst;
@@ -1638,29 +1630,37 @@ void TestPowderPatternProfileOwnership()
    CheckNearAbs(replacement->GetPar("W").GetValue(),.00004,1e-10,"Retained profile parameters must remain usable");
 }
 
-void TestPowderPatternReleaseHook()
+void TestSpaceGroupExplorerKeepsPhase()
 {
    using namespace ObjCryst;
-   gNbReleasedPar = 0;
-   SetReleaseObjHook(&CountReleasedPar);
+   bool rejected = false;
+   try { SpaceGroupExplorer explorer(nullptr); } catch(const ObjCrystException&) { rejected = true; }
+   Check(rejected, "SpaceGroupExplorer should reject a null phase");
+   rejected = false;
    {
-      PowderPatternBackground bg;
-      CrystVector_REAL x(2), y(2);
-      x(0) = 0;
-      x(1) = 8.0 * DEG2RAD;
-      y = 5;
-      bg.SetInterpPoints(x, y);
-      const int nbPar0 = gNbReleasedPar;
-      x.resize(3);
-      y.resize(3);
-      x(0) = 0;
-      x(1) = 4.0 * DEG2RAD;
-      x(2) = 8.0 * DEG2RAD;
-      y = 6;
-      bg.SetInterpPoints(x, y);
-      Check(gNbReleasedPar == nbPar0, "Intrusive parameter memberships bypass the legacy release hook");
+      PowderPatternDiffraction local;
+      try { SpaceGroupExplorer explorer(&local); } catch(const ObjCrystException&) { rejected = true; }
    }
-   SetReleaseObjHook(RefinableParReleaseHook(0));
+   Check(rejected, "SpaceGroupExplorer should reject a phase without owner");
+
+   const auto pattern = make_ref<PowderPattern>();
+   const auto crystal = MakePbso4Crystal();
+   auto* phase = new PowderPatternDiffraction;
+   phase->SetCrystal(*crystal);
+   pattern->AddPowderPatternComponent(*phase);
+   const std::string spaceGroup = crystal->GetSpaceGroup().GetName();
+   const long nbObj = gRefinableObjRegistry.GetNb();
+   {
+      SpaceGroupExplorer explorer(phase);
+      pattern->RemovePowderPatternComponent(*phase);
+      Check(phase->ref_count() == 1 && phase->GetCrystal().GetName() == crystal->GetName(),
+            "A removed phase should be kept alive by the SpaceGroupExplorer");
+      rejected = false;
+      try { explorer.Run("P1"); } catch(const ObjCrystException&) { rejected = true; }
+      Check(rejected, "Exploring space groups for a removed phase should fail with an exception");
+      Check(crystal->GetSpaceGroup().GetName() == spaceGroup, "A failed exploration should not change the crystal");
+   }
+   Check(gRefinableObjRegistry.GetNb() < nbObj, "The phase should be released with the SpaceGroupExplorer");
 }
 
 } // namespace
@@ -1696,7 +1696,7 @@ int main(int argc, char* argv[])
    else if(testName == "reflectionprofile-cell-lifetime") TestReflectionProfileCellLifetime();
    else if(testName == "powderpattern-crystal-lifetime") TestPowderCrystalLifetime();
    else if(testName == "powderpattern-lebail-ownership-xml") TestPowderLeBailOwnershipAndXML();
-   else if(testName == "powderpattern-release-hook") TestPowderPatternReleaseHook();
+   else if(testName == "spacegroup-explorer-keeps-phase") TestSpaceGroupExplorerKeepsPhase();
    else if(testName == "powderpattern-diffraction-lebail-fhklobs") TestPowderPatternDiffractionLeBailFhklObsSq();
    else if(testName == "powderpattern-diffraction-fhklobs-recalc") TestPowderPatternDiffractionSetFhklObsSqRecalc();
    else if(testName == "powderpattern-diffraction-fhklobs-invalid") TestPowderPatternDiffractionSetFhklObsSqInvalid();

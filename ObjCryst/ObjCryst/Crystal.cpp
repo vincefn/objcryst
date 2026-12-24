@@ -163,7 +163,7 @@ void Crystal::AddScatterer(Scatterer *scatt)
    VFN_DEBUG_EXIT("Crystal::AddScatterer(&scatt):Finished",5)
 }
 
-void Crystal::RemoveScatterer(Scatterer *scatt, const bool /*del*/)
+void Crystal::RemoveScatterer(Scatterer *scatt)
 {
    VFN_DEBUG_MESSAGE("Crystal::RemoveScatterer(&scatt)",5)
    auto owned=mOwnedScatterers.find(scatt);
@@ -215,14 +215,14 @@ void Crystal::AddScatteringPower(ScatteringPower *scattPow)
    if(mOwnedScatteringPowers.count(scattPow)) return;
    mOwnedScatteringPowers.emplace(scattPow,ref<ScatteringPower>(scattPow));
    mScatteringPowerRegistry.RegisterManaged(*scattPow);
-   scattPow->RegisterClient(*this);//:TODO: Should register as (unique) 'owner'.
+   scattPow->RegisterClient(*this);
    this->AddSubRefObj(*scattPow);
    mClockMaster.AddChild(scattPow->GetClockMaster());
    mClockMaster.AddChild(scattPow->GetMaximumLikelihoodParClock());
    mMasterClockScatteringPower.AddChild(scattPow->GetClockMaster());
 }
 
-void Crystal::RemoveScatteringPower(ScatteringPower *scattPow, const bool /*del*/)
+void Crystal::RemoveScatteringPower(ScatteringPower *scattPow)
 {
    VFN_DEBUG_ENTRY("Crystal::RemoveScatteringPower()",2)
    auto owned=mOwnedScatteringPowers.find(scattPow);
@@ -2695,9 +2695,7 @@ void Crystal::CalcDistTable(const bool fast) const
    VFN_DEBUG_EXIT("Crystal::CalcDistTable()",4)
 }
 
-void Crystal::SetDeleteSubObjInDestructor(const bool b) {
-    mReuseScatteringPowers=!b;
-}
+void Crystal::SetReuseScatteringPowers(const bool reuse) {mReuseScatteringPowers=reuse;}
 
 #ifdef __WX__CRYST__
 WXCrystObjBasic* Crystal::WXCreate(wxWindow* parent)

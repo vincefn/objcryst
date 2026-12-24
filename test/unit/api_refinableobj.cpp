@@ -311,6 +311,33 @@ void TestLSQDerivAtLimit()
    CheckNearAbs(x.GetValue(), 0., 0., "Value clamped to the lower limit");
 }
 
+class ConstantRestraint: public ObjCryst::Restraint
+{
+   public:
+      REAL GetLogLikelihood() const override { return 2; }
+};
+
+void TestRestraintLifetime()
+{
+   using namespace ObjCryst;
+   auto restraint=make_ref<ConstantRestraint>();
+   auto* borrowed=restraint.get();
+   RefinableObj obj;
+   obj.AddRestraint(borrowed);
+   restraint.reset();
+   Check(borrowed->ref_count()==1,"A restraint should be kept alive by its object");
+   CheckNearAbs(obj.GetLogLikelihood(),2,1e-6,"Likelihood of the restraint");
+   restraint=borrowed;
+   obj.RemoveRestraint(borrowed);
+   Check(restraint->ref_count()==1,"A removed restraint should be released");
+   CheckNearAbs(obj.GetLogLikelihood(),0,1e-6,"Likelihood without restraint");
+
+   ConstantRestraint local;
+   bool rejected=false;
+   try { obj.AddRestraint(&local); } catch(const ObjCrystException&) { rejected=true; }
+   Check(rejected,"A restraint without owner should be rejected");
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -331,6 +358,7 @@ int main(int argc, char* argv[])
    else if(testName == "borrowed-parameter-lifetime") TestBorrowedParameterLifetime();
    else if(testName == "owned-parameter-lifetime") TestIndependentlyOwnedParameter();
    else if(testName == "lsq-deriv-at-limit") TestLSQDerivAtLimit();
+   else if(testName == "restraint-lifetime") TestRestraintLifetime();
    else
    {
       std::cerr << "Unknown test case: " << testName << std::endl;

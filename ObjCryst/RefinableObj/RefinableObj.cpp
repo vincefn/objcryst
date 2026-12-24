@@ -1055,47 +1055,6 @@ template<class T> void RefObjOption<T>::Init(const int nbChoice,
 }
 
 //######################################################################
-//    Release of sub-objects
-//######################################################################
-namespace
-{
-template<class T> struct ReleaseHookHolder
-{
-   static bool (*mpHook)(T*);
-};
-template<class T> bool (*ReleaseHookHolder<T>::mpHook)(T*)=0;
-
-template<class T> bool (*SetReleaseHook(bool (*hook)(T*)))(T*)
-{
-   bool (*old)(T*)=ReleaseHookHolder<T>::mpHook;
-   ReleaseHookHolder<T>::mpHook=hook;
-   return old;
-}
-
-template<class T> void ReleaseWithHook(T *obj)
-{
-   if(obj==0) return;
-   if((ReleaseHookHolder<T>::mpHook!=0) && ReleaseHookHolder<T>::mpHook(obj)) return;
-   delete obj;
-}
-
-// Used by ObjRegistry<T>::DeleteAll(): RefinableObj-derived objects are released
-// through ReleaseObj(), other types are simply deleted.
-template<class T> void RegistryReleaseObj(T *obj,std::true_type) {ReleaseObj(obj);}
-template<class T> void RegistryReleaseObj(T *obj,std::false_type) {delete obj;}
-}
-
-RefinableObjReleaseHook SetReleaseObjHook(RefinableObjReleaseHook hook)
-{return SetReleaseHook<RefinableObj>(hook);}
-
-RefinableParReleaseHook SetReleaseObjHook(RefinableParReleaseHook hook)
-{return SetReleaseHook<RefinablePar>(hook);}
-
-void ReleaseObj(RefinableObj *obj) {ReleaseWithHook(obj);}
-
-void ReleaseObj(RefinablePar *par) {ReleaseWithHook(par);}
-
-//######################################################################
 //    ObjRegistry
 //######################################################################
 #ifdef __WX__CRYST__
@@ -1249,20 +1208,6 @@ template<class T> void ObjRegistry<T>::DeRegisterAll()
    mvpRegistryList.clear();
    mListClock.Click();
    VFN_DEBUG_EXIT("ObjRegistry("<<mName<<")::DeRegisterAll():",5)
-}
-
-template<class T> void ObjRegistry<T>::DeleteAll()
-{
-   CheckMembershipMutation();
-   VFN_DEBUG_ENTRY("ObjRegistry("<<mName<<")::DeleteAll():",5)
-   vector<T*> reg=mvpRegistry;//mvpRegistry will be modified as objects are deleted, so use a copy
-   typename vector<T*>::iterator pos;
-   for(pos=reg.begin();pos!=reg.end();++pos)
-      RegistryReleaseObj(*pos,typename std::is_base_of<RefinableObj,T>::type());
-   mvpRegistry.clear();
-   mvpRegistryList.clear();
-   mListClock.Click();
-   VFN_DEBUG_EXIT("ObjRegistry("<<mName<<")::DeleteAll():",5)
 }
 
 template<class T> T& ObjRegistry<T>::GetObj(const unsigned int i)
@@ -1515,7 +1460,7 @@ RefinableObj::RefinableObj(const RefinableObj &old) {}
 /*
 RefinableObj::RefinableObj(const RefinableObj &old):
 mName(old.mName),mMaxNbRefPar(old.mMaxNbRefPar),mSavedValuesSetIsUsed(mMaxNbSavedSets),
-mOptimizationDepth(0),mDeleteRefParInDestructor(true)
+mOptimizationDepth(0)
 #ifdef __WX__CRYST__
 ,mpWXCrystObj(0)
 #endif
@@ -2174,10 +2119,10 @@ REAL RefinableObj::GetLogLikelihood()const
    }
    VFN_DEBUG_MESSAGE("RefinableObj::GetLogLikelihood()there are restraints...",2)
    REAL loglike=0;
-   vector< Restraint * >::const_iterator pos;
+   vector<ref<Restraint> >::const_iterator pos;
    for(pos=mvpRestraint.begin();pos!=mvpRestraint.end();pos++)
    {
-      VFN_DEBUG_MESSAGE("RefinableObj::GetLogLikelihood()Restraint: "<<*pos,2)
+      VFN_DEBUG_MESSAGE("RefinableObj::GetLogLikelihood()Restraint: "<<pos->get(),2)
       loglike+= (*pos)->GetLogLikelihood();
    }
    VFN_DEBUG_EXIT("RefinableObj::GetLogLikelihood()="<<loglike,3)
@@ -2318,39 +2263,33 @@ void RefinableObj::GetGeneGroup(const RefinableObj &obj,
       for(long j=0;j<this->GetNbPar();j++)
          if(&(obj.GetPar(i)) == &(this->GetPar(j))) groupIndex(i)= first++;
 }
-void RefinableObj::SetDeleteRefParInDestructor(const bool) {}
 
 const RefinableObjClock& RefinableObj::GetRefParListClock()const{return mRefParListClock;}
 
 REAL  RefinableObj::GetRestraintCost()const
 {
-   vector<Restraint*>::const_iterator pos;
-   REAL cost(0);
-   for(pos=mvpRestraint.begin();pos != mvpRestraint.end();++pos)
-      cost += (*pos)->GetLogLikelihood();
    return 0;
 }
 
 void RefinableObj::AddRestraint(Restraint *pNewRestraint)
 {
    VFN_DEBUG_MESSAGE("RefinableObj::AddRestraint(Restraint*)",2)
-   mvpRestraint.push_back(pNewRestraint);
+   if((pNewRestraint==0) || !pNewRestraint->has_owner())
+      throw ObjCrystException("RefinableObj::AddRestraint(): the restraint must be created with make_ref<>()");
+   mvpRestraint.emplace_back(pNewRestraint);
 }
 
-vector<Restraint*>::iterator RefinableObj::RemoveRestraint(Restraint *pRestraint)
+void RefinableObj::RemoveRestraint(Restraint *pRestraint)
 {
    VFN_DEBUG_MESSAGE("RefinableObj::RemoveRestraint(Restraint*)",2)
-   vector<Restraint*>::iterator pos=find(mvpRestraint.begin(),mvpRestraint.end(),pRestraint);
-   if(mvpRestraint.end() != pos)
-   {
-      return mvpRestraint.erase(pos);
-   }
+   vector<ref<Restraint> >::iterator pos=mvpRestraint.begin();
+   while((pos!=mvpRestraint.end()) && (pos->get()!=pRestraint)) ++pos;
+   if(pos!=mvpRestraint.end()) mvpRestraint.erase(pos);
    else
    {
       cout <<"RefinableObj::RemoveRestraint(..)"
            <<" Whoops... tried to remove a Restraint which does not exist..."<<endl;
    }
-   return pos;
 }
 
 void RefinableObj::TagNewBestConfig()const

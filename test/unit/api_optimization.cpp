@@ -691,6 +691,17 @@ void TestSelfRefinedObjects()
       }
       Check(z->ref_count() == nbZ, "ZScatterer should not be retained by its own optimizer");
 
+      // Deleted during an optimization, with its minimizer
+      const ObjCryst::ref<RefinablePar> par(&z->GetPar(0L));
+      z->BeginOptimization();
+      for(int i = 0; i < 1000; ++i)
+      {
+         z->BeginGlobalOptRandomMove();
+         z->GlobalOptRandomMove(1, gpRefParTypeScattConform);
+      }
+      crystal->RemoveScatterer(z);
+      Check(par->ref_count() == 1, "The minimizer of a ZScatterer should be deleted with it");
+
       const auto pattern = MakePbso4Pattern();
       auto& background = dynamic_cast<PowderPatternBackground&>(pattern->GetPowderPatternComponent(0));
       background.UnFixAllPar();

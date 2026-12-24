@@ -62,7 +62,7 @@ void TestCrystalScattererManagement()
    Crystal& c = *cOwner;
    const long nbBefore = c.GetNbScatterer();
    Scatterer& toRemove = const_cast<Scatterer&>(c.GetScatt("O3"));
-   c.RemoveScatterer(&toRemove, true);
+   c.RemoveScatterer(&toRemove);
    Check(c.GetNbScatterer() == nbBefore - 1, "Crystal::RemoveScatterer should decrement scatterer count");
 
    const CrystMatrix_REAL distTable = c.GetMinDistanceTable(0.1);
@@ -127,7 +127,7 @@ void TestCrystalRetainedScatterer()
    try { other.AddScatterer(o3.get()); }
    catch(const ObjCrystException&) { rejected=true; }
    Check(rejected, "Cannot attach a scatterer to two crystals");
-   c->RemoveScatterer(o3.get(),false); // legacy flag now has no ownership semantics
+   c->RemoveScatterer(o3.get());
    Check(o3->ref_count()==1 && !o3->HasCrystal(), "Remove detaches and releases just one ref");
    c.reset();
    Check(o3->GetName()=="O3" && power->GetName()=="O", "Detached atom and power remain alive");
@@ -142,12 +142,11 @@ void TestCrystalRetainedScatterer()
    Check(o3->GetScatteringPower().GetSymbol()=="O", "Atom keeps power after external ref release");
 }
 
-void TestCrystalConnectAtomsRetained(bool legacyFlag)
+void TestCrystalConnectAtomsRetained()
 {
    using namespace ObjCryst;
    auto spC=make_ref<ScatteringPowerAtom>("C","C");
    auto c=make_ref<Crystal>(10,10,10,"P1");
-   c->SetDeleteSubObjInDestructor(legacyFlag);
    c->AddScatteringPower(spC.get());
    ObjCryst::ref<Atom> atoms[] = {make_ref<Atom>(0.10,0.10,0.10,"C1",spC.get()),
                         make_ref<Atom>(0.25,0.10,0.10,"C2",spC.get()),
@@ -169,6 +168,18 @@ void TestCrystalConnectAtomsRetained(bool legacyFlag)
       Check(&a->GetScatteringPower()==spC.get(),"Detached atom retains dependency");
 }
 
+void TestScatteringPowerAtomUnknownSymbol()
+{
+   // The previous scattering factor used to be deleted twice
+   using namespace ObjCryst;
+   const auto power=make_ref<ScatteringPowerAtom>("C","C");
+   power->Init("unknown","Zz",1);
+   Check(power->GetSymbol()=="H","An unknown symbol should be replaced by H");
+   CheckNearAbs(power->GetForwardScatteringFactor(RAD_XRAY),1,1e-2,"Scattering factor of H");
+   power->Init("O","O",1);
+   CheckNearAbs(power->GetForwardScatteringFactor(RAD_XRAY),8,2e-2,"Scattering factor of O");
+}
+
 void TestCrystalXMLInputRetained()
 {
    using namespace ObjCryst;
@@ -188,9 +199,9 @@ void TestCrystalXMLInputRetained()
    Check(&restored->GetScatt("O3")!=old.get() && !old->HasCrystal(),"Old atom safely detached");
    Check(old->GetScatteringPower().GetSymbol()=="O","Old power retained by old atom");
    ObjCryst::ref<ScatteringPower> reused(&restored->GetScatteringPower("O"));
-   restored->SetDeleteSubObjInDestructor(false);
+   restored->SetReuseScatteringPowers(true);
    reload();
-   Check(&restored->GetScatteringPower("O")==reused.get(),"Legacy reuse switch preserves equivalent power identity");
+   Check(&restored->GetScatteringPower("O")==reused.get(),"SetReuseScatteringPowers() preserves equivalent power identity");
    restored.reset();
    Check(old->GetScatteringPower().GetSymbol()=="O" && reused->GetSymbol()=="O","Both old and reused powers survive root deletion");
 }
@@ -306,8 +317,8 @@ int main(int argc, char* argv[])
    else if(testName == "crystal-scatterer-management") TestCrystalScattererManagement();
    else if(testName == "unitcell-geometry") TestUnitCellGeometry();
    else if(testName == "crystal-retained-scatterer") TestCrystalRetainedScatterer();
-   else if(testName == "crystal-connectatoms-retained") TestCrystalConnectAtomsRetained(true);
-   else if(testName == "crystal-connectatoms-legacy-flag") TestCrystalConnectAtomsRetained(false);
+   else if(testName == "crystal-connectatoms-retained") TestCrystalConnectAtomsRetained();
+   else if(testName == "scatteringpoweratom-unknown-symbol") TestScatteringPowerAtomUnknownSymbol();
    else if(testName == "crystal-xmlinput-retained") TestCrystalXMLInputRetained();
    else if(testName == "crystal-context") TestCrystalContext();
    else if(testName == "crystal-parameter-teardown") TestCrystalParameterTeardown();

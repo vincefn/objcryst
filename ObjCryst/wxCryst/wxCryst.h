@@ -26,6 +26,7 @@
 #define _VFN_WX_CRYST_H_
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <iostream>
 #include <set>
@@ -80,6 +81,16 @@ class WXRootAdoption
 };
 /// Give a new Crystal or diffraction data to the application, see WXRootAdoption. This does nothing if there is none.
 void WXAdoptRoot(const ref<RefinableObj> &root);
+
+/** Release an object used by a thread from the main thread, as this may delete the object and its windows.
+* The reference given is empty afterwards.
+*/
+template<class T> void WXReleaseInMainThread(ref<T> &obj)
+{
+   // The last reference must be released by the function called, and not by one of its copies.
+   auto keep=std::make_shared<ref<T> >(std::move(obj));
+   wxTheApp->CallAfter([keep]{keep->reset();});
+}
 
 ////////////////////////////////////////////////////////////////////////
 //

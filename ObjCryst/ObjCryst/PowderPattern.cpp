@@ -7500,8 +7500,12 @@ std::vector<bool> spgExtinctionFingerprint(Crystal &c, const cctbx::sgtbx::space
 /** Algorithm class to find the correct spacegroup for an indexed powder pattern.
  *
  */
-SpaceGroupExplorer::SpaceGroupExplorer(PowderPatternDiffraction *pd):
-   mpDiff(pd){};
+SpaceGroupExplorer::SpaceGroupExplorer(PowderPatternDiffraction *pd)
+{
+   if((pd==0) || !pd->has_owner())
+      throw ObjCrystException("SpaceGroupExplorer: the PowderPatternDiffraction must be created with make_ref<>()");
+   mpDiff=pd;
+}
 
 SPGScore SpaceGroupExplorer::Run(const string &spgId, const bool fitprofile,
                                  const bool verbose, const bool restore_orig,
@@ -7540,6 +7544,7 @@ SPGScore SpaceGroupExplorer::Run(const cctbx::sgtbx::space_group &spg, const boo
    TAU_PROFILE_TIMER(timer1,"SpaceGroupExplorer::Run()LSQ-P1","", TAU_FIELD);
    TAU_PROFILE_TIMER(timer2,"SpaceGroupExplorer::Run()LSQ1","", TAU_FIELD);
    TAU_PROFILE_TIMER(timer3,"SpaceGroupExplorer::Run()LSQ2","", TAU_FIELD);
+   mpDiff->GetParentPowderPattern(); // This throws if the phase was removed, before the crystal is changed
    Crystal *pCrystal=&(mpDiff->GetCrystal());
    // Keep initial lattice parameters & spg
    const REAL a=pCrystal->GetLatticePar(0),

@@ -41,7 +41,10 @@ mPDFR(old.mPDFR),mPDFCalc(old.mPDFCalc),mPDFObs(old.mPDFObs),
 mvPDFPhase(old.mvPDFPhase)
 {}
 
-PDF::~PDF(){}
+PDF::~PDF()
+{
+   for(auto &phase:mvPDFPhase) if(phase.first->mpPDF==this) phase.first->mpPDF=0;
+}
 
 const string& PDF::GetClassName() const
 {
@@ -74,7 +77,7 @@ const CrystVector_REAL &PDF::GetPDFCalc()const
    mPDFCalc.resize(mPDFR.numElements());
    mPDFCalc=0;
    CrystVector_REAL tmp;
-   for(list<pair<PDFPhase*,REAL> >::const_iterator pos=mvPDFPhase.begin();pos!=mvPDFPhase.end();++pos)
+   for(list<pair<ref<PDFPhase>,REAL> >::const_iterator pos=mvPDFPhase.begin();pos!=mvPDFPhase.end();++pos)
    {
       tmp=pos->first->GetPDFCalc();
       tmp*=pos->second;
@@ -95,7 +98,9 @@ const CrystVector_REAL &PDF::GetPDFR()const
 
 void PDF::AddPDFPhase(PDFPhase &phase)
 {
-   mvPDFPhase.push_back(make_pair(&phase,1.0));
+   if(!phase.has_owner()) throw ObjCrystException("PDF::AddPDFPhase(): the phase must be created with make_ref<>()");
+   if(phase.mpPDF!=this) throw ObjCrystException("PDF::AddPDFPhase(): this phase was created for another PDF");
+   mvPDFPhase.push_back(make_pair(ref<PDFPhase>(&phase),(REAL)1.0));
 }
 
 #ifdef __WX__CRYST__
@@ -115,6 +120,7 @@ mpPDF(&pdf)
 
 const CrystVector_REAL &PDFPhase::GetPDFCalc()const
 {
+   if(mpPDF==0) throw ObjCrystException("PDFPhase::GetPDFCalc(): the PDF was deleted");
    this->CalcPDF();
    return mPDFCalc;
 }
@@ -122,8 +128,10 @@ const CrystVector_REAL &PDFPhase::GetPDFCalc()const
 ////////////////////////// PDFCrystal /////////////////////////////
 
 PDFCrystal::PDFCrystal(const PDF &pdf, const Crystal &cryst):
-PDFPhase(pdf),mpCrystal(&cryst),mDelta1(0.0),mDelta2(0.0),mQbroad(0.0),mQdamp(0.0)
+PDFPhase(pdf),mDelta1(0.0),mDelta2(0.0),mQbroad(0.0),mQdamp(0.0)
 {
+   if(!cryst.has_owner()) throw ObjCrystException("PDFCrystal: the Crystal must be created with make_ref<>()");
+   mpCrystal=&cryst;
 }
 
 PDFCrystal::pdfAtom::pdfAtom():

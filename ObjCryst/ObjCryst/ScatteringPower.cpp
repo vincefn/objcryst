@@ -302,7 +302,7 @@ ObjRegistry<ScatteringPowerAtom>
    gScatteringPowerAtomRegistry("Global ScatteringPowerAtom Registry");
 
 ScatteringPowerAtom::ScatteringPowerAtom():
-ScatteringPower(),mSymbol(""),mAtomicNumber(0),mpGaussian(0)
+ScatteringPower(),mSymbol(""),mAtomicNumber(0)
 {
    VFN_DEBUG_MESSAGE("ScatteringPowerAtom::ScatteringPowerAtom():"<<mName,5)
    gScatteringPowerAtomRegistry.Register(*this);
@@ -311,8 +311,7 @@ ScatteringPower(),mSymbol(""),mAtomicNumber(0),mpGaussian(0)
 
 ScatteringPowerAtom::ScatteringPowerAtom(const string &name,
                                          const string &symbol,
-                                         const REAL bIso):
-mpGaussian(0)
+                                         const REAL bIso)
 {
    VFN_DEBUG_MESSAGE("ScatteringPowerAtom::ScatteringPowerAtom(n,s,B):"<<name,5)
    gScatteringPowerAtomRegistry.Register(*this);
@@ -320,8 +319,7 @@ mpGaussian(0)
    this->Init(name,symbol,bIso);
 }
 
-ScatteringPowerAtom::ScatteringPowerAtom(const ScatteringPowerAtom& old):
-mpGaussian(0)
+ScatteringPowerAtom::ScatteringPowerAtom(const ScatteringPowerAtom& old)
 {
    VFN_DEBUG_MESSAGE("ScatteringPowerAtom::ScatteringPowerAtom(&old):"<<old.mName,5)
    gScatteringPowerAtomRegistry.Register(*this);
@@ -334,7 +332,6 @@ ScatteringPowerAtom::~ScatteringPowerAtom()
    InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ScatteringPowerAtom::~ScatteringPowerAtom():"<<mName,5)
    gScatteringPowerAtomRegistry.DeRegister(*this);
-   delete mpGaussian;
 }
 
 const string& ScatteringPowerAtom::GetClassName() const
@@ -358,11 +355,11 @@ void ScatteringPowerAtom::Init(const string &name,const string &symbol,const REA
    mSymbol=symbol;
    mBiso=bIso;
    mIsIsotropic=true;
-   if(mpGaussian!=0) delete mpGaussian;
+   mpGaussian.reset();
    try
    {
       cctbx::eltbx::xray_scattering::wk1995 wk95t(mSymbol);
-      mpGaussian=new cctbx::eltbx::xray_scattering::gaussian(wk95t.fetch());
+      mpGaussian.reset(new cctbx::eltbx::xray_scattering::gaussian(wk95t.fetch()));
 
       this->InitAtNeutronScattCoeffs();
 

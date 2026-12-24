@@ -237,8 +237,7 @@ mPhi(0),mChi(0),mPsi(0),
 mZAtomRegistry("List of ZAtoms"),
 mCenterAtomIndex(0),
 mPhiChiPsiMatrix(3,3),
-mUseGlobalScattPow(false),mpGlobalScattPow(nullptr),
-mpZMoveMinimizer(0)
+mUseGlobalScattPow(false),mpGlobalScattPow(nullptr)
 {
    VFN_DEBUG_MESSAGE("ZScatterer::ZScatterer():("<<mName<<")",5)
    mName=name;
@@ -259,8 +258,7 @@ mNbAtom(0),mNbDummyAtom(0),
 mPhi(old.mPhi),mChi(old.mChi),mPsi(old.mPsi),
 mCenterAtomIndex(old.mCenterAtomIndex),
 mPhiChiPsiMatrix(old.mPhiChiPsiMatrix),
-mUseGlobalScattPow(false),mpGlobalScattPow(nullptr),
-mpZMoveMinimizer(0)
+mUseGlobalScattPow(false),mpGlobalScattPow(nullptr)
 {
    VFN_DEBUG_ENTRY("ZScatterer::ZScatterer(&old):("<<mName<<")",10)
 
@@ -318,6 +316,7 @@ ZScatterer::~ZScatterer()
 {
    InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ZScatterer::~ZScatterer():("<<mName<<")",5)
+   mpZMoveMinimizer.reset();
    // Expire backlinks before releasing structural ownership.
    mAtomParentLifetime.reset();
    mZAtomRegistry.DeRegisterAll();
@@ -1169,8 +1168,7 @@ void ZScatterer::EndOptimization()
 {
    if(mOptimizationDepth==1)
    {
-      if(0!=mpZMoveMinimizer) delete mpZMoveMinimizer;
-      mpZMoveMinimizer=0;
+      mpZMoveMinimizer.reset();
    }
    this->RefinableObj::EndOptimization();
 }
@@ -1609,7 +1607,7 @@ void ZScatterer::GlobalOptRandomMove(const REAL mutationAmplitude,
       // Build mpZMoveMinimizer object
       if(0==mpZMoveMinimizer)
       {
-         mpZMoveMinimizer=new ZMoveMinimizer(*this);
+         mpZMoveMinimizer.reset(new ZMoveMinimizer(*this));
          // copy all parameters (and not reference them, we will change the fix status..
          // we could remove all popu parameters...
          for(int i=0; i<this->GetNbPar();i++) mpZMoveMinimizer->AddPar(this->GetPar(i));
