@@ -88,6 +88,7 @@
   #endif
 #else
 #define _T(x) x
+#include "FoxProject.h"
 #endif
 
 using namespace ObjCryst;
@@ -105,6 +106,7 @@ static std::string foxVersion;
 // ----------------------------------------------------------------------------
 void standardSpeedTest();
 
+#ifdef __WX__CRYST__
 /** Load CIF data (crystal structure, powder and single crystal diffraction data).
 * \param in: the input stream (can be an ifstream, stringstream, etc..)
 * \param connectAtoms: if true, will connect the atoms after import. This is ignored
@@ -119,10 +121,8 @@ void FoxLoadCIF(std::istream &in, const bool verbose=true, bool connectAtoms=tru
    gCrystalRegistry.AutoUpdateUI(false);
    ObjCryst::CIF cif(in,true,verbose);
    bool oneScatteringPowerPerElement=true;
-   #ifdef __WX__CRYST__
    wxConfigBase::Get()->Read(_T("Fox/BOOL/CIF import: automatically convert to molecules"), &connectAtoms);
    wxConfigBase::Get()->Read(_T("Fox/BOOL/CIF import: only one scattering power per element"), &oneScatteringPowerPerElement);
-   #endif
    // In case several Crystal structures are loaded, record the number of crystal structures rather than rely on the last one returned by the function
    const int nb0 = gCrystalRegistry.GetNb();
    CreateCrystalFromCIF(cif, verbose, true, false, false);
@@ -131,23 +131,18 @@ void FoxLoadCIF(std::istream &in, const bool verbose=true, bool connectAtoms=tru
       Crystal *pCryst = &(gCrystalRegistry.GetObj(i));
       pCryst->MergeEqualScatteringPowers(oneScatteringPowerPerElement);
       if(connectAtoms) pCryst->ConnectAtoms();
-      #ifdef __WX__CRYST__
       if(pCryst->GetNbScatterer()>20)
          (*fpObjCrystInformUser)((boost::format("CIF: updating graphical user interface for Crystal. This could take a while, there are %d independent scatterers...") % pCryst->GetNbScatterer()).str());
       else
          (*fpObjCrystInformUser)("CIF: updating graphical user interface for Crystal");
-      #endif
    }
    gCrystalRegistry.AutoUpdateUI(true);
    gCrystalRegistry.UpdateUI();
-   #ifdef __WX__CRYST__
    (*fpObjCrystInformUser)((boost::format("CIF: finished updating graphical user interface for Crystal (Crystal creation=%6.3fs total)") % chrono.seconds()).str());
-   #endif
    CreatePowderPatternFromCIF(cif);
    CreateSingleCrystalDataFromCIF(cif);
 }
 
-#ifdef __WX__CRYST__
 // ----------------------------------------------------------------------------
 // private classes
 // ----------------------------------------------------------------------------
@@ -555,9 +550,27 @@ std::set<wxString> vMacOpenFile_Ignore;
 #endif
 // 'Main program' equivalent: the program execution "starts" here
 bool MyApp::OnInit()
+#define FOX_EXIT(code) exit(code)
 #else
+// Return from main(), so that the project is released
+#define FOX_EXIT(code) return code
 
 int STRCMP(const char* s1,const char* s2){ return strcmp(s1,s2);}
+
+/// Call a loading function, and report any error
+template<class F> bool FoxLoad(F load, const char *filename)
+{
+   string error;
+   try
+   {
+      load();
+      return true;
+   }
+   catch(const ObjCrystException &except) {error=except.message;}
+   catch(const std::exception &except) {error=except.what();}
+   cout<<"Failed loading: "<<filename<<" ("<<error<<")"<<endl;
+   return false;
+}
 
 int main (int argc, char *argv[])
 #endif
@@ -570,6 +583,7 @@ int main (int argc, char *argv[])
    mLocale.Init(wxLANGUAGE_DEFAULT);
    #else
    setlocale(LC_NUMERIC,"C");
+   FoxProject project;
    #endif
    std::cout.imbue(std::locale::classic());
    std::cin.imbue(std::locale::classic());
@@ -625,7 +639,7 @@ int main (int argc, char *argv[])
          if(!useGUI) {
             cout << "Client output: Run client with GUI only!"<<endl;
             cout << "i.e. Fox --runclient 10.0.0.1:2854 --CPUs 4 --working_dir c:\\FOXGrid"<<endl;
-            exit(0);
+            FOX_EXIT(0);
          }
          runclient = true;
          i++;
@@ -638,7 +652,7 @@ int main (int argc, char *argv[])
          } else {
             cout << "ERROR: Can't read ip address and port: " << tmpIP << endl;
             cout << "Use ip with port, e.g. 10.0.0.1:2853 "<< endl;
-            exit(0);
+            FOX_EXIT(0);
          }
 
          //get nb of CPUs to use
@@ -846,7 +860,7 @@ int main (int argc, char *argv[])
          if(!f)
          {
             cout<<"Cannot find file to index:"<<argv[i]<<endl;
-            exit(0);
+            FOX_EXIT(0);
          }
          PeakList pl;
          pl.ImportDhklDSigmaIntensity(f);
@@ -886,7 +900,7 @@ int main (int argc, char *argv[])
          }
          */
          TAU_REPORT_STATISTICS();
-         exit(0);
+         FOX_EXIT(0);
       }
       if(STRCMP("--index-test",argv[i])==0)
       {
@@ -963,7 +977,7 @@ int main (int argc, char *argv[])
             */
             }
          TAU_REPORT_STATISTICS();
-         exit(0);
+         FOX_EXIT(0);
       }
       #ifdef __DEBUG__
       if(STRCMP("--debuglevel",argv[i])==0)
@@ -1014,7 +1028,7 @@ int main (int argc, char *argv[])
                {
                     if(useGUI) {
                         cout<<"Failed loading xml file: "<<name<<endl;
-                        exit(-1);
+                        FOX_EXIT(-1);
                     } else {
                         wxMessageDialog d(NULL,_T("Failed loading file:\n")+name,_T("Error"),wxOK|wxICON_ERROR);
                         d.ShowModal();
@@ -1043,7 +1057,7 @@ int main (int argc, char *argv[])
                   {
                      if(useGUI) {
                         cout<<"Failed loading xml file: "<<name<<endl;
-                        exit(-1);
+                        FOX_EXIT(-1);
                      } else {
                         wxMessageDialog d(NULL,_T("Failed loading file:\n")+name,_T("Error"),wxOK|wxICON_ERROR);
                         d.ShowModal();
@@ -1054,7 +1068,7 @@ int main (int argc, char *argv[])
          }
          #else
          cout<<"Loading: "<<argv[i]<<endl;
-         XMLCrystFileLoadAllObject(argv[i]);
+         if(!FoxLoad([&]{project.LoadXML(string(argv[i]));},argv[i])) return EXIT_FAILURE;
          #endif
          if(!cif2pattern)continue;
          cout<<"Loading: Done"<<endl;
@@ -1080,11 +1094,16 @@ int main (int argc, char *argv[])
             delete[] tmpbuf;
          }
          else while (!is.Eof()) in<<(char)is.GetC();
+         FoxLoadCIF(in, !silent, !cif2pattern);
          #else
          cout<<"Loading: "<<argv[i]<<endl;
-         ifstream in (argv[i]);
+         if(!FoxLoad([&]
+            {
+               ifstream in(argv[i]);
+               if(!in) throw runtime_error("cannot open the file");
+               project.LoadCIF(in, !silent, !cif2pattern);
+            },argv[i])) return EXIT_FAILURE;
          #endif
-         FoxLoadCIF(in, !silent, !cif2pattern);
          if(!cif2pattern)continue;
       }
       #ifdef __WX__CRYST__
@@ -1162,11 +1181,6 @@ int main (int argc, char *argv[])
             out << FormatVertVector<REAL>(ttheta,icalc,12,4);
             out.close();
          }
-         // Erase every data in memory ?
-         //gOptimizationObjRegistry.DeleteAll();
-         //gDiffractionDataSingleCrystalRegistry.DeleteAll();
-         //gPowderPatternRegistry.DeleteAll();
-         //gCrystalRegistry.DeleteAll();
          break;
       }
       cout <<"command-line arguments:"<<endl
@@ -1212,7 +1226,7 @@ int main (int argc, char *argv[])
            <<" For each run, the optimization stops if the cost goes below 200000."<<endl<<endl
            <<"    Fox Cimetidine-powder.xml --nogui --silent --randomize -n 10000000 --nbrun 10 --finalcost 200000 -o best.xml"<<endl<<endl
            <<endl;
-      exit(0);
+      FOX_EXIT(0);
    }
    if(fitprofile)
    {
@@ -1387,7 +1401,7 @@ int main (int argc, char *argv[])
       #else
       TAU_REPORT_STATISTICS();
       #endif
-      exit(0);
+      FOX_EXIT(0);
       */
    }
    if(exportfullprof)
@@ -1400,7 +1414,7 @@ int main (int argc, char *argv[])
       #ifdef __WX__CRYST__
       this->OnExit();
       #endif
-      exit(0);
+      FOX_EXIT(0);
    }
 
    if(cif2pattern)
@@ -1408,7 +1422,7 @@ int main (int argc, char *argv[])
       #ifdef __WX__CRYST__
       this->OnExit();
       #endif
-      exit(0);
+      FOX_EXIT(0);
    }
    if(randomize)
       for(int i=0;i<gOptimizationObjRegistry.GetNb();i++)
@@ -1506,7 +1520,7 @@ int main (int argc, char *argv[])
       #ifdef __WX__CRYST__
       this->OnExit();
       #endif
-      exit(0);
+      FOX_EXIT(0);
    }
 #ifdef __WX__CRYST__
    wxSocketBase::Initialize();// Need this for threaded check of updates

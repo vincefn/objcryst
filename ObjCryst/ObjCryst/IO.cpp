@@ -274,6 +274,18 @@ OptimizationObj &LoadedObjects::GetOptimizerRoot(std::size_t index) const
    return *mOptimizerRoots.at(index);
 }
 
+const std::vector<ref<RefinableObj>> &LoadedObjects::GetApprovedRoots() const noexcept
+{
+   return mApprovedRoots;
+}
+
+std::vector<std::unique_ptr<OptimizationObj>> LoadedObjects::TakeOptimizerRoots() noexcept
+{
+   std::vector<std::unique_ptr<OptimizationObj>> optimizers;
+   optimizers.swap(mOptimizerRoots);
+   return optimizers;
+}
+
 namespace
 {
 int XMLDocumentSlot()
@@ -309,10 +321,18 @@ class XMLDocumentInput
 
       RefinableObj *FindRoot(const string &name, const string &type) const
       {
-         for(const auto &root : mDocumentRoots)
-            if(root->GetClassName() == type && root->GetName() == name) return root.get();
-
          RefinableObj *match = nullptr;
+         bool severalMatches = false;
+         for(const auto &root : mDocumentRoots)
+         {
+            if(root->GetClassName() != type || root->GetName() != name) continue;
+            severalMatches = match != nullptr;
+            match = root.get();
+         }
+         if(severalMatches)
+            (*fpObjCrystInformUser)("XML: several "+type+" objects are named ["+name+"], using the last one");
+         if(match != nullptr) return match;
+
          for(const auto &root : mApprovedRoots)
          {
             if(!root || root->GetClassName() != type || root->GetName() != name) continue;
@@ -425,9 +445,6 @@ LoadedObjects XMLCrystFileLoadOwnedObjects(
          else throw std::runtime_error("Unknown ObjCryst object tag: "+type);
 
          root->XMLInput(is,tag);
-         for(const auto &previous : document.mRefinableRoots)
-            if(previous->GetClassName() == type && previous->GetName() == root->GetName())
-               throw std::runtime_error("Duplicate XML root: "+type+" "+root->GetName());
          document.mRefinableRoots.push_back(std::move(root));
       }
       is >> std::ws;

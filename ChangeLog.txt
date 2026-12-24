@@ -40,6 +40,8 @@ IMPROVEMENTS
   * Clamp limited params to within their bounds before refinement
 
 BUG FIXES
+  * Fox without GUI: import CIF files with only diffraction data, and report files
+    which cannot be loaded instead of crashing
   * CIF import: use the list of symmetry operators for non-standard space group
     settings (e.g. shifted origin), also reading the current
     _space_group_symop_operation_xyz tag (PR #119)

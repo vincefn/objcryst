@@ -14,9 +14,9 @@ endif
 BINARIES := unit_cell_smoke crystallography_workflow \
             api_spacegroup api_crystal api_molecule api_scattering \
             api_powderpattern api_cif api_refinableobj api_optimization api_indexing \
-            api_intrusive_ref api_xml_load ground_truth
+            api_intrusive_ref api_xml_load api_fox_project ground_truth
 
-OBJ := $(addsuffix .o,$(BINARIES))
+OBJ := $(addsuffix .o,$(BINARIES)) FoxProject.o
 
 .PHONY: all build run clean tidy
 
@@ -72,6 +72,13 @@ api_intrusive_ref: api_intrusive_ref.o libCrystVector libQuirks libRefinableObj 
 api_intrusive_ref.o: CXXFLAGS += -pthread
 
 api_xml_load: api_xml_load.o libCrystVector libQuirks libRefinableObj $(libcctbx) libCryst
+	${LINKER} ${CRYST_LDFLAGS} -o $@ ${filter-out %.h %.a %.so lib%, $^} ${LOADLIBES}
+
+FoxProject.o : $(ROOT_DIR)/Fox/src/FoxProject.cpp
+	@$(MAKEDEPEND)
+	${CXX} ${CPPFLAGS} ${CXXFLAGS} -c $< -o $@
+
+api_fox_project: api_fox_project.o FoxProject.o libCrystVector libQuirks libRefinableObj $(libcctbx) libCryst
 	${LINKER} ${CRYST_LDFLAGS} -o $@ ${filter-out %.h %.a %.so lib%, $^} ${LOADLIBES}
 
 ground_truth: ground_truth.o libCrystVector libQuirks libRefinableObj $(libcctbx) libCryst
