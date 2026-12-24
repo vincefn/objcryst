@@ -129,11 +129,12 @@ template<class F> bool FoxLoad(F load, const string &filename)
 }
 
 #ifdef __WX__CRYST__
-/// Copy exactly all the data from a wx stream
+/// Copy exactly all the data from a wx stream. Throws if there is an error.
 void FoxCopyStream(wxInputStream &in, std::ostream &out)
 {
    std::vector<char> buffer(65536);
    while(in.Read(buffer.data(),buffer.size()).LastRead()>0) out.write(buffer.data(),in.LastRead());
+   if(in.GetLastError()==wxSTREAM_READ_ERROR) throw std::runtime_error("error while reading the data");
 }
 
 /// Is this a compressed xml file ?
@@ -142,9 +143,10 @@ bool FoxIsCompressedXML(const wxString &filename)
    return filename.EndsWith(_T(".xmlgz")) || filename.EndsWith(_T(".xml.gz"));
 }
 
-/// Read a whole file, which is uncompressed if necessary. Throws if it cannot be opened.
+/// Read a whole file, which is uncompressed if necessary. Throws if there is an error.
 void FoxReadFile(const wxString &filename, std::ostream &out)
 {
+   wxLogNull noLog;// Errors are reported by the caller
    wxFileInputStream file(filename);
    if(!file.IsOk()) throw std::runtime_error("cannot open the file");
    if(FoxIsCompressedXML(filename))
@@ -3243,10 +3245,11 @@ void WXCrystMainFrame::OnCODSelect(wxGridEvent &ev)
    {
       wxInputStream *fstream = fp->GetStream();
       std::stringstream in;
-      FoxCopyStream(*fstream,in);
+      const string error=FoxLoadError([&]{FoxCopyStream(*fstream,in);});
       cout<<in.str()<<endl;
       //this->Close(false);
-      this->ImportCIF(in,cifurl);
+      if(error.empty()) this->ImportCIF(in,cifurl);
+      else wxMessageBox(_T("Failed downloading:\n")+cifurl+_T("\n\n")+error,_T("Error downloading CIF"),wxOK|wxICON_ERROR,this);
       mpNotebook->SetSelection(0);
    }
    cout<<cifurl<<endl;
