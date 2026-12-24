@@ -33,7 +33,8 @@ Suggested effort, for any agent family:
 | Merge of master `8f972e3` | ownership/13-sync-master | #136 | `3a9ac59`; 120 unit, 6 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan. Both Fox and all four non-GUI CI jobs passed. |
 | Owning Crystal CIF import | ownership/14-cif-crystal | #137 | `66272ff`; 123 unit, 6 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. Both Fox and all four non-GUI CI jobs passed. |
 | Owning powder and single crystal CIF imports | ownership/15-cif-data | #138 | `1001d0a`; 125 unit, 6 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. Both Fox and all four non-GUI CI jobs passed. |
-| Project owner and command-line Fox | ownership/16-fox-project | #139 | `7cb0618`; 133 unit, 10 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. GitHub CI pending at publication. |
+| Project owner and command-line Fox | ownership/16-fox-project | #139 | `7cb0618`; 133 unit, 10 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. The first CI run passed except `windows-x64`: the round trip test used `diff`, missing there. Fixed in `8f502bf`; CI pending. |
+| Project owner for the Fox GUI | ownership/16b-fox-gui | #140 | `911c2bf`; 134 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; the real Fox.app driven by scripts, ordinary and ASan. GitHub CI pending at publication. |
 
 Issue #107 is the master public tracker, and this file is the durable detailed implementation log. All PRs are drafts, stacked so that each can be reviewed independently; the rows above are in dependency/merge order. Their destination is this integration branch, not master. Master was merged at `8f972e3` in #136; merge later master changes the same way, as their own checkpoint. From #136 on, commits are pushed with git, so local and remote IDs are the same.
 
@@ -57,9 +58,9 @@ The persistent workspace uses a shared Git repository with separate worktrees. L
 
 1. Molecule and ZScatterer native integration validated; GUI and Python paths remain.
 2. Early invalidation added at the audited Crystal/Atom/Scatterer, UnitCell, Radiation/ScatteringData, and ScatteringPower levels, with regression coverage. PowderPattern scale slots are now stable and detached descriptors invalidate correctly; background reload fixed. Continue derived-storage audit as new ownership edges land.
-3. PowderPattern profile and Le Bail ownership complete; checked UnitCell remains borrowed until explicit root adoption. Owning XML with approved external dependencies and owning CIF factories complete. [Explicit Fox root adoption](fox-root-ownership-design.md) is done for the command-line version, and is next for the GUI, before strong ScatteringData->Crystal edges; optimizers and recursive caches; remove legacy release/deletion hooks.
+3. PowderPattern profile and Le Bail ownership complete; checked UnitCell remains borrowed until explicit root adoption. Owning XML with approved external dependencies and owning CIF factories complete. [Explicit Fox root adoption](fox-root-ownership-design.md) is done for the command-line version (#139) and the GUI (#140). Next: ScatteringData->Crystal edges; optimizers and recursive caches; remove legacy release/deletion hooks.
 4. Production nanobind migration synchronized to the final C++ APIs; full regression + leak/GC/identity and keep-alive tests.
-5. Cross-platform non-GUI CI passed through #138; #139 pending. Fox CI initially failed at molecule-editor const/copy callsites (workflow 51427527241), fixed by #129; #129–#138 pass all Fox/non-GUI CI jobs. Fox/wxCryst build and interactive event/thread/queued destruction testing, not just Fox-nogui; scientific regression and performance checks across the full integrated branch.
+5. Cross-platform non-GUI CI passed through #138; #139 and #140 pending. Fox CI initially failed at molecule-editor const/copy callsites (workflow 51427527241), fixed by #129; #129–#138 pass all Fox/non-GUI CI jobs. Fox/wxCryst build and interactive event/thread/queued destruction testing, not just Fox-nogui; scientific regression and performance checks across the full integrated branch.
 6. C++ migration guide, Python compatibility report, final review.
 
 Strict ASan/UBSan checks here use `ASAN_OPTIONS=detect_leaks=0` (LSan unsupported in this sandbox); the final validation must include leak-capable infrastructure. Clean all affected Fox objects when switching build flags; mixed SSE/sanitized builds caused a false failure. Keep top-level make targets sequential because Fox-nogui must finish before the CLI regression.
@@ -99,25 +100,32 @@ Seen by reading, not fixed:
 
 Comparison with the previous `Fox-nogui`: same files and exit codes for 10 command lines. The old and owning XML loaders also give the same XML output for the 17 files tried (examples, test outputs, pyobjcryst runs). The old version stopped with exit code 134 for a missing XML file or a CIF without a structure.
 
-## Next implementation checkpoint: 16b, wx Fox
+## Checkpoint 16b — project owner for the Fox GUI (#140)
 
-Start from `ownership/16-fox-project` (`7cb0618`), after checking the CI of #139. Read [fox-root-ownership-design.md](fox-root-ownership-design.md), checkpoint 2 and the consumer table. All the wx call sites must change together, for the reason above:
+`MyApp` owns the `FoxProject`; the main frame and the grid code get a reference. No GUI code of Fox calls the raw loaders or `DeleteAll()` any more. Decisions:
 
-1. `MyApp` owns the `FoxProject`, and passes it to the main frame and to the grid code. Release it in `OnExit()` or earlier, while the registries and windows are alive, including for the `exit()` calls and the `return` after the tests in `OnInit()`.
-2. Loading: command line, `WXCrystMainFrame::Load()`, COD, compressed files. Pass the wx preferences to `LoadCIF()`, then remove `FoxLoadCIF()`.
-3. New objects from the menus, and `WXCellExplorer::OnAutoLeBail`. A single optimizer needs its own `Adopt()`.
-4. Close All, quit and grid results: `Clear()` and `Replace()` instead of `DeleteAll()`.
-5. Order between views and models: `WXRegistry::Remove()` destroys the view of an object which is still alive. Needs interactive tests.
-6. Add `FoxProject.cpp` to `Fox.xcodeproj` and to `Fox_vc12.vcxproj`, once `Fox.cpp` uses it.
+- Library windows which create a top-level object use `WXAdoptRoot()` (`wxCryst.h`). The main frame receives it through a `WXRootAdoption`. Without a receiver, the object is kept with `inc_ref()`, as before. Remove this fallback with the last legacy hooks.
+- `SafeQuit()` clears the project while the windows exist, then deletes the four `WXRegistry` windows, so that the registries do not delete them again at exit. `OnExit()` clears the project again, for the other ways out.
+- `exit()` does not destroy `MyApp`: in the GUI version `FOX_EXIT` clears the project first.
+- Files are read exactly (`FoxCopyStream`), since the owning XML loader refuses extra characters.
 
-Trap: the wx code reads files with `sst<<tmpbuf` from a buffer without a final zero, and compressed files with `while(!zstream.Eof()) sst<<(char)zstream.GetC()`, which adds a character at the end. The old loader ignored what follows `</ObjCryst>`, but the owning one refuses it. Copy the exact number of bytes read.
+Tests: a small library loaded in Fox.app with `DYLD_INSERT_LIBRARIES` plays scripts through the real menus, buttons and dialogs. It is only in `own13/test/.tmp/drv` (`run.sh`, `all.sh`, `full.sh`), which git ignores. The PR lists what was covered. The 16a build fails some of the same scripts: it crashes on Close All with the cell explorer or the profile fitting window open, and when quitting through macOS.
 
-Then 17, the strong ScatteringData -> Crystal edge. No worker or task is in progress, and nothing is unpublished.
+Not tested, or left open:
+
+- **Grid server on macOS:** its window freezes as soon as a client connects (`wxSocketImplUnix::OnReadWaiting` blocks in `recvfrom`). Same with the 16a build, so "Open by server" was not tested with a real result. The tests only listened on the loopback interface.
+- The COD download, and running the GUI on Linux or Windows.
+- `WXProfileFitting` still keeps raw pointers to its pattern and diffraction component.
+- Leak detection is off in the ASan runs.
+
+## Next implementation checkpoint: 17, strong ScatteringData -> Crystal
+
+Start from `ownership/16b-fox-gui` (`911c2bf`), after checking the CI of #139 and #140. `ScatteringData` keeps a borrowed `Crystal`: whoever keeps diffraction data after `FoxProject::Clear()` must also keep the crystal. Make this edge strong, check that no cycle goes through the `Crystal` clients or the parameter lists, and add tests for data which outlive the project. Keep the checked `UnitCell` borrow for cells on the stack. No worker or task is in progress, and nothing is unpublished.
 
 ## Local environment on Vincent's Mac (from checkpoint 13)
 
 - Worktrees in `.claude/worktrees` of `~/dev/objcryst`: `own13` (ordinary builds), `own13-asan` (sanitized builds only), `own-integration` (this branch).
-- wxWidgets 3.2 and FFTW are already built in their `static-libs`, so the wx version of Fox can be built and tested interactively with `Fox/macosx.mak` and the Xcode project. Not yet done for this stack.
+- wxWidgets 3.2 and FFTW are already built in their `static-libs`, so the wx version of Fox can be built and tested interactively with `Fox/macosx.mak` and the Xcode project. Done for checkpoint 16b, see there.
 - In a new tree, build `static-libs/lib/libcctbx.a` before using `make -j`, otherwise the tests can be compiled before the cctbx headers are installed.
 - Sanitizers: use the flags below without `-fno-pie` and `-no-pie`. LeakSanitizer is not available on macOS; use `leaks --atExit -- ./api_cif <test>` on an ordinary build. A full LeakSanitizer run on Linux is still to be done.
 - Limit the memory of runs with many Python fits: they exhausted this machine twice.
