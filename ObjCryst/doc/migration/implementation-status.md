@@ -42,7 +42,8 @@ Suggested effort, for any agent family:
 | C++ migration guide | ownership/20-migration-guide | #144 | `3c1f162`; documentation, and two comments in `IO.h`. All Fox and non-GUI CI jobs passed. |
 | Python compatibility report | intrusive/03-compatibility, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#5](https://github.com/vincefn/pyobjcryst/pull/5) | `38a069f`; documentation. GitHub CI pending at publication. |
 | Parts keep their parent in Python (prototype, not adopted) | intrusive/04-keep-parents, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#6](https://github.com/vincefn/pyobjcryst/pull/6) | `9c4b67d`; 252 tests pass ordinary and ASan/UBSan on macOS, 0 leaks. |
-| Loading functions return all objects | intrusive/05-loaded-objects, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#7](https://github.com/vincefn/pyobjcryst/pull/7) | `56f49d4`; 256 tests pass ordinary and ASan/UBSan on macOS. |
+| Loading functions return all objects | intrusive/05-loaded-objects, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#7](https://github.com/vincefn/pyobjcryst/pull/7) | `1d15be3`; 259 tests pass ordinary and ASan/UBSan on macOS. |
+| Flag of the random moves initialised | ownership/21-random-move-flag | #145 | `d015953`; 145 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 
 Issue #107 is the master public tracker, and this file is the durable detailed implementation log. All PRs are drafts, stacked so that each can be reviewed independently; the rows above are in dependency/merge order. Their destination is this integration branch, not master. Master was merged at `8f972e3` in #136; merge later master changes the same way, as their own checkpoint. From #136 on, commits are pushed with git, so local and remote IDs are the same.
 
@@ -250,13 +251,19 @@ Left open:
 ## Loading functions return all objects (vincefn/pyobjcryst#7)
 
 - Decided by Vincent: no hidden list. The loading functions return all the objects they create, which belong to the caller. Global registries list objects, and never keep them alive.
-- Branch `intrusive/05-loaded-objects` (`56f49d4`), based on `intrusive/03-compatibility`, so with the single counter of vincefn/pyobjcryst#4 and without the prototype of vincefn/pyobjcryst#6.
+- Branch `intrusive/05-loaded-objects` (`1d15be3`), based on `intrusive/03-compatibility`, so with the single counter of vincefn/pyobjcryst#4 and without the prototype of vincefn/pyobjcryst#6.
 - The XML function also returns the optimizers, as `MonteCarlo` objects owned by Python: an optimizer keeps its crystals and patterns. CIF functions return a list with `multiple=True`, the default result is unchanged.
 - Breaking change: a script which ignores the result of the XML function finds empty registries. In the Python report, with the other one (a part does not keep its parent).
-- 256 tests pass (7 new), ordinary and ASan/UBSan, macOS. 300 loads without garbage collection: +1 MB (CIF with two structures), +2 MB (XML), before +86 and +182 MB. The downstream package gives the same result as with vincefn/pyobjcryst#5.
+- 259 tests pass (10 new), ordinary and ASan/UBSan, macOS. Three of them check a phase or background whose pattern was deleted: whatever needs the pattern raises `ObjCrystException`. 300 loads without garbage collection: +1 MB (CIF with two structures), +2 MB (XML), before +86 and +182 MB. The downstream package gives the same result as with vincefn/pyobjcryst#5.
+
+## Flag of the random moves (#145)
+
+- `RefinableObj::mRandomMoveIsDone` was never initialised, also in master: found by UBSan when Python calls `GlobalOptRandomMove()` without `BeginGlobalOptRandomMove()`.
+- The submodule of the pyobjcryst branches is still at `c505140`, without this fix.
 
 ## Next checkpoint: 21, full validation
 
+- First update the submodule of pyobjcryst to #145.
 - Linux: LeakSanitizer on the C++ tests and on Fox-nogui, then on the pyobjcryst tests.
 - Windows and other Python versions for pyobjcryst.
 - Scientific results and speed compared with master.
