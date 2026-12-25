@@ -46,6 +46,10 @@ Suggested effort, for any agent family:
 | Flag of the random moves initialised | ownership/21-random-move-flag | #145 | `d015953`; 145 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Molecule random moves set up once | ownership/22-molecule-random-moves | #146 | `07a4ac9`; 146 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Fast access to parameter values | ownership/23-parameter-access-speed | #147 | `9b87801`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; 259 pyobjcryst tests pass. |
+| Access to the references of the optimizers | ownership/24-refined-obj-owner | #149 | `c91fc97`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
+| Optimizers visible to the garbage collector | intrusive/06-optimizer-cycles, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#8](https://github.com/vincefn/pyobjcryst/pull/8) | `b431f98`, with ObjCryst `c91fc97`; 270 tests pass ordinary and ASan/UBSan. |
+
+Separate from the stack, on master: #148 fixes the crash of `DiffractionDataSingleCrystal::FitScaleFactorForRw()`, `FitScaleFactorForR()`, `GetRw()` and `GetR()` before the intensities are calculated. It merges into the stack without conflict.
 
 Issue #107 is the master public tracker, and this file is the durable detailed implementation log. All PRs are drafts, stacked so that each can be reviewed independently; the rows above are in dependency/merge order. Their destination is this integration branch, not master. Master was merged at `8f972e3` in #136; merge later master changes the same way, as their own checkpoint. From #136 on, commits are pushed with git, so local and remote IDs are the same.
 
@@ -291,13 +295,20 @@ The last ones come from the OpenMP library (`__kmp_str_format`), and also appear
 
 **Not changed, also in master:**
 
-- `DiffractionDataSingleCrystal::FitScaleFactorForRw()` crashes if the intensities were never calculated.
-- In Python, `pattern.x = lsq` with an `LSQ` refining this pattern makes a cycle which is never freed.
+- `DiffractionDataSingleCrystal::FitScaleFactorForRw()` crashes if the intensities were never calculated. Fixed since in #148.
+- In Python, `pattern.x = lsq` with an `LSQ` refining this pattern makes a cycle which is never freed. Fixed since in vincefn/pyobjcryst#8.
 - The new version no longer prints the "Finished loading XML" messages.
+
+## Optimizers visible to the garbage collector (#149, vincefn/pyobjcryst#8)
+
+- `LSQ` and `MonteCarlo` implement `tp_traverse` with `GetRefinedObjOwner()`: Python can free an object which has its own optimizer as an attribute.
+- Each reference must be reported exactly once. A wrapper which does not own its C++ object, such as `mc.GetLSQObj()`, reports nothing: the `MonteCarlo` reports the references of its internal `LSQNumObj`.
+- `tp_clear` is not needed: such a cycle always includes the `__dict__` of a Python object, which Python clears.
+- Not covered: an attribute of a part of the refined object (`crystal.lsq` for a refinement of its pattern), because the C++ references between the pattern, its phases and the crystal are not reported.
 
 ## Next checkpoint: 21, full validation
 
-- First update the submodule of pyobjcryst to #147.
+- The submodule of pyobjcryst is up to date with #149 in vincefn/pyobjcryst#8. After #148 is merged, merge master in the stack.
 - Linux: LeakSanitizer on the C++ tests and on Fox-nogui, then on the pyobjcryst tests.
 - Windows and other Python versions for pyobjcryst.
 - Scientific results and speed compared with master.
