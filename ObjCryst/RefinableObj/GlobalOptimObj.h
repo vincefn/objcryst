@@ -184,6 +184,9 @@ class OptimizationObj
       * is removed from its parent is released at the latest when the next optimization starts.
       */
       void AddRefinableObj(RefinableObj &);
+      /// The references which keep the refined objects alive, e.g. for a garbage collector.
+      /// This does not include those of MonteCarloObj::GetLSQObj().
+      const std::vector<ref<RefinableObj> >& GetRefinedObjOwner() const {return mvRefinedObjOwner;}
       /// Get the RefinableObj with all the parameters from all refined objects.
       /// If rebuild=true, prepare again the list of objects/parameters.
       RefinableObj& GetFullRefinableObj(const bool rebuild=true);

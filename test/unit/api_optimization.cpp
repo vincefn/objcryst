@@ -535,6 +535,8 @@ void TestOptimizationObjKeepsObjects()
          mc.AddRefinableObj(*pattern);
          Check(mc.GetRefinedObjList().GetNb() == 2, "Adding an object twice should do nothing");
       }
+      Check(mc.GetRefinedObjOwner().size() > 5, "All refined objects should be kept");
+      for(const auto& obj : mc.GetRefinedObjOwner()) Check(gRefinableObjRegistry.Find(*obj) >= 0, "Kept objects should be alive");
       // The optimizer has the only references left
       const MonteCarloObj copy(mc);
       Check(copy.GetRefinedObjList().GetNb() == 2, "A copy should refine the same objects");
@@ -643,6 +645,7 @@ void TestLsqNumObjKeepsObjects()
       lsq.SetRefinedObj(*model);
       Check(gRefinableObjRegistry.GetNb() == nbEmpty + 1, "Replaced objects should be released");
       Check(model->ref_count() == 2, "Least squares should share the ownership of the new object");
+      Check(lsq.GetRefinedObjOwner().size() == 1 && lsq.GetRefinedObjOwner()[0] == model, "Wrong list of kept objects");
       // The compiled list must not use the parameters of the previous objects
       lsq.Refine(3, false, true);
       CheckNearAbs(model->GetPar("x").GetValue(), 0.5, 1e-4, "New object should be refined");
