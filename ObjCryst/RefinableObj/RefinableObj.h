@@ -527,9 +527,23 @@ class RefinablePar:public Restraint
          bool declared=false;
       };
       std::shared_ptr<ValueState> mValueState;
+      /// A proxy uses the record of its source
+      bool mIsProxy=false;
       virtual const std::shared_ptr<ValueState>& SharedValueState() const noexcept;
       virtual const RefinablePar& MetadataSource() const noexcept;
-      REAL& RequireValue() const;
+      // Not used on a proxy, which forwards every access to its source
+      REAL& RequireValue() const
+      {
+         if(!mValueState || !mValueState->value) ThrowNoValue();
+         return *mValueState->value;
+      }
+      [[noreturn]] void ThrowNoValue() const;
+      /// Same as GetPointer(), without a virtual call except for a proxy
+      const REAL* FastPointer() const
+      {
+         if(mIsProxy) return GetPointer();
+         return mValueState ? mValueState->value : nullptr;
+      }
       /// Hard lower and upper limits.
       REAL mMin,mMax;
       /// Does the refinable parameter need limits (min and max) ?

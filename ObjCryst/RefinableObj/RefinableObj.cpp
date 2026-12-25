@@ -359,13 +359,8 @@ void RefinablePar::InvalidateValue() noexcept
    if(state) state->value=nullptr;
 }
 
-REAL& RefinablePar::RequireValue() const
-{
-   const auto& state=SharedValueState();
-   if(!state || !state->value)
-      throw ObjCrystException("RefinablePar: backing value no longer available for '"+GetName()+"'");
-   return *state->value;
-}
+void RefinablePar::ThrowNoValue() const
+{ throw ObjCrystException("RefinablePar: backing value no longer available for '"+GetName()+"'"); }
 
 void RefinablePar::CopyAttributes(const RefinablePar& input)
 {
@@ -407,10 +402,7 @@ REAL RefinablePar::GetValue()const
 }
 
 const REAL* RefinablePar::GetPointer()const
-{
-   const auto& state=SharedValueState();
-   return state ? state->value : nullptr;
-}
+{ return mValueState ? mValueState->value : nullptr; }
 
 void RefinablePar::SetValue(const REAL value)
 {
@@ -793,6 +785,7 @@ RefinableParProxy::RefinableParProxy(RefinablePar &srcPar, const string &proxyNa
 RefinablePar(srcPar),mpSrcPar(&srcPar),mProxyName(proxyName)
 {
    RefinablePar::SetName(proxyName);
+   mIsProxy=true;
 }
 
 RefinableParProxy::~RefinableParProxy()
@@ -2326,10 +2319,11 @@ long RefinableObj::FindPar(const string &name) const
 
 long RefinableObj::FindPar(const REAL *p) const
 {
+   if(!p) return -1;
    long index=-1;
    bool warning=false;
    for(long i=this->GetNbPar()-1;i>=0;i--)
-      if( p && p == mvpRefPar[i]->GetPointer() )
+      if( p == mvpRefPar[i]->FastPointer() )
       {
          if(-1 != index) warning=true ;else index=i;
       }

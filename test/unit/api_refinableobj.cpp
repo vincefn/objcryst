@@ -361,6 +361,23 @@ void TestRandomMoveWithoutBegin()
    obj->~RefinableObj();
 }
 
+void TestFindProxyByPointer()
+{
+   using namespace ObjCryst;
+   REAL x=0.1, y=0.2;
+   auto source=make_ref<RefinablePar>("x",&x,-1.,1.,gpRefParTypeObjCryst);
+   auto proxy=make_ref<RefinableParProxy>(*source,"proxy");
+   source->Init("y",&y,-1.,1.,gpRefParTypeObjCryst);
+   struct Holder: RefinableObj { using RefinableObj::FindPar; } holder;
+   holder.AddPar(proxy.get());
+   Check(proxy->GetPointer()==&y,"A proxy should follow its source");
+   Check(holder.FindPar(&y)==0,"A proxy should be found with the current pointer of its source");
+   Check(holder.FindPar(&x)==-1,"A proxy should not be found with a previous pointer of its source");
+   Check(holder.FindPar((const REAL*)nullptr)==-1,"A null pointer should not be found");
+   holder.GetPar(&y).SetValue(0.3);
+   CheckNearAbs(y,0.3,1e-6,"Value changed through the proxy");
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -383,6 +400,7 @@ int main(int argc, char* argv[])
    else if(testName == "lsq-deriv-at-limit") TestLSQDerivAtLimit();
    else if(testName == "restraint-lifetime") TestRestraintLifetime();
    else if(testName == "random-move-without-begin") TestRandomMoveWithoutBegin();
+   else if(testName == "find-proxy-by-pointer") TestFindProxyByPointer();
    else
    {
       std::cerr << "Unknown test case: " << testName << std::endl;

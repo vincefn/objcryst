@@ -100,6 +100,7 @@ run_test "unit::owned-parameter-lifetime" "$SCRIPT_DIR/api_refinableobj" "owned-
 run_test "unit::refinableobj-lsq-deriv-at-limit" "$SCRIPT_DIR/api_refinableobj" "lsq-deriv-at-limit"
 run_test "unit::restraint-lifetime" "$SCRIPT_DIR/api_refinableobj" "restraint-lifetime"
 run_test "unit::random-move-without-begin" "$SCRIPT_DIR/api_refinableobj" "random-move-without-begin"
+run_test "unit::find-proxy-by-pointer" "$SCRIPT_DIR/api_refinableobj" "find-proxy-by-pointer"
 
 # --- api_optimization ---
 run_test "unit::heap-backed-compiled-lists" "$SCRIPT_DIR/api_optimization" "heap-backed-compiled-lists"
