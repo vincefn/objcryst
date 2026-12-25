@@ -692,6 +692,8 @@ REAL DiffractionDataSingleCrystal::GetRw()const
    {
       return 0;
    }
+   this->GetNbReflBelowMaxSinThetaOvLambda();
+   this->CalcIcalc();
    REAL tmp1=0;
    REAL tmp2=0;
    const REAL *p1;
@@ -733,6 +735,8 @@ REAL DiffractionDataSingleCrystal::GetR()const
       return 0;
    }
 
+   this->GetNbReflBelowMaxSinThetaOvLambda();
+   this->CalcIcalc();
    REAL tmp1=0;
    REAL tmp2=0;
    const REAL *p1;
@@ -850,6 +854,8 @@ void DiffractionDataSingleCrystal::FitScaleFactorForRw() const
       //throw ObjCrystException("DiffractionData::FitScaleFactorForRw() Cannot compute Rw
       //   or scale factor: there is no observed data !");
    }
+   this->GetNbReflBelowMaxSinThetaOvLambda();
+   this->CalcIcalc();
    REAL tmp1=0;
    REAL tmp2=0;
    const REAL *p1;
@@ -895,6 +901,8 @@ void DiffractionDataSingleCrystal::FitScaleFactorForR() const
       //throw ObjCrystException("DiffractionData::FitScaleFactorForR() Cannot compute R
       //   or scale factor: there is no observed data !");
    }
+   this->GetNbReflBelowMaxSinThetaOvLambda();
+   this->CalcIcalc();
    REAL tmp1=0;
    REAL tmp2=0;
    const REAL *p1;

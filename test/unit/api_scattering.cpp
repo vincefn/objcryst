@@ -1,12 +1,16 @@
 // Extended unit tests for the ScatteringData and DiffractionDataSingleCrystal classes.
 // Ground-truth regression checks are included here for radiation types
 // exercised via single-crystal simulation (X-ray, neutron).
+#include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/DiffractionDataSingleCrystal.h"
@@ -398,6 +402,42 @@ void SetTestReflections(ObjCryst::DiffractionDataSingleCrystal& sc, const long n
    sc.SetWeight(weight);
 }
 
+// The scale factor and the R factors must first update the calculated intensities:
+// they crashed if these had never been calculated, or used the previous ones.
+void TestSingleCrystalScaleUpdatesIcalc()
+{
+   using namespace ObjCryst;
+   typedef DiffractionDataSingleCrystal Data;
+   const std::vector<std::pair<std::string, std::function<REAL(Data&)> > > functions = {
+      {"FitScaleFactorForRw", [](Data& d) {d.FitScaleFactorForRw(); return d.GetScaleFactor();}},
+      {"FitScaleFactorForR", [](Data& d) {d.FitScaleFactorForR(); return d.GetScaleFactor();}},
+      {"GetRw", [](Data& d) {return d.GetRw();}},
+      {"GetR", [](Data& d) {return d.GetR();}}};
+   for(int group = 0; group < 3; ++group)
+      for(const auto& f : functions)
+      {
+         const std::string label = f.first + ", group option " + std::to_string(group);
+         const auto cOwner = MakePbso4Crystal();
+         Crystal& c = *cOwner;
+         Data sc(c, false), sc1(c, false), sc2(c, false);
+         for(Data* d : {&sc, &sc1, &sc2})
+         {
+            d->SetWavelength(1.54056);
+            d->GetOption("Group Reflections").SetChoice(group);
+            SetTestReflections(*d, 12);
+         }
+         sc1.GetIcalc();
+         const REAL before = f.second(sc1);
+         CheckNearAbsRel(f.second(sc), before, 1e-6, 1e-4, label + ": without previous Icalc");
+
+         c.GetScatt(0).SetZ(c.GetScatt(0).GetZ() + 0.05);
+         sc2.GetIcalc();
+         const REAL after = f.second(sc2);
+         Check(std::abs(after - before) > 1e-2 * std::abs(before), (label + ": the test needs a different value").c_str());
+         CheckNearAbsRel(f.second(sc), after, 1e-6, 1e-4, label + ": after moving an atom");
+      }
+}
+
 // Lists without any reflection are written when no data was imported. Reading
 // them used to never return (list) or throw an exception (grouped list).
 void TestSingleCrystalXMLEmptyList()
@@ -753,6 +793,7 @@ int main(int argc, char* argv[])
    else if(testName == "singlecrystal-simulate-ungrouped") TestSingleCrystalSimulateUngrouped();
    else if(testName == "singlecrystal-simulate-grouped-equal") TestSingleCrystalSimulateGroupedEquallySpaced();
    else if(testName == "singlecrystal-simulate-grouped-user") TestSingleCrystalSimulateGroupedUserData();
+   else if(testName == "singlecrystal-scale-updates-icalc") TestSingleCrystalScaleUpdatesIcalc();
    else if(testName == "singlecrystal-xml-empty-list") TestSingleCrystalXMLEmptyList();
    else if(testName == "singlecrystal-xml-list") TestSingleCrystalXMLList();
    else if(testName == "singlecrystal-xml-interleaved-groups") TestSingleCrystalXMLInterleavedGroups();
