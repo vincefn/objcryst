@@ -41,7 +41,8 @@ Suggested effort, for any agent family:
 | pyobjcryst bindings on the shared counter | intrusive/02-shared-counter, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#4](https://github.com/vincefn/pyobjcryst/pull/4) | `c31084c`, with ObjCryst `c505140`; 249 tests pass ordinary and ASan/UBSan on macOS, and ordinary on Linux with Python 3.15 (GitHub). Its CI job fails afterwards, as the fork has no Codecov token. 0 leaks. Base `refactor/intrusive-ownership` of the fork. |
 | C++ migration guide | ownership/20-migration-guide | #144 | `3c1f162`; documentation, and two comments in `IO.h`. All Fox and non-GUI CI jobs passed. |
 | Python compatibility report | intrusive/03-compatibility, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#5](https://github.com/vincefn/pyobjcryst/pull/5) | `38a069f`; documentation. GitHub CI pending at publication. |
-| Parts keep their parent in Python (prototype) | intrusive/04-keep-parents, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#6](https://github.com/vincefn/pyobjcryst/pull/6) | `9c4b67d`; 252 tests pass ordinary and ASan/UBSan on macOS, 0 leaks. |
+| Parts keep their parent in Python (prototype, not adopted) | intrusive/04-keep-parents, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#6](https://github.com/vincefn/pyobjcryst/pull/6) | `9c4b67d`; 252 tests pass ordinary and ASan/UBSan on macOS, 0 leaks. |
+| Loading functions return all objects | intrusive/05-loaded-objects, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#7](https://github.com/vincefn/pyobjcryst/pull/7) | `56f49d4`; 256 tests pass ordinary and ASan/UBSan on macOS. |
 
 Issue #107 is the master public tracker, and this file is the durable detailed implementation log. All PRs are drafts, stacked so that each can be reviewed independently; the rows above are in dependency/merge order. Their destination is this integration branch, not master. Master was merged at `8f972e3` in #136; merge later master changes the same way, as their own checkpoint. From #136 on, commits are pushed with git, so local and remote IDs are the same.
 
@@ -236,7 +237,7 @@ Left open:
 - Testing a downstream refinement package showed a bug, fixed in vincefn/pyobjcryst#4: the parameters of `LSQ.GetCompiledRefinedObj()` are C++ proxies, and were given to Python as `Restraint`. The pyobjcryst tests did not cover it.
 - The same package has 3 failing tests, and one failing function, for one reason: `make_pattern().get_crystalline_components()` is used after the pattern was deleted. Fit results, time and memory are the same.
 
-## Prototype — parts keep their parent in Python (vincefn/pyobjcryst#6)
+## Prototype, not adopted — parts keep their parent in Python (vincefn/pyobjcryst#6)
 
 - Asked by Vincent, to keep the behaviour of the previous bindings. Only `nb_intrusive.hpp/.cpp` change.
 - The references of C++ to a wrapped object are counted in a table, not as Python references. When Python stops using a wrapper which C++ still needs, the wrapper "sleeps" and releases its parent, so there is no cycle. It wakes up when it is given to Python again.
@@ -244,7 +245,7 @@ Left open:
 - 150 fits with a new crystal and pattern each: +2 MB, with the garbage collector disabled. The downstream package passes without any change.
 - `sys.getrefcount()` no longer includes the references from C++.
 
-**Open decision:** adopt this prototype or not. If yes, the design notes of checkpoint 20 on parents and counting are replaced by these.
+**Decision (Vincent, 2026-12-25):** not adopted, the single counter of vincefn/pyobjcryst#4 is final. Containers own their parts, never the reverse, with the same rule in C++ and Python; Python code keeps the container while it uses a part. The pull request is closed, and the branch `intrusive/04-keep-parents` is kept.
 
 ## Loading functions return all objects (vincefn/pyobjcryst#7)
 
@@ -256,7 +257,6 @@ Left open:
 
 ## Next checkpoint: 21, full validation
 
-- First the open decision above.
 - Linux: LeakSanitizer on the C++ tests and on Fox-nogui, then on the pyobjcryst tests.
 - Windows and other Python versions for pyobjcryst.
 - Scientific results and speed compared with master.
