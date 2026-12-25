@@ -44,6 +44,8 @@ Suggested effort, for any agent family:
 | Parts keep their parent in Python (prototype, not adopted) | intrusive/04-keep-parents, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#6](https://github.com/vincefn/pyobjcryst/pull/6) | `9c4b67d`; 252 tests pass ordinary and ASan/UBSan on macOS, 0 leaks. |
 | Loading functions return all objects | intrusive/05-loaded-objects, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#7](https://github.com/vincefn/pyobjcryst/pull/7) | `1d15be3`; 259 tests pass ordinary and ASan/UBSan on macOS. |
 | Flag of the random moves initialised | ownership/21-random-move-flag | #145 | `d015953`; 145 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
+| Molecule random moves set up once | ownership/22-molecule-random-moves | #146 | `07a4ac9`; 146 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
+| Fast access to parameter values | ownership/23-parameter-access-speed | #147 | `9b87801`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; 259 pyobjcryst tests pass. |
 
 Issue #107 is the master public tracker, and this file is the durable detailed implementation log. All PRs are drafts, stacked so that each can be reviewed independently; the rows above are in dependency/merge order. Their destination is this integration branch, not master. Master was merged at `8f972e3` in #136; merge later master changes the same way, as their own checkpoint. From #136 on, commits are pushed with git, so local and remote IDs are the same.
 
@@ -261,9 +263,41 @@ Left open:
 - `RefinableObj::mRandomMoveIsDone` was never initialised, also in master: found by UBSan when Python calls `GlobalOptRandomMove()` without `BeginGlobalOptRandomMove()`.
 - The submodule of the pyobjcryst branches is still at `c505140`, without this fix.
 
+## Comparison with master on macOS (#146, #147)
+
+Master is `8f972e3`, with the same compiler flags, on macOS arm64. pyobjcryst: upstream `5176c83` with this master, against vincefn/pyobjcryst#7 with the ObjCryst sources of #147. All timings are CPU times of alternated runs, one at a time.
+
+**Leaks.** LeakSanitizer does not work on this Mac: Apple clang does not support it, and the conda clang 21 hangs at its final check. `leaks --atExit` was used instead, after checking that it finds 300 blocks leaked on purpose, cycles included.
+
+| Programs | Master | Refactored (`9b87801`) |
+| --- | --- | --- |
+| C++ tests and Fox-nogui | 17499 leaks, 4.57 MB | 0 |
+| pyobjcryst tests, each version with its own | 12669 leaks | 0 to 2, of 528 bytes |
+
+The last ones come from the OpenMP library (`__kmp_str_format`), and also appear at random in a test which only imports numpy.
+
+**Results.** Two differences with master were found and fixed: #146 changed the results, #147 the speed.
+
+- Fox-nogui, 6 examples, 5 seeds, 200000 trials: same result files except for the date. This needs a fixed seed and objects placed in memory in the order of their creation: both versions depend on the order of addresses. Checked again with #147, 2 seeds and 100000 trials.
+- Structure factors and patterns of the test CIF files, X-ray and neutron: relative differences below 1e-15.
+- Rietveld fit of 3 phases and quantitative analysis, 69 atomic coordinates against single crystal data, Le Bail fit: 1e-9 or better, as between two runs of master.
+- Profile fit of cimetidine: stops at one of a few solutions (Rw 0.05419 or 0.05425), depending on addresses, with both versions.
+- Fits of a downstream refinement package: relative differences below 1e-12.
+
+**Speed and memory**, relative to master:
+
+- Fox-nogui: 0.99 to 1.02 (1.10 to 1.17 on small problems before #147). Same peak memory.
+- Python fits, space group search, Monte-Carlo, CIF import, pattern calculation: 0.99 to 1.02. Access to scatterers 0.73, to parameters 0.58. Same peak memory within 7 MB.
+
+**Not changed, also in master:**
+
+- `DiffractionDataSingleCrystal::FitScaleFactorForRw()` crashes if the intensities were never calculated.
+- In Python, `pattern.x = lsq` with an `LSQ` refining this pattern makes a cycle which is never freed.
+- The new version no longer prints the "Finished loading XML" messages.
+
 ## Next checkpoint: 21, full validation
 
-- First update the submodule of pyobjcryst to #145.
+- First update the submodule of pyobjcryst to #147.
 - Linux: LeakSanitizer on the C++ tests and on Fox-nogui, then on the pyobjcryst tests.
 - Windows and other Python versions for pyobjcryst.
 - Scientific results and speed compared with master.
