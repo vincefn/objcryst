@@ -47,7 +47,7 @@ Suggested effort, for any agent family:
 | Molecule random moves set up once | ownership/22-molecule-random-moves | #146 | `07a4ac9`; 146 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Fast access to parameter values | ownership/23-parameter-access-speed | #147 | `9b87801`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; 259 pyobjcryst tests pass. |
 | Access to the references of the optimizers | ownership/24-refined-obj-owner | #149 | `c91fc97`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
-| Optimizers visible to the garbage collector | intrusive/06-optimizer-cycles, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#8](https://github.com/vincefn/pyobjcryst/pull/8) | `b431f98`, with ObjCryst `c91fc97`; 270 tests pass ordinary and ASan/UBSan. |
+| Optimizers visible to the garbage collector | intrusive/06-optimizer-cycles, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#8](https://github.com/vincefn/pyobjcryst/pull/8) | `c229255`, with ObjCryst `0315684` (#150); 271 tests pass ordinary and ASan/UBSan. |
 | Merge of master `1ad697b` | ownership/25-sync-master | #150 | `0315684`; 148 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 
 From master, included in the stack by #150: #148 fixes the crash of `DiffractionDataSingleCrystal::FitScaleFactorForRw()`, `FitScaleFactorForR()`, `GetRw()` and `GetR()` before the intensities are calculated.
@@ -309,7 +309,7 @@ The last ones come from the OpenMP library (`__kmp_str_format`), and also appear
 
 ## Next checkpoint: 21, full validation
 
-- First update the submodule of pyobjcryst from #149 (vincefn/pyobjcryst#8) to #150.
+- The submodule of pyobjcryst is up to date with #150 in vincefn/pyobjcryst#8.
 - Linux: LeakSanitizer on the C++ tests and on Fox-nogui, then on the pyobjcryst tests.
 - Windows and other Python versions for pyobjcryst.
 - Scientific results and speed compared with master.
