@@ -2293,12 +2293,6 @@ mpCenterAtom(0), mMDMoveFreq(0.0), mMDMoveEnergy(40.), mLogLikelihoodScale(1.0)
    mClockScatterer.AddChild(mClockAtomPosition);
    mClockScatterer.AddChild(mClockAtomScattPow);
    mClockScatterer.AddChild(mClockOrientation);
-   mClockRestraint.AddChild(mClockAtomList);
-   mClockRestraint.AddChild(mClockBondList);
-   mClockRestraint.AddChild(mClockBondAngleList);
-   mClockRestraint.AddChild(mClockDihedralAngleList);
-   mClockRestraint.AddChild(mClockRingList);
-   mClockRestraint.AddChild(mClockRigidGroup);
 }
 
 Molecule::Molecule(const Molecule &old):
