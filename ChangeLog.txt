@@ -91,6 +91,8 @@ BUG FIXES
     ungrouped ones, and when importing a file where the last group has no intensity
   * Initialize the intensity, sigma and weight of individual reflections when
     loading grouped reflections from an .xml file
+  * Fix a crash when fitting the scale factor of single crystal data before
+    the intensities were calculated
 
 #### 2024.1 (August 2024)
 NEW FEATURES
