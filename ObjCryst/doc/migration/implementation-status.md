@@ -48,8 +48,9 @@ Suggested effort, for any agent family:
 | Fast access to parameter values | ownership/23-parameter-access-speed | #147 | `9b87801`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; 259 pyobjcryst tests pass. |
 | Access to the references of the optimizers | ownership/24-refined-obj-owner | #149 | `c91fc97`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Optimizers visible to the garbage collector | intrusive/06-optimizer-cycles, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#8](https://github.com/vincefn/pyobjcryst/pull/8) | `b431f98`, with ObjCryst `c91fc97`; 270 tests pass ordinary and ASan/UBSan. |
+| Merge of master `1ad697b` | ownership/25-sync-master | #150 | `0315684`; 148 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 
-Separate from the stack, on master: #148 fixes the crash of `DiffractionDataSingleCrystal::FitScaleFactorForRw()`, `FitScaleFactorForR()`, `GetRw()` and `GetR()` before the intensities are calculated. It merges into the stack without conflict.
+From master, included in the stack by #150: #148 fixes the crash of `DiffractionDataSingleCrystal::FitScaleFactorForRw()`, `FitScaleFactorForR()`, `GetRw()` and `GetR()` before the intensities are calculated.
 
 Issue #107 is the master public tracker, and this file is the durable detailed implementation log. All PRs are drafts, stacked so that each can be reviewed independently; the rows above are in dependency/merge order. Their destination is this integration branch, not master. Master was merged at `8f972e3` in #136; merge later master changes the same way, as their own checkpoint. From #136 on, commits are pushed with git, so local and remote IDs are the same.
 
@@ -308,7 +309,7 @@ The last ones come from the OpenMP library (`__kmp_str_format`), and also appear
 
 ## Next checkpoint: 21, full validation
 
-- The submodule of pyobjcryst is up to date with #149 in vincefn/pyobjcryst#8. After #148 is merged, merge master in the stack.
+- First update the submodule of pyobjcryst from #149 (vincefn/pyobjcryst#8) to #150.
 - Linux: LeakSanitizer on the C++ tests and on Fox-nogui, then on the pyobjcryst tests.
 - Windows and other Python versions for pyobjcryst.
 - Scientific results and speed compared with master.
