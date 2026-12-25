@@ -205,7 +205,7 @@ Design:
 - `nb_intrusive.hpp/.cpp` convert all classes derived from `IntrusiveBase`, and `ref<T>`: one wrapper for each object, whatever the return policy. An object without an owner is refused, unless a function returns a new one.
 - Each bound class has `intrusive_holder<T>()`; the root classes also have `nb::is_weak_referenceable()`.
 - No `keep_alive` or `reference_internal` between two objects with a counter: with the C++ references it makes cycles which are never released. They remain for types without a counter.
-- Objects of XML files, and all but the last object of a CIF, are kept until `atexit` in `nb_io.cpp`, as Python code finds them in the global registries.
+- Objects of XML files, and all but the last object of a CIF, were kept until `atexit` in `nb_io.cpp`. Removed in vincefn/pyobjcryst#7, see below.
 - The callbacks test `nb::is_alive()`. `Py_IsInitialized()` is already false when the modules are cleared, and objects were then reported as leaked.
 
 Changes for Python users, for the compatibility report:
@@ -245,6 +245,14 @@ Left open:
 - `sys.getrefcount()` no longer includes the references from C++.
 
 **Open decision:** adopt this prototype or not. If yes, the design notes of checkpoint 20 on parents and counting are replaced by these.
+
+## Loading functions return all objects (vincefn/pyobjcryst#7)
+
+- Decided by Vincent: no hidden list. The loading functions return all the objects they create, which belong to the caller. Global registries list objects, and never keep them alive.
+- Branch `intrusive/05-loaded-objects` (`56f49d4`), based on `intrusive/03-compatibility`, so with the single counter of vincefn/pyobjcryst#4 and without the prototype of vincefn/pyobjcryst#6.
+- The XML function also returns the optimizers, as `MonteCarlo` objects owned by Python: an optimizer keeps its crystals and patterns. CIF functions return a list with `multiple=True`, the default result is unchanged.
+- Breaking change: a script which ignores the result of the XML function finds empty registries. In the Python report, with the other one (a part does not keep its parent).
+- 256 tests pass (7 new), ordinary and ASan/UBSan, macOS. 300 loads without garbage collection: +1 MB (CIF with two structures), +2 MB (XML), before +86 and +182 MB. The downstream package gives the same result as with vincefn/pyobjcryst#5.
 
 ## Next checkpoint: 21, full validation
 
