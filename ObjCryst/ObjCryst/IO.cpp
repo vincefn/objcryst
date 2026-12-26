@@ -2321,7 +2321,7 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
          while(this->GetNbPowderPatternComponent())
          {
             const int i=this->GetNbPowderPatternComponent()-1;
-            this->UnlinkPowderPatternComponent(this->GetPowderPatternComponent(i),i);
+            this->UnlinkPowderPatternComponent(this->GetPowderPatternComponent(i));
          }
          for(const auto &entry:components)
          {
