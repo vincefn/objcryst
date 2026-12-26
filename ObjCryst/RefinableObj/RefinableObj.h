@@ -37,6 +37,7 @@
 #include "ObjCryst/ObjCryst/General.h"
 #include "ObjCryst/RefinableObj/IO.h"
 #include "ObjCryst/RefinableObj/IntrusiveRef.h"
+#include "ObjCryst/RefinableObj/WeakRef.h"
 
 #ifdef __WX__CRYST__
    class wxWindow;

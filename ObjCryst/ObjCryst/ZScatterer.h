@@ -146,10 +146,8 @@ class ZAtom : public IntrusiveBase
       REAL mBondLength,mAngle,mDihed,mOccupancy;
       /// Name for this atom
       string mName;
-      /// the ZScatterer in which this atom is included. Use GetZScatterer() to access it safely.
-      ZScatterer *mpScatt;
-      /// Expires when the ZScatterer is deleted, so that mpScatt is not used after that.
-      std::weak_ptr<const int> mParentLifetime;
+      /// the ZScatterer in which this atom is included, null if it was deleted.
+      weak_ref<ZScatterer> mZScatterer;
       /// Tell the ZScatterer, if it still exists, that this atom has changed.
       void ClickParentClock();
 
@@ -213,6 +211,9 @@ class ZScatterer: public Scatterer
       */
       ZScatterer(const ZScatterer &old);
      ~ZScatterer();
+      /// Weak reference to this ZScatterer, which becomes null when it is deleted.
+      /// This is used by its atoms, see ZAtom::GetZScatterer().
+      weak_ref<ZScatterer> GetWeakRef();
       /// \internal so-called Virtual copy constructor, needed to make copies
       /// of arrays of Scatterers
       virtual ZScatterer* CreateCopy() const;
@@ -447,10 +448,8 @@ class ZScatterer: public Scatterer
       /// Registry for ZAtoms in this Scatterer.
       OwningObjRegistry<ZAtom> mZAtomRegistry;
    private:
-      friend class ZAtom;
-      /// Lets the ZAtoms know when this ZScatterer is deleted, see ZAtom::mParentLifetime.
-      /// This is not a reference to the ZScatterer.
-      std::shared_ptr<const int> mAtomParentLifetime = std::make_shared<const int>(0);
+      /// See GetWeakRef()
+      WeakRefSource mWeakRefSource;
    protected:
       /// Index of the atom used as a pivot (the scatterer is rotated around this atom).
       /// This should more or less be at the center of the Scatterer.
