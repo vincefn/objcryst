@@ -308,6 +308,16 @@ The last ones come from the OpenMP library (`__kmp_str_format`), and also appear
 - `tp_clear` is not needed: such a cycle always includes the `__dict__` of a Python object, which Python clears.
 - Not covered: an attribute of a part of the refined object (`crystal.lsq` for a refinement of its pattern), because the C++ references between the pattern, its phases and the crystal are not reported.
 
+## Order of the merges
+
+After the validation, and not before the maintainer decides it:
+
+1. Merge the ObjCryst++ PRs in `refactor/intrusive-ownership`, from the bottom of the stack: #121, #124, #126 to #147, #149, #150. Use merge commits, not squash, since each PR includes the previous ones. Once a branch is merged and deleted, check that the next PR has the integration branch as its base.
+2. Merge `refactor/intrusive-ownership` in master with a single PR. The intermediate steps are not fit for master: Fox does not compile in #127 and #128.
+3. Merge the pyobjcryst drafts of the fork (vincefn/pyobjcryst#4, vincefn/pyobjcryst#5, vincefn/pyobjcryst#7, vincefn/pyobjcryst#8, vincefn/pyobjcryst#9), move the submodule to the final commit of master, and open one PR upstream.
+
+Rehearsed locally with #121 at `7b90d20`: 26 merges without conflict, the same code as #150, and no conflict with master `1ad697b`.
+
 ## Next checkpoint: 21, full validation
 
 - The submodule of pyobjcryst is up to date with #150 in vincefn/pyobjcryst#8.
