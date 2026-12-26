@@ -1069,7 +1069,7 @@ bool operator==(const string&str,const wxString&wx)
 #endif
 
 template<class T> ObjRegistry<T>::ObjRegistry():
-mOwnerManaged(false),mName(""),mAutoUpdateUI(true)
+mName(""),mAutoUpdateUI(true)
 #ifdef __WX__CRYST__
 ,mpWXRegistry(0)
 #endif
@@ -1078,11 +1078,7 @@ mOwnerManaged(false),mName(""),mAutoUpdateUI(true)
 }
 
 template<class T> ObjRegistry<T>::ObjRegistry(const string &name):
-ObjRegistry(name,false)
-{}
-
-template<class T> ObjRegistry<T>::ObjRegistry(const string &name, bool ownerManaged):
-mOwnerManaged(ownerManaged),mName(name),mAutoUpdateUI(true)
+mName(name),mAutoUpdateUI(true)
 #ifdef __WX__CRYST__
 ,mpWXRegistry(0)
 #endif
@@ -1099,19 +1095,7 @@ template<class T> ObjRegistry<T>::~ObjRegistry()
    #endif
 }
 
-template<class T> void ObjRegistry<T>::CheckMembershipMutation() const
-{
-   if(mOwnerManaged)
-      throw ObjCrystException("Registry membership is managed by its owner; use the owner's Add/Remove methods");
-}
-
 template<class T> void ObjRegistry<T>::Register(T &obj)
-{
-   CheckMembershipMutation();
-   RegisterManaged(obj);
-}
-
-template<class T> void ObjRegistry<T>::RegisterManaged(T &obj)
 {
    VFN_DEBUG_ENTRY("ObjRegistry("<<mName<<")::Register():"<<obj.GetName(),2)
    typename vector<T*>::iterator pos=find(mvpRegistry.begin(),mvpRegistry.end(),&obj);
@@ -1139,7 +1123,7 @@ template<class T> void ObjRegistry<T>::RegisterManaged(T &obj)
    }
    catch(...)
    {
-      DeRegisterManaged(obj);
+      ObjRegistry<T>::DeRegister(obj);
       throw;
    }
    #endif
@@ -1148,12 +1132,6 @@ template<class T> void ObjRegistry<T>::RegisterManaged(T &obj)
 }
 
 template<class T> void ObjRegistry<T>::DeRegister(T &obj)
-{
-   CheckMembershipMutation();
-   DeRegisterManaged(obj);
-}
-
-template<class T> void ObjRegistry<T>::DeRegisterManaged(T &obj)
 {
    VFN_DEBUG_ENTRY("ObjRegistry("<<mName<<")::Deregister(&obj)"<<mvpRegistry.size(),2)
    if (mvpRegistry.size() == 0)
@@ -1184,7 +1162,6 @@ template<class T> void ObjRegistry<T>::DeRegisterManaged(T &obj)
 
 template<class T> void ObjRegistry<T>::DeRegister(const string &objName)
 {
-   CheckMembershipMutation();
    VFN_DEBUG_ENTRY("ObjRegistry("<<mName<<")::Deregister(name):"<<objName,2)
 
    const long i=this->Find(objName);
@@ -1193,12 +1170,11 @@ template<class T> void ObjRegistry<T>::DeRegister(const string &objName)
       VFN_DEBUG_EXIT("ObjRegistry("<<mName<<")::Deregister(name): NOT FOUND !!!",2)
       return; //:TODO: throw something ?
    }
-   DeRegisterManaged(*mvpRegistry[i]);
+   this->DeRegister(*mvpRegistry[i]);
 }
 
 template<class T> void ObjRegistry<T>::DeRegisterAll()
 {
-   CheckMembershipMutation();
    VFN_DEBUG_ENTRY("ObjRegistry("<<mName<<")::DeRegisterAll():",5)
    #ifdef __WX__CRYST__
    if(0!=mpWXRegistry)
@@ -1406,7 +1382,7 @@ template<class T> void ObjRegistry<T>::WXNotifyDelete()
 //######################################################################
 
 template<class T> OwningObjRegistry<T>::OwningObjRegistry(const string &name):
-ObjRegistry<T>(name,true)
+ObjRegistry<T>(name)
 {}
 
 template<class T> OwningObjRegistry<T>::~OwningObjRegistry()
@@ -1421,11 +1397,11 @@ template<class T> bool OwningObjRegistry<T>::Add(T &obj)
    mvOwned.emplace_back(&obj);
    try
    {
-      this->RegisterManaged(obj);
+      ObjRegistry<T>::Register(obj);
    }
    catch(...)
    {
-      this->DeRegisterManaged(obj);
+      ObjRegistry<T>::DeRegister(obj);
       mvOwned.pop_back();
       throw;
    }
@@ -1439,7 +1415,7 @@ template<class T> ref<T> OwningObjRegistry<T>::Remove(T &obj)
       {
          ref<T> removed=std::move(*pos);
          mvOwned.erase(pos);
-         this->DeRegisterManaged(obj);
+         ObjRegistry<T>::DeRegister(obj);
          return removed;
       }
    return ref<T>();
@@ -1449,6 +1425,17 @@ template<class T> void OwningObjRegistry<T>::Clear()
 {
    while(!mvOwned.empty()) this->Remove(*mvOwned.back());
 }
+
+/// Used by the functions which cannot change the list of an OwningObjRegistry
+[[noreturn]] static void ThrowOwnedRegistry()
+{
+   throw ObjCrystException("Registry membership is managed by its owner; use the owner's Add/Remove methods");
+}
+
+template<class T> void OwningObjRegistry<T>::Register(T&) {ThrowOwnedRegistry();}
+template<class T> void OwningObjRegistry<T>::DeRegister(T&) {ThrowOwnedRegistry();}
+template<class T> void OwningObjRegistry<T>::DeRegister(const string&) {ThrowOwnedRegistry();}
+template<class T> void OwningObjRegistry<T>::DeRegisterAll() {ThrowOwnedRegistry();}
 
 //######################################################################
 //    function RefObjRegisterRecursive
