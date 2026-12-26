@@ -25,6 +25,7 @@
 
 #include "ObjCryst/ObjCryst/General.h"
 #include "ObjCryst/ObjCryst/IO.h"
+#include "ObjCryst/ObjCryst/XMLLoadContext.h"
 #include "ObjCryst/RefinableObj/IO.h"
 #include "ObjCryst/RefinableObj/GlobalOptimObj.h"
 //#include "ObjCryst/ObjCryst/SpaceGroup.h"
@@ -43,6 +44,7 @@
 #include <iostream>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
 #include <cstdlib>
 #include <boost/format.hpp>
 
@@ -219,6 +221,183 @@ template void XMLCrystFileLoadObject(const string & ,const string &,const string
                                      PowderPatternDiffraction*);
 template void XMLCrystFileLoadObject(const string & ,const string &,const string &,
                                      MonteCarloObj*);
+
+LoadedObjects::LoadedObjects() = default;
+LoadedObjects::LoadedObjects(LoadedObjects &&) noexcept = default;
+
+LoadedObjects::~LoadedObjects()
+{
+   mOptimizerRoots.clear();
+   while(!mRefinableRoots.empty()) mRefinableRoots.pop_back();
+}
+
+LoadedObjects &LoadedObjects::operator=(LoadedObjects &&other) noexcept
+{
+   LoadedObjects incoming(std::move(other));
+   mOptimizerRoots.swap(incoming.mOptimizerRoots);
+   mRefinableRoots.swap(incoming.mRefinableRoots);
+   return *this;
+}
+
+const std::vector<ref<RefinableObj>> &LoadedObjects::GetRefinableRoots() const noexcept
+{
+   return mRefinableRoots;
+}
+
+std::size_t LoadedObjects::GetNbOptimizerRoots() const noexcept
+{
+   return mOptimizerRoots.size();
+}
+
+OptimizationObj &LoadedObjects::GetOptimizerRoot(std::size_t index) const
+{
+   return *mOptimizerRoots.at(index);
+}
+
+namespace
+{
+int XMLDocumentSlot()
+{
+   static const int slot = std::ios_base::xalloc();
+   return slot;
+}
+
+class XMLDocumentInput
+{
+   public:
+      XMLDocumentInput(std::istream &is, LoadedObjects &document)
+         : mStream(is), mExceptions(is.exceptions()), mFlags(is.flags()),
+           mPreviousDocument(is.pword(XMLDocumentSlot())),
+           mPreviouslyReadingDocument(detail::readingOwnedXMLDocument)
+      {
+         mStream.pword(XMLDocumentSlot()) = &document;
+         detail::readingOwnedXMLDocument = true;
+      }
+
+      ~XMLDocumentInput()
+      {
+         mStream.pword(XMLDocumentSlot()) = mPreviousDocument;
+         detail::readingOwnedXMLDocument = mPreviouslyReadingDocument;
+         mStream.flags(mFlags);
+         // exceptions(mask) restores the mask before checking rdstate().
+         try { mStream.exceptions(mExceptions); }
+         catch(const std::ios_base::failure &) {}
+      }
+
+   private:
+      std::istream &mStream;
+      std::ios_base::iostate mExceptions;
+      std::ios_base::fmtflags mFlags;
+      void *mPreviousDocument;
+      bool mPreviouslyReadingDocument;
+};
+
+XMLCrystTag ReadXMLDocumentTag(std::istream &is)
+{
+   is >> std::ws;
+   if(is.eof() || is.get() != '<')
+      throw std::runtime_error("Expected an XML tag in the ObjCryst document");
+   if(is.peek() == '/')
+   {
+      string close;
+      std::getline(is,close,'>');
+      const auto last = close.find_last_not_of(" \t\r\n");
+      if(is.eof() || last == string::npos || close.substr(0,last+1) != "/ObjCryst")
+         throw std::runtime_error("Expected a closing ObjCryst tag");
+      return XMLCrystTag("ObjCryst",true);
+   }
+   is.unget();
+   XMLCrystTag tag(is);
+   if(tag.IsEndTag()) throw std::runtime_error("Malformed closing ObjCryst tag");
+   return tag;
+}
+}
+
+RefinableObj *detail::FindXMLDocumentRoot(std::istream &is, const string &name,
+                                         const string &type)
+{
+   auto *document = static_cast<const LoadedObjects *>(is.pword(XMLDocumentSlot()));
+   if(document == nullptr) return nullptr;
+   for(const auto &root : document->GetRefinableRoots())
+      if(root->GetClassName() == type && root->GetName() == name) return root.get();
+   throw std::runtime_error("Missing earlier XML root: "+type+" "+name);
+}
+
+static Crystal &FindXMLCrystal(std::istream &is, const string &name)
+{
+   auto *root = detail::FindXMLDocumentRoot(is,name,"Crystal");
+   if(root != nullptr) return static_cast<Crystal &>(*root);
+   return gCrystalRegistry.GetObj(name);
+}
+
+static void ValidateXMLCrystalReference(std::istream &is, const XMLCrystTag &tag)
+{
+   if(is.pword(XMLDocumentSlot()) == nullptr) return;
+   unsigned int count = 0;
+   for(unsigned int i=0;i<tag.GetNbAttribute();i++)
+      if(tag.GetAttributeName(i) == "Crystal") ++count;
+   if(count != 1)
+      throw std::runtime_error("Expected one Crystal reference for "+tag.GetName());
+}
+
+LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is)
+{
+   LoadedObjects document;
+   XMLDocumentInput input(is,document);
+   is.imbue(std::locale::classic());
+   try
+   {
+      // Older object readers assume a next tag or value exists. Throw at the
+      // failed read so they unwind even if truncation occurs in a nested list.
+      is.exceptions(std::ios_base::failbit | std::ios_base::badbit);
+      const auto start = ReadXMLDocumentTag(is);
+      if(start.GetName() != "ObjCryst" || start.IsEndTag() || start.IsEmptyTag())
+         throw std::runtime_error("Expected an opening ObjCryst tag");
+
+      while(true)
+      {
+         const auto tag = ReadXMLDocumentTag(is);
+         const string &type = tag.GetName();
+         if(tag.IsEndTag() && type == "ObjCryst" && !tag.IsEmptyTag()) break;
+         if(tag.IsEndTag() || tag.IsEmptyTag() || type == "ObjCryst")
+            throw std::runtime_error("Expected an opening ObjCryst object tag: "+type);
+
+         if(type == "GlobalOptimObj")
+         {
+            auto optimizer = std::make_unique<MonteCarloObj>();
+            optimizer->XMLInput(is,tag);
+            document.mOptimizerRoots.push_back(std::move(optimizer));
+            continue;
+         }
+
+         ref<RefinableObj> root;
+         if(type == "Crystal") root = make_ref<Crystal>();
+         else if(type == "PowderPattern") root = make_ref<PowderPattern>();
+         else if(type == "DiffractionDataSingleCrystal") root = make_ref<DiffractionDataSingleCrystal>();
+         else throw std::runtime_error("Unknown ObjCryst object tag: "+type);
+
+         root->XMLInput(is,tag);
+         for(const auto &previous : document.mRefinableRoots)
+            if(previous->GetClassName() == type && previous->GetName() == root->GetName())
+               throw std::runtime_error("Duplicate XML root: "+type+" "+root->GetName());
+         document.mRefinableRoots.push_back(std::move(root));
+      }
+      is >> std::ws;
+      if(!is.eof()) throw std::runtime_error("Unexpected input after the closing ObjCryst tag");
+   }
+   catch(const std::ios_base::failure &)
+   {
+      throw std::runtime_error("Incomplete or invalid ObjCryst XML input");
+   }
+   return document;
+}
+
+LoadedObjects XMLCrystFileLoadOwnedObjects(const string &filename)
+{
+   std::ifstream is(filename.c_str());
+   if(!is) throw std::runtime_error("Failed to open ObjCryst XML file: "+filename);
+   return XMLCrystFileLoadOwnedObjects(is);
+}
 
 void XMLCrystFileLoadAllObject(const string & filename)
 {
@@ -1402,11 +1581,12 @@ void DiffractionDataSingleCrystal::XMLOutput(ostream &os,int indent)const
 void DiffractionDataSingleCrystal::XMLInput(istream &is,const XMLCrystTag &tagg)
 {
    VFN_DEBUG_ENTRY("DiffractionDataSingleCrystal::XMLInput():"<<this->GetName(),5)
+   ValidateXMLCrystalReference(is,tagg);
    for(unsigned int i=0;i<tagg.GetNbAttribute();i++)
    {
       if("Name"==tagg.GetAttributeName(i)) this->SetName(tagg.GetAttributeValue(i));
       if("Crystal"==tagg.GetAttributeName(i))
-         this->SetCrystal(gCrystalRegistry.GetObj(tagg.GetAttributeValue(i)));
+         this->SetCrystal(FindXMLCrystal(is,tagg.GetAttributeValue(i)));
    }
    while(true)
    {
@@ -1882,11 +2062,12 @@ void PowderPatternDiffraction::XMLOutput(ostream &os,int indent)const
 void PowderPatternDiffraction::XMLInput(istream &is,const XMLCrystTag &tagg)
 {
    VFN_DEBUG_ENTRY("PowderPatternDiffraction::XMLInput():"<<this->GetName(),5)
+   ValidateXMLCrystalReference(is,tagg);
    for(unsigned int i=0;i<tagg.GetNbAttribute();i++)
    {
       if("Name"==tagg.GetAttributeName(i)) this->SetName(tagg.GetAttributeValue(i));
       if("Crystal"==tagg.GetAttributeName(i))
-         this->SetCrystal(gCrystalRegistry.GetObj(tagg.GetAttributeValue(i)));
+         this->SetCrystal(FindXMLCrystal(is,tagg.GetAttributeValue(i)));
       if("NeedLorentzCorr"==tagg.GetAttributeName(i))
       {
          stringstream ss(tagg.GetAttributeValue(i));
