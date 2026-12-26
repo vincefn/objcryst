@@ -32,7 +32,6 @@
 
 //#include <stdlib.h>
 #include <string>
-#include <memory>
 //#include <iomanip>
 //#include <cmath>
 //#include <typeinfo>
@@ -442,8 +441,7 @@ class Crystal:public UnitCell
       virtual void XMLOutput(ostream &os,int indent=0)const;
       /** \brief Input the crystal structure from a stream.
       *
-      * Old children are detached and our strong references released.
-      * SetReuseScatteringPowers() preserves equivalent scattering powers when possible.
+      * The previous scatterers and scattering powers are removed, and replaced by new objects.
       */
       virtual void XMLInput(istream &is,const XMLCrystTag &tag);
       //virtual void XMLInputOld(istream &is,const IOCrystTag &tag);
@@ -482,9 +480,9 @@ class Crystal:public UnitCell
                 const REAL beta, const REAL gamma,const string &SpaceGroupId,
                 const string& name);
 
-      /// If true, XMLInput() keeps the current scattering powers which are equivalent to
-      /// those in the file, instead of replacing them. By default this is false.
-      void SetReuseScatteringPowers(const bool reuse);
+      /// Weak reference to this Crystal, which becomes null when it is deleted.
+      /// This is used by the scatterers, see Scatterer::SetCrystal().
+      weak_ref<Crystal> GetWeakRef();
       /** Convert as much as possible the crystal's atoms to molecule(s).
       *
       * \param min_relat_dist, max_relat_dist: this compares all interatomic distances with the sum of atomic covalent radii d_cov,
@@ -567,10 +565,8 @@ class Crystal:public UnitCell
          CIF &cif, const bool verbose, const bool checkSymAsXYZ,
          const bool oneScatteringPowerPerElement, const bool connectAtoms,
          const std::vector<ref<RefinableObj>> &approvedRoots);
-      friend class Scatterer;
-      /// Lets the scatterers know when this Crystal is deleted, see Scatterer::mCrystalLifetime.
-      /// This is not a reference to the Crystal.
-      std::shared_ptr<const int> mContextLifetime = std::make_shared<const int>(0);
+      /// See GetWeakRef()
+      WeakRefSource mWeakRefSource;
    protected:
 
       /// Anti-bump parameters map
@@ -668,8 +664,6 @@ class Crystal:public UnitCell
       /// List of calculated bond valences, as a map, the key being the index
       /// of the atom in Crystal::mScattCompList.
       mutable std::map<long, REAL> mvBondValenceCalc;
-      // See SetReuseScatteringPowers()
-      bool mReuseScatteringPowers;
 
    #ifdef __WX__CRYST__
    public:
