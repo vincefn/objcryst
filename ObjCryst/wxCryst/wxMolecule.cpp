@@ -1717,7 +1717,7 @@ void WXMolecule::OnEditGridRigidGroup(wxGridEvent &e)
       else   cout<<*pos<<" : NOT FOUND"<<endl;;
    }
    RigidGroup* pold=mpMolecule->GetRigidGroupList()[r];
-   pold->AssignAtoms(rg);
+   *pold=rg;
    this->CrystUpdate(true);
    VFN_DEBUG_EXIT("WXMolecule::OnEditGridRigidGroup():"<<e.GetRow()<<","<<e.GetCol(),10)
 }

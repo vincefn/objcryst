@@ -109,7 +109,7 @@ void TestMoleculeRetainedChildren()
       remainingCoordinate=&m.GetPar(&m.GetAtom(1).X());
       const std::string removedName=removedCoordinate->GetName();
       const auto saved=m.CreateParamSet("topology test");
-      m.RemoveAtom(*atom,false);
+      m.RemoveAtom(*atom);
       Check(removedCoordinate->ref_count()==1 && !removedCoordinate->GetPointer(),
             "Atom removal drops membership and invalidates the coordinate");
       Check(removedCoordinate->GetName()==removedName,"Removed coordinate retains its name");
@@ -121,8 +121,15 @@ void TestMoleculeRetainedChildren()
       Check(m.GetAtomList().size()==3,"RemoveAtom updates membership");
       Check(m.GetBondList().empty() && m.GetBondAngleList().empty() && m.GetDihedralAngleList().empty(),
             "RemoveAtom detaches incident restraints");
-      Check(!atom->HasMolecule() && !bond->HasMolecule() && !angle->HasMolecule() &&
-            !dihedral->HasMolecule(),"Removed objects detach from former molecule");
+      Check(&atom->GetMolecule()==&m && &bond->GetMolecule()==&m && &angle->GetMolecule()==&m &&
+            &dihedral->GetMolecule()==&m,"Removed parts still know their molecule");
+      // The atoms of removed restraints can be changed freely, without any effect on the molecule
+      const RefinableObjClock bondClock=m.GetBondListClock();
+      bond->SetAtom1(*atom);
+      dihedral->SetAtom1(m.GetAtom(0));
+      dihedral->SetAtom1(*atom);
+      dihedral->SetAtom1(angle->GetAtom1());
+      Check(!(bondClock<m.GetBondListClock()),"A removed bond does not change the molecule");
       Check(group->count(atom.get())==0 && group->size()==1,"Active group has no removed atom");
       Check(atom->ref_count()==4,"Only external ref and detached restraints keep old atom alive");
       CheckNearAbs(bond->GetLength(),1.,1e-4,"Retained bond geometry");
@@ -130,6 +137,14 @@ void TestMoleculeRetainedChildren()
       Check(std::isfinite(m.GetLogLikelihood()),"Active molecule cost remains valid");
       m.RemoveRigidGroup(*group,false);
       Check(group->ref_count()==1 && group->size()==1,"Detached group retains its atoms");
+      Check(group->insert(atom.get()).second && group->erase(atom.get())==1,"A removed group can use any atom");
+      // Parts which are in the molecule can only use its atoms
+      m.AddBond(m.GetAtom(0),m.GetAtom(1),1.,0.01,0.02,1.,false);
+      m.AddRigidGroup(*group,false);
+      int nbRefused=0;
+      try {m.GetBondList().front()->SetAtom1(*atom);} catch(const ObjCrystException&) {++nbRefused;}
+      try {m.GetRigidGroupList().front()->insert(atom.get());} catch(const ObjCrystException&) {++nbRefused;}
+      Check(nbRefused==2 && m.GetRigidGroupList().front()->size()==1,"Removed atom refused in the molecule");
    }
    Check(!remainingCoordinate->GetPointer() && !remainingCoordinate->GetName().empty(),
          "Molecule destruction expires surviving coordinate parameters and retains metadata");
@@ -174,7 +189,8 @@ void TestMoleculeParentExpiry()
       Check(m.GetAtom(1).ref_count()==1 && m.GetAtom(2).ref_count()==2,"Rewire releases old atom");
       Check(m.GetConnectivityTable().at(&m.GetAtom(0)).count(&m.GetAtom(2))==1,"Rewire rebuilds connectivity");
       MolAtom copy(*a);
-      Check(!copy.HasMolecule() && copy.ref_count()==0,"Atom copy is detached and unowned");
+      Check(&copy.GetMolecule()==&m && copy.ref_count()==0 && m.GetAtomList().size()==3,
+            "Atom copy knows the molecule but is not in it");
    }
    Check(!a->HasMolecule() && !unattached->HasMolecule() && !b->HasMolecule(),
          "Destruction invalidates parent links even for unattached children");
@@ -198,7 +214,7 @@ void TestMoleculeRetainedScatteringPower()
       m.AddAtom(0.,0.,0.,old,"Si1",false);
       held.reset(&m.GetAtom(0));
       Check(old->ref_count()>=2,"Crystal and molecule atom retain scattering power");
-      m.RemoveAtom(*held,false);
+      m.RemoveAtom(*held);
       c.RemoveScatteringPower(old);
       Check(old->ref_count()==1,"Removed atom independently retains scattering power");
    }
@@ -224,9 +240,34 @@ void TestMoleculeReloadRetainedChildren()
    m.XMLInput(stream,tag);
    Check(m.GetAtomList().size()==3 && m.GetBondList().size()==1,"Molecule XML replaces membership");
    Check(&m.GetAtom(0)!=atom.get() && m.GetBondList().front()!=bond.get(),"Reload creates new owned members");
-   Check(!atom->HasMolecule() && !bond->HasMolecule(),"Former members survive detached");
+   Check(atom->HasMolecule() && !(&bond->GetAtom1()==&m.GetAtom(0)),"Former members survive, with their former atoms");
    CheckNearAbs(bond->GetLength(),1.,1e-4,"Retained bond unaffected by reload");
    CheckNearAbs(m.GetBondList().front()->GetLength(),1.,1e-4,"Reload retains geometry");
+}
+
+void TestMoleculeMovesSetupOnce()
+{
+   using namespace ObjCryst;
+   auto c=make_ref<Crystal>(10,10,10,"P1");
+   auto sp=make_ref<ScatteringPowerAtom>("C","C",1.0);
+   c->AddScatteringPower(sp.get());
+   auto m=make_ref<Molecule>(*c,"chain");
+   c->AddScatterer(m.get());
+   const REAL y[]={0,1.4,1.4,2.8,2.8};
+   for(int i=0;i<5;i++) m->AddAtom(1.0*i,y[i],0.3*i,sp.get(),"C"+std::to_string(i),false);
+   for(int i=0;i<4;i++)
+      m->AddBond(m->GetAtom(i),m->GetAtom(i+1),GetBondLength(m->GetAtom(i),m->GetAtom(i+1)),0.01,0.02,1.0,false);
+   for(int i=0;i<3;i++)
+      m->AddBondAngle(m->GetAtom(i),m->GetAtom(i+1),m->GetAtom(i+2),
+                      GetBondAngle(m->GetAtom(i),m->GetAtom(i+1),m->GetAtom(i+2)),0.01,0.02,false);
+   std::ostringstream log;
+   std::streambuf *old=std::cout.rdbuf(log.rdbuf());
+   try {m->BeginOptimization();} catch(...) {std::cout.rdbuf(old);throw;}
+   std::cout.rdbuf(old);
+   m->EndOptimization();
+   int nb=0;
+   for(size_t p=log.str().find("Full MD atom group");p!=std::string::npos;p=log.str().find("Full MD atom group",p+1)) nb++;
+   Check(nb==1,"The random moves should be set up only once");
 }
 
 } // namespace
@@ -248,6 +289,7 @@ int main(int argc, char* argv[])
    else if(testName == "molecule-parent-expiry") TestMoleculeParentExpiry();
    else if(testName == "molecule-retained-power") TestMoleculeRetainedScatteringPower();
    else if(testName == "molecule-reload-retained") TestMoleculeReloadRetainedChildren();
+   else if(testName == "molecule-moves-setup-once") TestMoleculeMovesSetupOnce();
    else
    {
       std::cerr << "Unknown test case: " << testName << std::endl;

@@ -37,6 +37,7 @@
 #include "ObjCryst/ObjCryst/General.h"
 #include "ObjCryst/RefinableObj/IO.h"
 #include "ObjCryst/RefinableObj/IntrusiveRef.h"
+#include "ObjCryst/RefinableObj/WeakRef.h"
 
 #ifdef __WX__CRYST__
    class wxWindow;
@@ -749,19 +750,19 @@ template<class T> class ObjRegistry
 {
    public:
       ObjRegistry();
-      ObjRegistry(const string &name, bool ownerManaged=false);
-      ~ObjRegistry();
+      ObjRegistry(const string &name);
+      virtual ~ObjRegistry();
       /// Register a new object. Already registered objects are skipped.
-      void Register(T &obj);
+      virtual void Register(T &obj);
       /// De-register an object.
-      void DeRegister(T &obj);
+      virtual void DeRegister(T &obj);
       /// De-register an object from its name.
-      void DeRegister(const string &objName);
+      virtual void DeRegister(const string &objName);
       /// De-register \e all objects from the list.
-      void DeRegisterAll();
+      virtual void DeRegisterAll();
       /// Delete all objects in the registry.. Use with caution !!
       /// Objects derived from RefinableObj are released using ReleaseObj().
-      void DeleteAll();
+      virtual void DeleteAll();
       /** Get object #i in the registry.
       * \internal
       * Use with caution. The order of the objects
@@ -849,13 +850,6 @@ template<class T> class ObjRegistry
        */
       typename std::list<T*>::const_iterator list_end() const;
    private:
-      // Crystal owns the lifetime edges; its public registries provide a
-      // mutable object view, but membership can only change through Crystal.
-      friend class Crystal;
-      void RegisterManaged(T &obj);
-      void DeRegisterManaged(T &obj);
-      void CheckMembershipMutation() const;
-      const bool mOwnerManaged;
       /// The registry of objects
       vector<T*> mvpRegistry;
       /// Another view of the registry of objects - this time as a std::list, which
@@ -881,6 +875,53 @@ template<class T> class ObjRegistry
    private:
       WXRegistry<T> * mpWXRegistry;
    #endif
+};
+
+/** Object registry which also keeps its objects alive, e.g. for the scatterers of a Crystal.
+*
+* This is a member of the object which owns the registered objects. That owner should only give
+* access to it as an ObjRegistry: the list can then be read, but Register(), DeRegister(),
+* DeRegisterAll() and DeleteAll() throw an exception. The owner has other things to update when the
+* list changes, so it provides its own functions, e.g. Crystal::AddScatterer().
+*/
+template<class T> class OwningObjRegistry : public ObjRegistry<T>
+{
+   public:
+      /// Constructor, with the name of the registry
+      explicit OwningObjRegistry(const string &name);
+      /// The objects are released, and deleted if nothing else uses them.
+      ~OwningObjRegistry();
+      /// An object has only one owner, so the registry cannot be copied
+      OwningObjRegistry(const OwningObjRegistry&) = delete;
+      /// An object has only one owner, so the registry cannot be copied
+      OwningObjRegistry& operator=(const OwningObjRegistry&) = delete;
+      /** Add an object, and keep it alive as long as it is in the registry.
+      *
+      * \param obj: the object, which must be allocated on the heap.
+      * \return false if the object was already in the registry
+      */
+      bool Add(T &obj);
+      /** Remove an object.
+      *
+      * \return the reference which was in the registry, so that the object can still be used by
+      * the caller. This is null if the object was not in the registry.
+      */
+      ref<T> Remove(T &obj);
+      /// Remove all the objects.
+      void Clear();
+      /// Throws an exception: the owner must use Add().
+      void Register(T &obj) override;
+      /// Throws an exception: the owner must use Remove().
+      void DeRegister(T &obj) override;
+      /// Throws an exception: the owner must use Remove().
+      void DeRegister(const string &objName) override;
+      /// Throws an exception: the owner must use Clear().
+      void DeRegisterAll() override;
+      /// Throws an exception: the owner must use Clear().
+      void DeleteAll() override;
+   private:
+      /// The references which keep the objects alive
+      std::vector<ref<T>> mvOwned;
 };
 
 /** \brief Generic Refinable Object
@@ -1519,8 +1560,6 @@ extern ObjRegistry<RefinableObj> gTopRefinableObjRegistry;
 * once (it is not thread-safe). SetReleaseObjHook() returns the previous hook, if any.
 * To restore the default behaviour, pass a typed null pointer, e.g.
 * \c SetReleaseObjHook(RefinableObjReleaseHook(0)) (a plain 0 would be ambiguous).
-* \note Equivalent hooks for MolAtom, MolBond, MolBondAngle, MolDihedralAngle and RigidGroup
-* are declared in Molecule.h.
 */
 //@{
 /// Hook called when a RefinableObj (or derived) sub-object is released.
