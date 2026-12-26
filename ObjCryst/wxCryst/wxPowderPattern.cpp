@@ -404,8 +404,8 @@ mChi2(0.0),mGoF(0.0),mRwp(0.0),mRp(0.0)
       //                        mpMenuBar->GetSize().GetWidth(),
       //                        mpMenuBar->GetSize().GetHeight());
    //Radiation
-      mpSizer->Add(mpPowderPattern->mRadiation.WXCreate(this),0);
-      mList.Add(mpPowderPattern->mRadiation.WXGet());
+      mpSizer->Add(mpPowderPattern->mRadiation->WXCreate(this),0);
+      mList.Add(mpPowderPattern->mRadiation->WXGet());
    // Correction to 2Theta
       wxBoxSizer* thetaCorrSizer=new wxBoxSizer(wxHORIZONTAL);
 
@@ -4139,12 +4139,12 @@ mFreezeLatticePar(false),mFrozenLatticePar(6),mNeedLayout(false)
       mpSizer->Add(fieldFlatDetDispRatioPhase);
    // Texture (March Dollase
       WXTextureMarchDollase* pTexMD
-         =new WXTextureMarchDollase(this,&(mpPowderPatternDiffraction->mCorrTextureMarchDollase));
+         =new WXTextureMarchDollase(this,mpPowderPatternDiffraction->mCorrTextureMarchDollase.get());
       mList.Add(pTexMD);
       mpSizer->Add(pTexMD);
    // Texture Ellipsoid
          WXTextureEllipsoid* pTexEllips
-         =new WXTextureEllipsoid(this,&(mpPowderPatternDiffraction->mCorrTextureEllipsoid));
+         =new WXTextureEllipsoid(this,mpPowderPatternDiffraction->mCorrTextureEllipsoid.get());
       mList.Add(pTexEllips);
       mpSizer->Add(pTexEllips);
    // Profile
@@ -4208,7 +4208,7 @@ void WXPowderPatternDiffraction::UpdateUI(const bool lock)
    if(lock) mMutex.Lock();
    mpFieldCrystal->SetValue(mpPowderPatternDiffraction->GetCrystal().GetName());
    mpProfileFittingMode->SetValue(mpPowderPatternDiffraction->GetExtractionMode());
-   mpPowderPatternDiffraction->mCorrTextureEllipsoid.UpdateEllipsoidPar();
+   mpPowderPatternDiffraction->mCorrTextureEllipsoid->UpdateEllipsoidPar();
    mpGridFrozenLatticePar->Show(mFreezeLatticePar);
    if(mFreezeLatticePar)
    {

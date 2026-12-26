@@ -35,22 +35,22 @@ void SimplexObj::Optimize(long &nbSteps,const bool silent,const REAL finalcost,
    VFN_DEBUG_ENTRY("SimplexObj::Optimize()",10)
    for(int i=0;i<mRefinedObjList.GetNb();i++) mRefinedObjList.GetObj(i).BeginOptimization(true);
    this->PrepareRefParList();
-   const unsigned long n=mRefParList.GetNbParNotFixed();
+   const unsigned long n=mRefParList->GetNbParNotFixed();
    // Create the n+1 set of parameters (n+1 vertices for the initial simplex)
    // To obtain the n new vertices we just move from the starting point
    // by the amount of the declared global optimization step.
       CrystVector_long vIndex(n+1);
-      vIndex(0)=mRefParList.CreateParamSet();
+      vIndex(0)=mRefParList->CreateParamSet();
       CrystVector_REAL vLLK(n+1);
       vLLK(0)=this->GetLogLikelihood();
       for(unsigned long i=0;i<n;i++)
       {
-         vIndex(0)=mRefParList.CreateParamSet();
-         mRefParList.GetParNotFixed(i).
-            Mutate(mRefParList.GetParNotFixed(i).GetGlobalOptimStep()*100.0);
-         vIndex(i+1)=mRefParList.CreateParamSet();
+         vIndex(0)=mRefParList->CreateParamSet();
+         mRefParList->GetParNotFixed(i).
+            Mutate(mRefParList->GetParNotFixed(i).GetGlobalOptimStep()*100.0);
+         vIndex(i+1)=mRefParList->CreateParamSet();
          vLLK(i+1)=this->GetLogLikelihood();
-         mRefParList.RestoreParamSet(vIndex(0));
+         mRefParList->RestoreParamSet(vIndex(0));
       }
    unsigned long best=0,worst=0,nextworst=0;
    for(;nbSteps>=0;--nbSteps)
@@ -74,13 +74,13 @@ void SimplexObj::Optimize(long &nbSteps,const bool silent,const REAL finalcost,
          for(unsigned long i=0;i<=n;i++)
          {
             if(i==worst) continue;
-            center += mRefParList.GetParamSet(vIndex(i));
+            center += mRefParList->GetParamSet(vIndex(i));
          }
          center /= (REAL)n;
          CrystVector_REAL worstdiff;
-         worstdiff=mRefParList.GetParamSet(vIndex(worst));
+         worstdiff=mRefParList->GetParamSet(vIndex(worst));
          worstdiff-=center;
-         for(unsigned long i=0;i<n;i++) worstdiff(i)/=mRefParList.GetParNotFixed(i).GetGlobalOptimStep();
+         for(unsigned long i=0;i<n;i++) worstdiff(i)/=mRefParList->GetParNotFixed(i).GetGlobalOptimStep();
 
          if(!silent && (nbSteps%100==0)) cout<<"Simplex:cycle="<<nbSteps<<", cost="<<vLLK(best)
                          <<",best="<<best<<",worst="<<worst<<",nextworst="<<nextworst
@@ -89,14 +89,14 @@ void SimplexObj::Optimize(long &nbSteps,const bool silent,const REAL finalcost,
       }
       #if 0
       cout<<FormatHorizVector<REAL>(vLLK)<<endl;
-      cout<<FormatVertVector<REAL>(mRefParList.GetParamSet(vIndex(best)),
-                                   mRefParList.GetParamSet(vIndex(worst)),
-                                   mRefParList.GetParamSet(vIndex(nextworst)),
-                                   mRefParList.GetParamSet(vIndex(6)),
-                                   mRefParList.GetParamSet(vIndex(8)),
-                                   mRefParList.GetParamSet(vIndex(10)))<<endl;
+      cout<<FormatVertVector<REAL>(mRefParList->GetParamSet(vIndex(best)),
+                                   mRefParList->GetParamSet(vIndex(worst)),
+                                   mRefParList->GetParamSet(vIndex(nextworst)),
+                                   mRefParList->GetParamSet(vIndex(6)),
+                                   mRefParList->GetParamSet(vIndex(8)),
+                                   mRefParList->GetParamSet(vIndex(10)))<<endl;
       #endif
-      mRefParList.RestoreParamSet(vIndex(best));
+      mRefParList->RestoreParamSet(vIndex(best));
       REAL llktry=this->GenerateNewSimplexConfiguration(vLLK,vIndex,worst,-1.0);
       if(llktry<=vLLK(best))
          llktry=this->GenerateNewSimplexConfiguration(vLLK,vIndex,worst,2.0);
@@ -106,21 +106,21 @@ void SimplexObj::Optimize(long &nbSteps,const bool silent,const REAL finalcost,
          llktry=this->GenerateNewSimplexConfiguration(vLLK,vIndex,worst,0.5);
          if(llktry>=llksave)
          {
-            CrystVector_REAL *p0=&(mRefParList.GetParamSet(vIndex(best)));
+            CrystVector_REAL *p0=&(mRefParList->GetParamSet(vIndex(best)));
             for(unsigned long i=0;i<=n;i++)
             {
                if(i==best) continue;
-               CrystVector_REAL *pi=&(mRefParList.GetParamSet(vIndex(i)));
+               CrystVector_REAL *pi=&(mRefParList->GetParamSet(vIndex(i)));
                for(unsigned long j=0;j<n;j++)
                   {(*pi)(j) = 0.5*((*p0)(j) + (*pi)(j));}
-               mRefParList.RestoreParamSet(vIndex(i));
+               mRefParList->RestoreParamSet(vIndex(i));
                vLLK(i)=this->GetLogLikelihood();
             }
          }
       }
    }
-   mRefParList.RestoreParamSet(vIndex(best));
-   mRefParList.EraseAllParamSet();
+   mRefParList->RestoreParamSet(vIndex(best));
+   mRefParList->EraseAllParamSet();
    for(int i=0;i<mRefinedObjList.GetNb();i++) mRefinedObjList.GetObj(i).EndOptimization();
    VFN_DEBUG_EXIT("SimplexObj::Optimize()",10)
 }
@@ -148,27 +148,27 @@ REAL SimplexObj::GenerateNewSimplexConfiguration(CrystVector_REAL &vLLK,
                                                  REAL f)
 {
    // Compute center of vertices
-   const unsigned long n=mRefParList.GetNbParNotFixed();
+   const unsigned long n=mRefParList->GetNbParNotFixed();
    const unsigned long iworst=vIndex(worst);
    CrystVector_REAL center(n);
    center = 0.0;
    for(unsigned long i=0;i<=n;i++)
    {
       if(i==worst) continue;
-      center += mRefParList.GetParamSet(vIndex(i));
+      center += mRefParList->GetParamSet(vIndex(i));
    }
    center /= (REAL)n;
    for(unsigned long i=0;i<n;i++)
    {
-      mRefParList.GetParNotFixed(i)
-         .MutateTo(center(i)+f*(mRefParList.GetParamSet(iworst)(i)-center(i)));
+      mRefParList->GetParNotFixed(i)
+         .MutateTo(center(i)+f*(mRefParList->GetParamSet(iworst)(i)-center(i)));
    }
    const REAL llk=this->GetLogLikelihood();
    //cout<<"New,f="<<f<<",worst="<<worst<<":"<<llk<<endl;
    if(llk<vLLK(worst))
    {
       vLLK(worst)=llk;
-      mRefParList.SaveParamSet(iworst);
+      mRefParList->SaveParamSet(iworst);
    }
    return llk;
 }

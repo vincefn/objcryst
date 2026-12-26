@@ -232,7 +232,7 @@ class LSQNumObj
       * so it is possible to alter the fixed/limited status of parameters
       * here without affecting the parameters in the refined objects.
       */
-      mutable RefinableObj mRefParList;
+      mutable ref<RefinableObj> mRefParList = make_ref<RefinableObj>();
       /// Damping factor for the refinement (unused yet...)
       REAL mDampingFactor;
       ///Save result to file after each cycle ?

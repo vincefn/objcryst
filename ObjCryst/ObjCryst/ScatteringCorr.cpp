@@ -52,6 +52,13 @@ const CrystVector_REAL& ScatteringCorr::GetCorr() const
    return mCorr;
 }
 
+const ScatteringData& ScatteringCorr::RequireData() const
+{
+   if(mpData==nullptr)
+      throw ObjCrystException("Scattering correction has no associated scattering data");
+   return *mpData;
+}
+
 const RefinableObjClock& ScatteringCorr::GetClockCorr()const {return mClockCorrCalc;}
 ////////////////////////////////////////////////////////////////////////
 //
@@ -318,6 +325,14 @@ ScatteringCorr(data),mNbReflUsed(0)
 
 TextureMarchDollase::~TextureMarchDollase()
 {
+   // The texture owns its phases. Destroy their widgets before the base class
+   // releases the associated RefinablePar objects (as in DeletePhase).
+   while(mPhaseRegistry.GetNb()>0)
+   {
+      TexturePhaseMarchDollase *phase=&mPhaseRegistry.GetObj(0);
+      mPhaseRegistry.DeRegister(*phase);
+      delete phase;
+   }
 }
 
 const string & TextureMarchDollase::GetName() const
@@ -497,12 +512,12 @@ void TextureMarchDollase::GlobalOptRandomMove(const REAL mutationAmplitude,
             REAL tx=pH->GetValue();
             REAL ty=pK->GetValue();
             REAL tz=pL->GetValue();
-            mpData->GetCrystal().MillerToOrthonormalCoords(tx,ty,tz);
+            RequireData().GetCrystal().MillerToOrthonormalCoords(tx,ty,tz);
             {
                REAL tx0=mPhaseRegistry.GetObj(i).mBiasH;
                REAL ty0=mPhaseRegistry.GetObj(i).mBiasK;
                REAL tz0=mPhaseRegistry.GetObj(i).mBiasL;
-               mpData->GetCrystal().MillerToOrthonormalCoords(tx0,ty0,tz0);
+               RequireData().GetCrystal().MillerToOrthonormalCoords(tx0,ty0,tz0);
                const REAL delta=pH->GetGlobalOptimStep()*mutationAmplitude*mPhaseRegistry.GetObj(i).mNorm;
                const REAL sig=2*delta;
                REAL y,ymin,ymax;
@@ -535,7 +550,7 @@ void TextureMarchDollase::GlobalOptRandomMove(const REAL mutationAmplitude,
             tx *= factor;
             ty *= factor;
             tz *= factor;
-            mpData->GetCrystal().OrthonormalToMillerCoords(tx,ty,tz);
+            RequireData().GetCrystal().OrthonormalToMillerCoords(tx,ty,tz);
             pH->MutateTo(tx);
             pK->MutateTo(ty);
             pL->MutateTo(tz);
@@ -577,7 +592,7 @@ REAL TextureMarchDollase::GetBiasingCost()const
       REAL tx=mPhaseRegistry.GetObj(i).mH-mPhaseRegistry.GetObj(i).mBiasH;
       REAL ty=mPhaseRegistry.GetObj(i).mK-mPhaseRegistry.GetObj(i).mBiasK;
       REAL tz=mPhaseRegistry.GetObj(i).mL-mPhaseRegistry.GetObj(i).mBiasL;
-      mpData->GetCrystal().MillerToOrthonormalCoords(tx,ty,tz);
+      RequireData().GetCrystal().MillerToOrthonormalCoords(tx,ty,tz);
 
       cost +=(tx*tx+ty*ty+tz*tz)/mPhaseRegistry.GetObj(i).mNorm/.04;
    }
@@ -641,7 +656,7 @@ void TextureMarchDollase::BeginOptimization(const bool allowApproximations,
       REAL tx=pH->GetValue();
       REAL ty=pK->GetValue();
       REAL tz=pL->GetValue();
-      mpData->GetCrystal().MillerToOrthonormalCoords(tx,ty,tz);
+      RequireData().GetCrystal().MillerToOrthonormalCoords(tx,ty,tz);
       mPhaseRegistry.GetObj(i).mNorm=sqrt(tx*tx+ty*ty+tz*tz);
       // Something went wrong, preferred orientation vector has null norm !
       if(mPhaseRegistry.GetObj(i).mNorm<1e-6) mPhaseRegistry.GetObj(i).mNorm=1;
@@ -671,9 +686,9 @@ void TextureMarchDollase::CalcCorr() const
       }
       return;
    }
-   const long nbReflUsed=mpData->GetNbReflBelowMaxSinThetaOvLambda();
+   const long nbReflUsed=RequireData().GetNbReflBelowMaxSinThetaOvLambda();
    if(  (mClockTexturePar<mClockCorrCalc)
-      &&(mpData->GetClockTheta()<mClockCorrCalc)) return;
+      &&(RequireData().GetClockTheta()<mClockCorrCalc)) return;
    VFN_DEBUG_ENTRY("TextureMarchDollase::CalcCorr()",3)
    TAU_PROFILE("TextureMarchDollase::CalcCorr()","void ()",TAU_DEFAULT);
    // normalizer for the sum of fractions, and non-texture fraction
@@ -688,14 +703,14 @@ void TextureMarchDollase::CalcCorr() const
       }
       else nonTexturedFraction=0.;
    //compute correction for each phase
-      const long nbRefl=mpData->GetNbRefl();
+      const long nbRefl=RequireData().GetNbRefl();
       mCorr.resize(nbRefl);
       mCorr=nonTexturedFraction;
       CrystVector_REAL reflNorm(nbRefl);
       {
-         const REAL *xx=mpData->GetReflX().data();
-         const REAL *yy=mpData->GetReflY().data();
-         const REAL *zz=mpData->GetReflZ().data();
+         const REAL *xx=RequireData().GetReflX().data();
+         const REAL *yy=RequireData().GetReflY().data();
+         const REAL *zz=RequireData().GetReflZ().data();
          for(long i=0;i<nbReflUsed;i++)
          {
             reflNorm(i)= sqrt(*xx * *xx + *yy * *yy + *zz * *zz);
@@ -709,7 +724,7 @@ void TextureMarchDollase::CalcCorr() const
          // unique reflections. But Equivalent reflections do not have the same
          // texture correction ! So we must use the symmetry oprators, and it is simpler
          // to apply the symmetries to the texture vector than to all reflections
-         hkl=mpData->GetCrystal().GetSpaceGroup()
+         hkl=RequireData().GetCrystal().GetSpaceGroup()
                .GetAllEquivRefl(this->GetPhaseH(i),this->GetPhaseK(i),this->GetPhaseL(i),true);
          //coefficients
             const REAL march=1./(this->GetMarchCoeff(i)+1e-6);
@@ -724,12 +739,12 @@ void TextureMarchDollase::CalcCorr() const
                     ty=hkl(j,1),
                     tz=hkl(j,2);
             // reflection coordinates
-               const REAL *xx=mpData->GetReflX().data();
-               const REAL *yy=mpData->GetReflY().data();
-               const REAL *zz=mpData->GetReflZ().data();
+               const REAL *xx=RequireData().GetReflX().data();
+               const REAL *yy=RequireData().GetReflY().data();
+               const REAL *zz=RequireData().GetReflZ().data();
                const REAL *xyznorm=reflNorm.data();
                {
-                  mpData->GetCrystal().MillerToOrthonormalCoords(tx,ty,tz);
+                  RequireData().GetCrystal().MillerToOrthonormalCoords(tx,ty,tz);
                   const REAL norm=sqrt(tx*tx+ty*ty+tz*tz);
                   tx/=(norm+1e-6);
                   ty/=(norm+1e-6);
@@ -748,10 +763,10 @@ void TextureMarchDollase::CalcCorr() const
       }
    //if(this->IsbeingRefined()==false)
    //{
-   //   cout <<FormatVertVectorHKLFloats<REAL>(mpData->GetH(),
-   //                                          mpData->GetK(),
-   //                                          mpData->GetL(),
-   //                                          mpData->GetSinThetaOverLambda(),
+   //   cout <<FormatVertVectorHKLFloats<REAL>(RequireData().GetH(),
+   //                                          RequireData().GetK(),
+   //                                          RequireData().GetL(),
+   //                                          RequireData().GetSinThetaOverLambda(),
    //                                          mCorr)<<endl;
    //   this->Print();
    //}
@@ -955,25 +970,25 @@ void TextureEllipsoid::CalcCorr() const
       mCorr.resize(0);
       return;
    }
-   const long nbReflUsed=mpData->GetNbReflBelowMaxSinThetaOvLambda();
+   const long nbReflUsed=RequireData().GetNbReflBelowMaxSinThetaOvLambda();
    if(  (mClockTextureEllipsoidPar<mClockCorrCalc)
-      &&(mpData->GetClockTheta()<mClockCorrCalc)
-      &&(mpData->GetClockNbReflBelowMaxSinThetaOvLambda()<mClockCorrCalc)) return;
+      &&(RequireData().GetClockTheta()<mClockCorrCalc)
+      &&(RequireData().GetClockNbReflBelowMaxSinThetaOvLambda()<mClockCorrCalc)) return;
    VFN_DEBUG_ENTRY("TextureEllipsoid::CalcCorr()",3)
    TAU_PROFILE("TextureEllipsoid::CalcCorr()","void ()",TAU_DEFAULT)
 
    //compute correction
-   const long nbRefl=mpData->GetNbRefl();
+   const long nbRefl=RequireData().GetNbRefl();
    mCorr.resize(nbRefl);
    ///mCorr=1.0;
    /// Icorr = Iobs[1 + (EPR1*h^2 + EPR2*k^2 + EPR3*l^2 + EPR4*2hk + EPR5*2hl + EPR6*2kl) * 0.001d^2]^-1.5
    REAL tmp, dhkl;
    REAL sum=0;
    REAL *pCorr=mCorr.data();
-   const REAL *pH=mpData->GetH().data();
-   const REAL *pK=mpData->GetK().data();
-   const REAL *pL=mpData->GetL().data();
-   const REAL *pstol=mpData->GetSinThetaOverLambda().data();
+   const REAL *pH=RequireData().GetH().data();
+   const REAL *pK=RequireData().GetK().data();
+   const REAL *pL=RequireData().GetL().data();
+   const REAL *pstol=RequireData().GetSinThetaOverLambda().data();
    for(long i=0;i<nbReflUsed;i++)
    {
       dhkl=1.0/(2* (*pstol++));
@@ -1007,8 +1022,8 @@ void TextureEllipsoid::UpdateEllipsoidPar()
    VFN_DEBUG_ENTRY("TextureEllipsoid::UpdateEllipsoidPar().",3)
    int num = 1;
    if (mpData!=NULL)
-      if (mpData->HasCrystal())
-         num = mpData->GetCrystal().GetSpaceGroup().GetSpaceGroupNumber();
+      if (RequireData().HasCrystal())
+         num = RequireData().GetCrystal().GetSpaceGroup().GetSpaceGroupNumber();
 
    bool bEPR [6];
    for (int i=0; i<6; i++)
@@ -1017,21 +1032,21 @@ void TextureEllipsoid::UpdateEllipsoidPar()
    if(num <=2)
    {
    }
-   else if((num <=15) && (0==mpData->GetCrystal().GetSpaceGroup().GetUniqueAxis()))
+   else if((num <=15) && (0==RequireData().GetCrystal().GetSpaceGroup().GetUniqueAxis()))
    {
       mEPR[4]=0.0;
       mEPR[5]=0.0;
       bEPR[4]=false;
       bEPR[5]=false;
    }
-   else if((num <=15) && (1==mpData->GetCrystal().GetSpaceGroup().GetUniqueAxis()))
+   else if((num <=15) && (1==RequireData().GetCrystal().GetSpaceGroup().GetUniqueAxis()))
    {
       mEPR[3]=0.0;
       mEPR[5]=0.0;
       bEPR[3]=false;
       bEPR[5]=false;
    }
-   else if((num <=15) && (2==mpData->GetCrystal().GetSpaceGroup().GetUniqueAxis()))
+   else if((num <=15) && (2==RequireData().GetCrystal().GetSpaceGroup().GetUniqueAxis()))
    {
       mEPR[3]=0.0;
       mEPR[4]=0.0;

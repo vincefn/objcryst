@@ -37,6 +37,7 @@ run_test "unit::molecule-formula-loglikelihood" "$SCRIPT_DIR/api_molecule" "mole
 run_test "unit::molecule-release-hook" "$SCRIPT_DIR/api_molecule" "molecule-release-hook"
 
 # --- api_scattering ---
+run_test "unit::singlecrystal-heap-radiation" "$SCRIPT_DIR/api_scattering" "singlecrystal-heap-radiation"
 run_test "unit::scatteringdata-singlecrystal" "$SCRIPT_DIR/api_scattering" "scatteringdata-singlecrystal"
 run_test "unit::scatteringdata-radiation-types" "$SCRIPT_DIR/api_scattering" "scatteringdata-radiation-types"
 run_test "unit::diffractiondata-observed" "$SCRIPT_DIR/api_scattering" "diffractiondata-observed"
@@ -61,6 +62,7 @@ run_test "unit::refinableobj-proxy-collision-fallback" "$SCRIPT_DIR/api_refinabl
 run_test "unit::refinableobj-lsq-deriv-at-limit" "$SCRIPT_DIR/api_refinableobj" "lsq-deriv-at-limit"
 
 # --- api_optimization ---
+run_test "unit::heap-backed-compiled-lists" "$SCRIPT_DIR/api_optimization" "heap-backed-compiled-lists"
 run_test "unit::refinablepar" "$SCRIPT_DIR/api_optimization" "refinablepar"
 run_test "unit::refinableobj" "$SCRIPT_DIR/api_optimization" "refinableobj"
 run_test "unit::optimizationobj" "$SCRIPT_DIR/api_optimization" "optimizationobj"
@@ -82,6 +84,7 @@ run_test "unit::cellexplorer-dicvol-tetragonal" "$SCRIPT_DIR/api_indexing" "cell
 run_test "unit::cellexplorer-dicvol-monoclinic" "$SCRIPT_DIR/api_indexing" "cellexplorer-dicvol-monoclinic"
 
 # --- api_powderpattern ---
+run_test "unit::heap-backed-radiation-textures" "$SCRIPT_DIR/api_powderpattern" "heap-backed-radiation-textures"
 run_test "unit::powderpattern-background" "$SCRIPT_DIR/api_powderpattern" "powderpattern-background"
 run_test "unit::powderpattern-background-hist" "$SCRIPT_DIR/api_powderpattern" "powderpattern-background-hist"
 run_test "unit::powderpattern-background-hist-xml" "$SCRIPT_DIR/api_powderpattern" "powderpattern-background-hist-xml"

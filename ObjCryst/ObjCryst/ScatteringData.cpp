@@ -156,7 +156,8 @@ mXRayTubeAlpha2Alpha1Ratio(0.5),mLinearPolarRate(0)
    this->SetWavelengthType(WAVELENGTH_MONOCHROMATIC);
 }
 
-Radiation::Radiation(const RadiationType rad,const REAL wavelength)
+Radiation::Radiation(const RadiationType rad,const REAL wavelength):
+mWavelength(1)
 {
    this->InitOptions();
    mRadiationType.SetChoice(rad);
@@ -171,7 +172,8 @@ Radiation::Radiation(const RadiationType rad,const REAL wavelength)
    this->SetWavelengthType(WAVELENGTH_MONOCHROMATIC);
 }
 
-Radiation::Radiation(const string &XRayTubeElementName,const REAL alpha2Alpha2ratio)
+Radiation::Radiation(const string &XRayTubeElementName,const REAL alpha2Alpha2ratio):
+mWavelength(1)
 {
    this->InitOptions();
    this->SetWavelength(XRayTubeElementName,alpha2Alpha2ratio);
@@ -181,19 +183,9 @@ Radiation::Radiation(const string &XRayTubeElementName,const REAL alpha2Alpha2ra
 }
 
 Radiation::Radiation(const Radiation &old):
-mRadiationType(old.mRadiationType),
-mWavelengthType(old.mWavelengthType),
-mWavelength(old.mWavelength),
-mXRayTubeName(old.mXRayTubeName),
-mXRayTubeDeltaLambda(old.mXRayTubeDeltaLambda),
-mXRayTubeAlpha2Alpha1Ratio(old.mXRayTubeAlpha2Alpha1Ratio),
-mLinearPolarRate(old.mLinearPolarRate)
+Radiation()
 {
-   mClockWavelength.Click();
-   mClockMaster.AddChild(mClockWavelength);
-   mClockMaster.AddChild(mClockRadiation);
-   mClockMaster.AddChild(mClockLinearPolarRate);
-   this->SetWavelengthType((WavelengthType)old.mWavelengthType.GetChoice());
+   *this=old;
 }
 
 Radiation::~Radiation()
@@ -207,7 +199,7 @@ const string& Radiation::GetClassName() const
 
 void Radiation::operator=(const Radiation &old)
 {
-   mRadiationType             =old.mRadiationType;
+   if(this==&old) return;
    mWavelength                =old.mWavelength;
    mXRayTubeName              =old.mXRayTubeName;
    mXRayTubeDeltaLambda       =old.mXRayTubeDeltaLambda;

@@ -275,7 +275,7 @@ class OptimizationObj
       /// of all objects. This is useful to keep an history of modifications, and to
       /// restore previous values.
       /// \remarks maybe this should be completely delegated to the refined objetcs.
-      mutable RefinableObj mRefParList;
+      mutable ref<RefinableObj> mRefParList = make_ref<RefinableObj>();
       /// Name of the GlobalOptimization object
       string mName;
       /// File name where refinement info is saved (NOT USED so far...)

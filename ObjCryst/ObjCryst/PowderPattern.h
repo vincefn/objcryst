@@ -599,9 +599,9 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
          /// Slit aperture correction
          PowderSlitApertureCorr mCorrSlitAperture;
          /// Preferred orientation (texture) correction following the March-Dollase model
-         TextureMarchDollase mCorrTextureMarchDollase;
+         ref<TextureMarchDollase> mCorrTextureMarchDollase;
          /// Preferred orientation (texture) correction following the Ellipsoidal function
-         TextureEllipsoid mCorrTextureEllipsoid;
+         ref<TextureEllipsoid> mCorrTextureEllipsoid;
          /// Time-Of-Flight intensity correction
          TOFCorr mCorrTOF;
          /// Cylinder absorption correction
@@ -1159,7 +1159,7 @@ class PowderPattern : public RefinableObj
       unsigned long mNbPoint;
 
       /// The Radiation corresponding to this experiment
-      Radiation mRadiation;
+      ref<Radiation> mRadiation;
 
       // Clocks
          /// When were the pattern parameters (2theta or time-of-flight range) changed ?

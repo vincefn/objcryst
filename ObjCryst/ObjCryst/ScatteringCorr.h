@@ -52,8 +52,21 @@ class ScatteringCorr
    protected:
       /// Do the computation of corrected intensities
       virtual void CalcCorr() const=0;
-      /// The associated ScatteringData object
+      /// The associated ScatteringData object, or null if it was deleted (see DetachData()).
+      /// Use RequireData() to access it safely.
       const ScatteringData *mpData;
+      /** The associated ScatteringData object.
+      *
+      * \throws ObjCrystException if it was deleted.
+      */
+      const ScatteringData& RequireData() const;
+   private:
+      friend class PowderPatternDiffraction;
+      /** Forget the associated ScatteringData object. This is called when it is deleted,
+      * since another reference can keep this correction alive.
+      */
+      void DetachData() noexcept { mpData=nullptr; }
+   protected:
       /// The vector of correction to intensities.
       mutable CrystVector_REAL mCorr;
       /// The clock marking the last time the correction was calculated

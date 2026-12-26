@@ -1026,7 +1026,7 @@ void PowderPatternBackgroundHist::InitRefParList()
 PowderPatternDiffraction::PowderPatternDiffraction():
 mpReflectionProfile(0),
 mCorrLorentz(*this),mCorrPolar(*this),mCorrSlitAperture(*this),
-mCorrTextureMarchDollase(*this),mCorrTextureEllipsoid(*this),mCorrTOF(*this),mCorrCylAbs(*this),mExtractionMode(false),
+mCorrTextureMarchDollase(make_ref<TextureMarchDollase>(*this)),mCorrTextureEllipsoid(make_ref<TextureEllipsoid>(*this)),mCorrTOF(*this),mCorrCylAbs(*this),mExtractionMode(false),
 mpLeBailData(0),m2ThetaPhaseFlatDetDispRatio(0.),mFrozenLatticePar(6),mFreezeLatticePar(false),mFrozenBMatrix(3,3),mGenHKLBMatrix(3,3)
 {
    VFN_DEBUG_MESSAGE("PowderPatternDiffraction::PowderPatternDiffraction()",10)
@@ -1034,8 +1034,8 @@ mpLeBailData(0),m2ThetaPhaseFlatDetDispRatio(0.),mFrozenLatticePar(6),mFreezeLat
    this->InitOptions();
    this->SetProfile(new ReflectionProfilePseudoVoigt);
    this->SetIsIgnoringImagScattFact(true);
-   this->AddSubRefObj(mCorrTextureMarchDollase);
-   this->AddSubRefObj(mCorrTextureEllipsoid);
+   this->AddSubRefObj(*mCorrTextureMarchDollase);
+   this->AddSubRefObj(*mCorrTextureEllipsoid);
    mClockMaster.AddChild(mClockProfilePar);
    mClockMaster.AddChild(mClockLorentzPolarSlitCorrPar);
    mClockMaster.AddChild(mpReflectionProfile->GetClockMaster());
@@ -1054,11 +1054,11 @@ mpLeBailData(0),m2ThetaPhaseFlatDetDispRatio(0.),mFrozenLatticePar(6),mFreezeLat
 PowderPatternDiffraction::PowderPatternDiffraction(const PowderPatternDiffraction &old):
 mpReflectionProfile(0),
 mCorrLorentz(*this),mCorrPolar(*this),mCorrSlitAperture(*this),
-mCorrTextureMarchDollase(*this),mCorrTextureEllipsoid(*this),mCorrTOF(*this),mCorrCylAbs(*this),mExtractionMode(false),
+mCorrTextureMarchDollase(make_ref<TextureMarchDollase>(*this)),mCorrTextureEllipsoid(make_ref<TextureEllipsoid>(*this)),mCorrTOF(*this),mCorrCylAbs(*this),mExtractionMode(false),
 mpLeBailData(0),m2ThetaPhaseFlatDetDispRatio(old.Get2ThetaPhaseFlatDetDispRatio()),mFrozenLatticePar(6),mFreezeLatticePar(old.FreezeLatticePar()),mFrozenBMatrix(3,3),mGenHKLBMatrix(3,3)
 {
-   this->AddSubRefObj(mCorrTextureMarchDollase);
-   this->AddSubRefObj(mCorrTextureEllipsoid);
+   this->AddSubRefObj(*mCorrTextureMarchDollase);
+   this->AddSubRefObj(*mCorrTextureEllipsoid);
    this->SetIsIgnoringImagScattFact(true);
    this->SetProfile(old.mpReflectionProfile->CreateCopy());
    #if 0 //:TODO:
@@ -1084,6 +1084,12 @@ mpLeBailData(0),m2ThetaPhaseFlatDetDispRatio(old.Get2ThetaPhaseFlatDetDispRatio(
 
 PowderPatternDiffraction::~PowderPatternDiffraction()
 {
+   // A texture may outlive this diffraction component. Unhook the raw
+   // sub-object/clock relationship before releasing the owning reference.
+   this->RemoveSubRefObj(*mCorrTextureMarchDollase);
+   this->RemoveSubRefObj(*mCorrTextureEllipsoid);
+   mCorrTextureMarchDollase->DetachData();
+   mCorrTextureEllipsoid->DetachData();
    if(mpReflectionProfile!=0)
    {
       this->RemoveSubRefObj(*mpReflectionProfile);
@@ -2492,10 +2498,10 @@ void PowderPatternDiffraction::CalcIntensityCorr()const
       }
    }
 
-   mpCorr[3]=&(mCorrTextureMarchDollase.GetCorr());
-   if(mClockIntensityCorr<mCorrTextureMarchDollase.GetClockCorr()) needRecalc=true;
-   mpCorr[4]=&(mCorrTextureEllipsoid.GetCorr());
-   if(mClockIntensityCorr<mCorrTextureEllipsoid.GetClockCorr()) needRecalc=true;
+   mpCorr[3]=&(mCorrTextureMarchDollase->GetCorr());
+   if(mClockIntensityCorr<mCorrTextureMarchDollase->GetClockCorr()) needRecalc=true;
+   mpCorr[4]=&(mCorrTextureEllipsoid->GetCorr());
+   if(mClockIntensityCorr<mCorrTextureEllipsoid->GetClockCorr()) needRecalc=true;
 
    if(needRecalc==false) return;
 
@@ -2893,6 +2899,7 @@ ObjRegistry<PowderPattern>
 
 PowderPattern::PowderPattern():
 mIsXAscending(true),mNbPoint(0),
+mRadiation(make_ref<Radiation>()),
 mXZero(0.),m2ThetaDisplacement(0.),m2ThetaTransparency(0.),m2ThetaFlatDetDispRatio(0.),
 mDIFC(48277.14),mDIFA(-6.7),
 mScaleFactor(20),mMuR(0), mUseFastLessPreciseFunc(false),
@@ -2901,7 +2908,7 @@ mStatisticsExcludeBackground(false),mMaxSinThetaOvLambda(10),mNbPointUsed(0)
    mScaleFactor=1;
    mSubObjRegistry.SetName("SubObjRegistry for a PowderPattern object");
    mPowderPatternComponentRegistry.SetName("Powder Pattern Components");
-   this->AddSubRefObj(mRadiation);
+   this->AddSubRefObj(*mRadiation);
    this->Init();
    gPowderPatternRegistry.Register(*this);
    gTopRefinableObjRegistry.Register(*this);
@@ -2911,14 +2918,14 @@ mStatisticsExcludeBackground(false),mMaxSinThetaOvLambda(10),mNbPointUsed(0)
    mClockMaster.AddChild(mClockScaleFactor);
    // Any change in the Radiation (e.g. linear polarization rate) must
    // invalidate the components, which only watch mClockPowderPatternRadiation
-   mClockPowderPatternRadiation.AddChild(mRadiation.GetClockMaster());
+   mClockPowderPatternRadiation.AddChild(mRadiation->GetClockMaster());
    mClockMaster.AddChild(mClockPowderPatternRadiation);
    mClockMaster.AddChild(mClockCorrAbs);
 }
 
 PowderPattern::PowderPattern(const PowderPattern &old):
 mIsXAscending(old.mIsXAscending),mNbPoint(old.mNbPoint),
-mRadiation(old.mRadiation),
+mRadiation(make_ref<Radiation>(*old.mRadiation)),
 mXZero(old.mXZero),m2ThetaDisplacement(old.m2ThetaDisplacement),
 m2ThetaTransparency(old.m2ThetaTransparency),
 m2ThetaFlatDetDispRatio(old.m2ThetaFlatDetDispRatio),
@@ -2934,17 +2941,19 @@ mMaxSinThetaOvLambda(old.mMaxSinThetaOvLambda),mNbPointUsed(old.mNbPointUsed)
    mSubObjRegistry.SetName("SubObjRegistry for a PowderPattern :"+mName);
    gPowderPatternRegistry.Register(*this);
    gTopRefinableObjRegistry.Register(*this);
-   this->AddSubRefObj(mRadiation);
+   this->AddSubRefObj(*mRadiation);
    mClockMaster.AddChild(mClockPowderPatternPar);
    mClockMaster.AddChild(mClockNbPointUsed);
    mClockMaster.AddChild(mClockPowderPatternXCorr);
    mClockMaster.AddChild(mClockScaleFactor);
-   mClockPowderPatternRadiation.AddChild(mRadiation.GetClockMaster());
+   mClockPowderPatternRadiation.AddChild(mRadiation->GetClockMaster());
    mClockMaster.AddChild(mClockPowderPatternRadiation);
 }
 
 PowderPattern::~PowderPattern()
 {
+   mClockPowderPatternRadiation.RemoveChild(mRadiation->GetClockMaster());
+   this->RemoveSubRefObj(*mRadiation);
    gPowderPatternRegistry.DeRegister(*this);
    for(int i=0;i<mPowderPatternComponentRegistry.GetNb();i++)
    {
@@ -3134,32 +3143,32 @@ const RefinableObjClock& PowderPattern::GetClockNbPointUsed()const{return mClock
 
 void PowderPattern::SetRadiation(const Radiation &radiation)
 {
-   mRadiation=radiation;
+   *mRadiation=radiation;
    mClockPowderPatternRadiation.Click();
 }
-const Radiation& PowderPattern::GetRadiation()const {return mRadiation;}
+const Radiation& PowderPattern::GetRadiation()const {return *mRadiation;}
 
-Radiation& PowderPattern::GetRadiation() {return mRadiation;}
+Radiation& PowderPattern::GetRadiation() {return *mRadiation;}
 
 void PowderPattern::SetRadiationType(const RadiationType rad)
 {
-   mRadiation.SetRadiationType(rad);
+   mRadiation->SetRadiationType(rad);
 }
 
-RadiationType PowderPattern::GetRadiationType()const {return mRadiation.GetRadiationType();}
+RadiationType PowderPattern::GetRadiationType()const {return mRadiation->GetRadiationType();}
 void PowderPattern::SetWavelength(const REAL lambda)
 {
    VFN_DEBUG_MESSAGE("PowderPattern::SetWavelength(lambda)",3)
-   mRadiation.SetWavelength(lambda);
+   mRadiation->SetWavelength(lambda);
 }
 
 void PowderPattern::SetWavelength(const string &XRayTubeElementName,const REAL alpha12ratio)
 {
    VFN_DEBUG_MESSAGE("PowderPattern::SetWavelength(wavelength)",3)
-   mRadiation.SetWavelength(XRayTubeElementName,alpha12ratio);
+   mRadiation->SetWavelength(XRayTubeElementName,alpha12ratio);
 }
 
-REAL PowderPattern::GetWavelength()const{return mRadiation.GetWavelength()(0);}
+REAL PowderPattern::GetWavelength()const{return mRadiation->GetWavelength()(0);}
 
 const CrystVector_REAL& PowderPattern::GetPowderPatternCalc()const
 {
@@ -3321,8 +3330,8 @@ REAL PowderPattern::Get2ThetaFlatDetDispRatio() const
 REAL PowderPattern::X2XCorr(const REAL x0)const
 {
    REAL x=x0;
-   if(  (mRadiation.GetWavelengthType()==WAVELENGTH_MONOCHROMATIC)
-      ||(mRadiation.GetWavelengthType()==WAVELENGTH_ALPHA12))
+   if(  (mRadiation->GetWavelengthType()==WAVELENGTH_MONOCHROMATIC)
+      ||(mRadiation->GetWavelengthType()==WAVELENGTH_ALPHA12))
       x += m2ThetaDisplacement*cos(x/2)
          + m2ThetaTransparency*sin(x);
 

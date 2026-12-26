@@ -366,6 +366,62 @@ ObjCryst::TextureMarchDollase& GetMarchDollase(ObjCryst::PowderPatternDiffractio
    throw ObjCrystException("TextureMarchDollase not found");
 }
 
+// The owner and any outside handle count the same child object. Keep each
+// child after parent death and exercise its independent state.
+void TestHeapBackedRadiationAndTextures()
+{
+   using namespace ObjCryst;
+   ObjCryst::ref<Radiation> radiation;
+   {
+      auto pattern=make_ref<PowderPattern>();
+      radiation=&pattern->GetRadiation();
+      Check(radiation->ref_count()==2, "PowderPattern and caller should own the same radiation");
+      Radiation replacement(RAD_XRAY, 1.25);
+      pattern->SetRadiation(replacement);
+      Check(&pattern->GetRadiation()==radiation.get(), "SetRadiation should preserve the child identity");
+      CheckNearAbs(radiation->GetWavelength()(0), 1.25, 1e-6, "Radiation assignment should copy wavelength");
+      // Copy a pattern with no components: component copy ownership is tested
+      // separately once structural ownership is migrated.
+      auto copy=make_ref<PowderPattern>(*pattern);
+      Check(&copy->GetRadiation()!=radiation.get(), "Pattern copy should own its own radiation");
+      copy->SetWavelength(1.75);
+      CheckNearAbs(radiation->GetWavelength()(0), 1.25, 1e-6, "Copied radiation should not change original");
+      RefinableObjClock before;
+      before=pattern->GetClockPowderPatternRadiation();
+      radiation->SetWavelength(1.5);
+      Check(pattern->GetClockPowderPatternRadiation()>before,
+            "Radiation modification should still propagate into the pattern");
+   }
+   Check(radiation->ref_count()==1, "Radiation should outlive the pattern via outside reference");
+   radiation->SetWavelength(2.0);
+   CheckNearAbs(radiation->GetPar("Wavelength").GetValue(),2.0,1e-6,
+                "Detached radiation and its parameter should remain functional");
+
+   ObjCryst::ref<TextureMarchDollase> march;
+   ObjCryst::ref<TextureEllipsoid> ellipsoid;
+   {
+      auto diffraction=make_ref<PowderPatternDiffraction>();
+      march=&GetMarchDollase(*diffraction);
+      for(long i=0;i<diffraction->GetSubObjRegistry().GetNb();++i)
+         if(auto* t=dynamic_cast<TextureEllipsoid*>(&diffraction->GetSubObjRegistry().GetObj(i)))
+            ellipsoid=t;
+      Check(static_cast<bool>(ellipsoid),"Texture ellipsoid should be present in the sub-object registry");
+      Check(march->ref_count()==2 && ellipsoid->ref_count()==2,
+            "Each texture should be owned by the diffraction component and outside handle");
+      march->AddPhase(.25,1.1,1.,0.,0.);
+   }
+   Check(march->ref_count()==1 && ellipsoid->ref_count()==1,
+         "Retained textures should survive diffraction component destruction");
+   march->SetPhasePar(0,.3,1.2,0.,1.,0.);
+   CheckNearAbs(march->GetFraction(0),.3,1e-6,"Detached texture's phase should be editable");
+   ellipsoid->SetParams(1.,2.,3.,0.,0.,0.);
+   bool marchRejected=false, ellipsoidRejected=false;
+   try { march->GetCorr(); } catch(const ObjCrystException&) { marchRejected=true; }
+   try { ellipsoid->GetCorr(); } catch(const ObjCrystException&) { ellipsoidRejected=true; }
+   Check(marchRejected && ellipsoidRejected,"Texture calculation without parent data must fail safely");
+   // Final handle release must destroy the texture and its owned phases.
+}
+
 // Returns a calculated pattern, with nbPhase March-Dollase phases added
 // before the first calculation.
 ObjCryst::PowderPattern* MakeTexturePattern(ObjCryst::Crystal& c, ObjCryst::PowderPatternDiffraction*& diff,
@@ -1130,6 +1186,7 @@ int main(int argc, char* argv[])
    else if(testName == "powderpattern-diffraction-mur") TestPowderPatternDiffractionMuRAbsorption();
    else if(testName == "powderpattern-linear-polar-rate") TestPowderPatternLinearPolarRateRecalc();
    else if(testName == "powderpattern-texture-march-dollase") TestPowderPatternTextureMarchDollaseRecalc();
+   else if(testName == "heap-backed-radiation-textures") TestHeapBackedRadiationAndTextures();
    else if(testName == "texture-march-dollase-delete-phase") TestTextureMarchDollaseDeletePhase();
    else if(testName == "powderpattern-release-hook") TestPowderPatternReleaseHook();
    else if(testName == "powderpattern-diffraction-lebail-fhklobs") TestPowderPatternDiffractionLeBailFhklObsSq();

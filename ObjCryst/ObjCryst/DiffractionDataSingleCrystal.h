@@ -361,8 +361,8 @@ class DiffractionDataSingleCrystal:public ScatteringData
          /// Clock for twinning, when the preparation of twinning correction was last made.
          mutable RefinableObjClock mClockPrepareTwinningCorr;
 
-      // The Radiation for this object
-      Radiation mRadiation;
+      /// The Radiation for this object
+      ref<Radiation> mRadiation;
    #ifdef __WX__CRYST__
    public:
       virtual WXCrystObjBasic* WXCreate(wxWindow*);

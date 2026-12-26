@@ -365,6 +365,41 @@ void TestLsqNumObjFixSingularParOneLeft()
    CheckNearAbs(model.GetPar("g").GetValue(), 1, 1e-4, "Remaining parameter g must be refined");
 }
 
+void TestHeapBackedCompiledLists()
+{
+   using namespace ObjCryst;
+   // The parameter's source stays alive for the lifetime of the test; safe
+   // source expiration is the separate RefinablePar migration.
+   auto source=make_ref<LinearLsqModel>();
+   ObjCryst::ref<RefinableObj> compiled;
+   {
+      LSQNumObj lsq("heap-compiled-list");
+      lsq.SetRefinedObj(*source);
+      lsq.PrepareRefParList(true);
+      compiled=&lsq.GetCompiledRefinedObj();
+      Check(compiled->ref_count()==2,"LSQ compiled list should share its lifetime with caller");
+      lsq.PrepareRefParList(true);
+      Check(compiled.get()==&lsq.GetCompiledRefinedObj(),"Rebuild must preserve compiled list identity");
+   }
+   Check(compiled->ref_count()==1,"LSQ compiled list should survive owner destruction");
+   compiled->GetPar((long)0).SetValue(.5);
+   CheckNearAbs(source->GetPar((long)0).GetValue(),.5,1e-6,"Retained compiled alias should reach live source");
+
+   ObjCryst::ref<RefinableObj> full;
+   {
+      MonteCarloObj opt;
+      opt.AddRefinableObj(*source);
+      full=&opt.GetFullRefinableObj(true);
+      Check(full->ref_count()==2,"Global optimizer compiled list should share lifetime with caller");
+      Check(full.get()==&opt.GetFullRefinableObj(true),"Compiled list identity should stay stable");
+   }
+   Check(full->ref_count()==1,"Global optimizer compiled list should outlive the optimizer");
+   full->GetPar((long)0).SetValue(.75);
+   CheckNearAbs(source->GetPar((long)0).GetValue(),.75,1e-6,"Retained optimizer alias should reach live source");
+   full->SetName("retained compiled object");
+   Check(full->GetName()=="retained compiled object","Retained compiled object should remain accessible");
+}
+
 void TestLsqNumObjPreservesOriginalParameterNames()
 {
    // Two crystalline phases with overlapping unit-cell parameter names (a, b, c).
@@ -453,6 +488,7 @@ int main(int argc, char* argv[])
    else if(testName == "lsqnumobj") TestLsqNumObj();
    else if(testName == "lsqnumobj-residual-statistics") TestLsqNumObjResidualStatistics();
    else if(testName == "lsqnumobj-threshold-magnitude") TestLsqNumObjThresholdMagnitude();
+   else if(testName == "heap-backed-compiled-lists") TestHeapBackedCompiledLists();
    else if(testName == "lsqnumobj-preserve-original-parameter-names") TestLsqNumObjPreservesOriginalParameterNames();
    else if(testName == "lsqnumobj-starts-within-limits") TestLsqNumObjStartsWithinLimits();
    else if(testName == "lsqnumobj-fix-singular-middle-par") TestLsqNumObjFixSingularMiddlePar();
