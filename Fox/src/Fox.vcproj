@@ -537,6 +537,10 @@
 				>
 			</File>
 			<File
+				RelativePath="..\..\ObjCryst\RefinableObj\IntrusiveRef.cpp"
+				>
+			</File>
+			<File
 				RelativePath="..\..\ObjCryst\RefinableObj\Simplex.cpp"
 				>
 			</File>
