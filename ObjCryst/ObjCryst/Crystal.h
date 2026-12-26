@@ -138,6 +138,7 @@ class Crystal:public UnitCell
       *
       * If it still exists, it can be added again to this or another crystal. Until then
       * Scatterer::GetCrystal() still gives this crystal, as long as it exists.
+      * \param scatt: the scatterer. Nothing is done if it is not in this crystal.
       */
       void RemoveScatterer(Scatterer *scatt);
 
