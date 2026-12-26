@@ -99,6 +99,8 @@ class ZAtom : public IntrusiveBase
       const ZScatterer& GetZScatterer()const;
       /// Get the ZScatterer associated to this ZAtom
       ZScatterer& GetZScatterer();
+      /// True if the ZScatterer associated to this ZAtom still exists.
+      /// Otherwise GetZScatterer() throws an exception.
       bool HasZScatterer() const noexcept;
 
       /// Index of the 1st atom used to define the atom in the Z-Matrix (the one from
@@ -144,9 +146,9 @@ class ZAtom : public IntrusiveBase
       REAL mBondLength,mAngle,mDihed,mOccupancy;
       /// Name for this atom
       string mName;
-      /// the ZScatterer in which this atom is included.
-      ZScatterer *mpScatt;
-      std::weak_ptr<const int> mParentLifetime;
+      /// the ZScatterer in which this atom is included, null if it was deleted.
+      weak_ref<ZScatterer> mZScatterer;
+      /// Tell the ZScatterer, if it still exists, that this atom has changed.
       void ClickParentClock();
 
       friend class ZScatterer; //So that RefinablePar can be declared in ZScatterer
@@ -209,6 +211,9 @@ class ZScatterer: public Scatterer
       */
       ZScatterer(const ZScatterer &old);
      ~ZScatterer();
+      /// Weak reference to this ZScatterer, which becomes null when it is deleted.
+      /// This is used by its atoms, see ZAtom::GetZScatterer().
+      weak_ref<ZScatterer> GetWeakRef();
       /// \internal so-called Virtual copy constructor, needed to make copies
       /// of arrays of Scatterers
       virtual ZScatterer* CreateCopy() const;
@@ -441,11 +446,10 @@ class ZScatterer: public Scatterer
       REAL mPhi,mChi,mPsi;
 
       /// Registry for ZAtoms in this Scatterer.
-      ObjRegistry<ZAtom> mZAtomRegistry;
+      OwningObjRegistry<ZAtom> mZAtomRegistry;
    private:
-      friend class ZAtom;
-      std::shared_ptr<const int> mAtomParentLifetime = std::make_shared<const int>(0);
-      std::vector<ref<ZAtom>> mOwnedZAtoms;
+      /// See GetWeakRef()
+      WeakRefSource mWeakRefSource;
    protected:
       /// Index of the atom used as a pivot (the scatterer is rotated around this atom).
       /// This should more or less be at the center of the Scatterer.

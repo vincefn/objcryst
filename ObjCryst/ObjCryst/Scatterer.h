@@ -19,7 +19,6 @@
 #ifndef _OBJCRYST_SCATTERER_H_
 #define _OBJCRYST_SCATTERER_H_
 
-#include <memory>
 
 #include "ObjCryst/CrystVector/CrystVector.h"
 
@@ -265,13 +264,18 @@ class Scatterer:virtual public RefinableObj
       const RefinableObjClock& GetClockScatterer()const;
       /// Last time anything in the scatterer was changed (atoms, positions, scattering power)
       RefinableObjClock& GetClockScatterer();
-      /// Set the crystal in which is included this Scatterer
+      /** Set the crystal in which is included this Scatterer. This does not keep the crystal alive.
+      *
+      * \throws ObjCrystException if it was already added to another crystal.
+      */
       void SetCrystal(Crystal&);
-      /// True while the non-owning Crystal context is live.
+      /// True if this Scatterer has a crystal, which still exists.
       bool HasCrystal() const noexcept;
       /// In which crystal is this Scatterer included ?
+      /// \throws ObjCrystException if there is none, or if it was deleted (see HasCrystal()).
       const Crystal& GetCrystal()const;
       /// In which crystal is this Scatterer included ?
+      /// \throws ObjCrystException if there is none, or if it was deleted (see HasCrystal()).
       Crystal& GetCrystal();
    protected:
       /// \internal Prepare refinable parameters for the scatterer object
@@ -299,17 +303,19 @@ class Scatterer:virtual public RefinableObj
       RefinableObjClock mClockScatterer;
       /// \internal Last time the ScatteringComponentList was generated
       mutable RefinableObjClock mClockScattCompList;
-      /// The crystal in which the Scatterer is
+   private:
+      friend class Crystal;
+      /// The crystal in which the Scatterer is, null if there is none or if it was deleted.
       /// This is needed so that we can know which scattering powers are available
       /// in the crystal, and also to convert fractionnal to orthonormal
       /// coordinates (for some scatterers only).
       /// It cannot be const since some scatterers may want to modify
       /// the list of scattering powers of the crystal...
-   private:
-      friend class Crystal;
-      Crystal *mpCryst;
-      std::weak_ptr<const int> mCrystalLifetime;
+      weak_ref<Crystal> mCrystal;
+      /// True if this was added to the crystal (Crystal::AddScatterer()), false if the crystal
+      /// was only given for reference, e.g. in the constructor or by a copy.
       bool mAttachedToCrystal = false;
+      /// Forget the crystal, when this Scatterer is removed from it.
       void DetachCrystal() noexcept;
 
    #ifdef __WX__CRYST__
