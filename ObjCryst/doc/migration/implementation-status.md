@@ -314,7 +314,7 @@ The last ones come from the OpenMP library (`__kmp_str_format`), and also appear
 After the validation, and not before the maintainer decides it:
 
 1. Merge the ObjCryst++ PRs in `refactor/intrusive-ownership`, from the bottom of the stack: #121, #124, #126 to #147, #149, #150, #151. Use merge commits, not squash, since each PR includes the previous ones. Once a branch is merged and deleted, check that the next PR has the integration branch as its base.
-2. Merge `refactor/intrusive-ownership` in master with a single PR. The intermediate steps are not fit for master: Fox does not compile in #127 and #128.
+2. Merge `refactor/intrusive-ownership` in master with a single PR. The intermediate steps are not fit for master: Fox does not compile in #127 and #128, and `crystallography_workflow` crashes in #121 on macOS and Windows. The destructor of `RefinableObj` uses embedded sub-objects which are already deleted, also in master where it goes unnoticed; #124 fixes this.
 3. Merge the pyobjcryst drafts of the fork (vincefn/pyobjcryst#4, vincefn/pyobjcryst#5, vincefn/pyobjcryst#7, vincefn/pyobjcryst#8, vincefn/pyobjcryst#9), move the submodule to the final commit of master, and open one PR upstream.
 
 Rehearsed locally with #121 at `7b90d20`: 26 merges without conflict, the same code as #150, and no conflict with master `1ad697b`. #151 was added later, directly on top of #150.
