@@ -31,6 +31,7 @@ run_test "unit::scattering-power-atom" "$SCRIPT_DIR/api_crystal" "scattering-pow
 run_test "unit::crystal-atom" "$SCRIPT_DIR/api_crystal" "crystal-atom"
 run_test "unit::crystal-scatterer-management" "$SCRIPT_DIR/api_crystal" "crystal-scatterer-management"
 run_test "unit::unitcell-geometry" "$SCRIPT_DIR/api_crystal" "unitcell-geometry"
+run_test "unit::owning-registry" "$SCRIPT_DIR/api_crystal" "owning-registry"
 run_test "unit::crystal-retained-scatterer" "$SCRIPT_DIR/api_crystal" "crystal-retained-scatterer"
 run_test "unit::crystal-connectatoms-retained" "$SCRIPT_DIR/api_crystal" "crystal-connectatoms-retained"
 run_test "unit::crystal-connectatoms-legacy-flag" "$SCRIPT_DIR/api_crystal" "crystal-connectatoms-legacy-flag"

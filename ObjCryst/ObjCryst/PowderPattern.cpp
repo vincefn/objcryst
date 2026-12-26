@@ -2980,7 +2980,7 @@ mIsXAscending(true),mNbPoint(0),
 mRadiation(make_ref<Radiation>()),
 mXZero(0.),m2ThetaDisplacement(0.),m2ThetaTransparency(0.),m2ThetaFlatDetDispRatio(0.),
 mDIFC(48277.14),mDIFA(-6.7),
-mPowderPatternComponentRegistry("Powder Pattern Components",true),
+mPowderPatternComponentRegistry("Powder Pattern Components"),
 mMuR(0), mUseFastLessPreciseFunc(false),
 mStatisticsExcludeBackground(false),mMaxSinThetaOvLambda(10),mNbPointUsed(0)
 {
@@ -3080,7 +3080,7 @@ const string& PowderPattern::GetClassName() const
 void PowderPattern::AddPowderPatternComponent(PowderPatternComponent &comp)
 {
    VFN_DEBUG_ENTRY("PowderPattern::AddPowderPatternComponent():"<<comp.GetName(),5)
-   if(mOwnedComponents.count(&comp)) return;
+   if(mPowderPatternComponentRegistry.Find(comp)>=0) return;
    if(comp.HasParentPowderPattern() && &comp.GetParentPowderPattern()!=this)
       throw ObjCrystException("Powder pattern component already has a different parent");
 
@@ -3093,7 +3093,6 @@ void PowderPattern::AddPowderPatternComponent(PowderPatternComponent &comp)
       // A derived override can add setup, but ownership always needs the
       // base context and clock links.
       comp.PowderPatternComponent::SetParentPowderPattern(*this);
-      mOwnedComponents.emplace(&comp,pin);
       mScaleFactors.emplace_back(std::make_unique<REAL>(1.));
       if(comp.IsScalable())
       {
@@ -3107,17 +3106,16 @@ void PowderPattern::AddPowderPatternComponent(PowderPatternComponent &comp)
       }
       this->AddSubRefObj(comp);
       comp.RegisterClient(*this);
-      mPowderPatternComponentRegistry.RegisterManaged(comp);
+      mPowderPatternComponentRegistry.Add(comp);
    }
    catch(...)
    {
-      mPowderPatternComponentRegistry.DeRegisterManaged(comp);
+      mPowderPatternComponentRegistry.Remove(comp);
       comp.DeRegisterClient(*this);
       this->RemoveSubRefObj(comp);
       if(static_cast<size_t>(index)<mScaleFactors.size()) this->RemoveScaleFactor(index);
       if(!hadParent && comp.HasParentPowderPattern() && &comp.GetParentPowderPattern()==this)
          comp.ClearParentPowderPattern();
-      mOwnedComponents.erase(&comp);
       throw;
    }
    mClockPowderPatternCalc.Reset();
@@ -3133,9 +3131,8 @@ void PowderPattern::UnlinkPowderPatternComponent(PowderPatternComponent &comp, i
    this->RemoveSubRefObj(comp);
    comp.DeRegisterClient(*this);
    comp.ClearParentPowderPattern();
-   mPowderPatternComponentRegistry.DeRegisterManaged(comp);
-   auto pin=std::move(mOwnedComponents.at(&comp));
-   mOwnedComponents.erase(&comp);
+   // The component is deleted at the end of this function if nothing else uses it
+   const ref<PowderPatternComponent> pin=mPowderPatternComponentRegistry.Remove(comp);
 
    mClockPowderPatternCalc.Reset();
    mClockPowderPatternIntegratedCalc.Reset();
@@ -3150,7 +3147,7 @@ void PowderPattern::RemovePowderPatternComponent(PowderPatternComponent &comp)
    if(index<0) return;
 
    // Keep the component alive until all links are gone and UI work finishes.
-   ref<PowderPatternComponent> pin=mOwnedComponents.at(&comp);
+   const ref<PowderPatternComponent> pin(&comp);
    this->UnlinkPowderPatternComponent(comp,index);
    this->UpdateDisplay();
    VFN_DEBUG_EXIT("PowderPattern::RemovePowderPatternComponent():"<<comp.GetName(),5)

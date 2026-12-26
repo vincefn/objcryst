@@ -554,7 +554,7 @@ class Crystal:public UnitCell
       void CalcBondValenceSum()const;
 
       /// The registry of scatterers for this UnitCell
-      ObjRegistry<Scatterer> mScattererRegistry;
+      OwningObjRegistry<Scatterer> mScattererRegistry;
    private:
       explicit Crystal(detail::StagedRoot);
       Crystal(detail::StagedRoot, const REAL a, const REAL b, const REAL c, const REAL alpha,
@@ -566,10 +566,9 @@ class Crystal:public UnitCell
          const bool oneScatteringPowerPerElement, const bool connectAtoms,
          const std::vector<ref<RefinableObj>> &approvedRoots);
       friend class Scatterer;
-      // A token for observing constructor-time context, not an owning Crystal reference.
+      /// Lets the scatterers know when this Crystal is deleted, see Scatterer::mCrystalLifetime.
+      /// This is not a reference to the Crystal.
       std::shared_ptr<const int> mContextLifetime = std::make_shared<const int>(0);
-      std::map<Scatterer*, ref<Scatterer>> mOwnedScatterers;
-      std::map<ScatteringPower*, ref<ScatteringPower>> mOwnedScatteringPowers;
    protected:
 
       /// Anti-bump parameters map
@@ -631,7 +630,7 @@ class Crystal:public UnitCell
       RefObjOpt mUseDynPopCorr;
 
       /// The registry of ScatteringPower for this Crystal.
-      ObjRegistry<ScatteringPower> mScatteringPowerRegistry;
+      OwningObjRegistry<ScatteringPower> mScatteringPowerRegistry;
 
       //Clocks
       /// Last time the list of Scatterers was changed
