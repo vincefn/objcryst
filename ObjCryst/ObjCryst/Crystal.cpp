@@ -125,15 +125,14 @@ Crystal(detail::StagedRoot{})
 
 Crystal::~Crystal()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_ENTRY("Crystal::~Crystal()",5)
+   mWeakRefSource.Expire();
    // Detach every child before dropping its reference. Scatterers can
    // themselves retain scattering powers, so clear them first.
    while(mScattererRegistry.GetNb())
       RemoveScatterer(&mScattererRegistry.GetObj(mScattererRegistry.GetNb()-1));
    while(mScatteringPowerRegistry.GetNb())
       RemoveScatteringPower(&mScatteringPowerRegistry.GetObj(mScatteringPowerRegistry.GetNb()-1));
-   mWeakRefSource.Expire();
    gCrystalRegistry.DeRegister(*this);
    gTopRefinableObjRegistry.DeRegister(*this);
    VFN_DEBUG_EXIT("Crystal::~Crystal()",5)
@@ -150,11 +149,10 @@ void Crystal::AddScatterer(Scatterer *scatt)
    VFN_DEBUG_ENTRY("Crystal::AddScatterer(&scatt)",5)
    if(!scatt) throw ObjCrystException("Cannot add a null Scatterer");
    if(mScattererRegistry.Find(scatt)>=0) return;
-   if(scatt->mAttachedToCrystal && scatt->HasCrystal())
+   if(scatt->IsInCrystal())
       throw ObjCrystException("Scatterer is already attached to another Crystal");
    scatt->SetCrystal(*this);
    mScattererRegistry.Add(*scatt);
-   scatt->mAttachedToCrystal=true;
    scatt->RegisterClient(*this);
    this->AddSubRefObj(*scatt);
    mClockScattererList.Click();
@@ -169,7 +167,6 @@ void Crystal::RemoveScatterer(Scatterer *scatt, const bool /*del*/)
    const ref<Scatterer> pin=mScattererRegistry.Remove(*scatt);
    scatt->DeRegisterClient(*this);
    this->RemoveSubRefObj(*scatt);
-   scatt->DetachCrystal();
    mClockScattererList.Click();
    VFN_DEBUG_MESSAGE("Crystal::RemoveScatterer(&scatt):Finished",5)
 }
