@@ -264,6 +264,7 @@
     <ClCompile Include="..\ObjCryst\RefinableObj\IO.cpp" />
     <ClCompile Include="..\ObjCryst\RefinableObj\LSQNumObj.cpp" />
     <ClCompile Include="..\ObjCryst\RefinableObj\RefinableObj.cpp" />
+    <ClCompile Include="..\ObjCryst\RefinableObj\IntrusiveRef.cpp" />
     <ClCompile Include="..\ObjCryst\RefinableObj\Simplex.cpp" />
     <ClCompile Include="..\ObjCryst\RefinableObj\Tracker.cpp" />
     <ClCompile Include="..\ObjCryst\wxCryst\MC.cpp" />
