@@ -1,6 +1,7 @@
 // Unit tests for RefinablePar/RefinableObj proxy behavior.
 #include <cmath>
 #include <iostream>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -338,6 +339,28 @@ void TestRestraintLifetime()
    Check(rejected,"A restraint without owner should be rejected");
 }
 
+void TestRandomMoveWithoutBegin()
+{
+   using namespace ObjCryst;
+   // Memory which is not zero, to detect a member which is not initialised
+   alignas(RefinableObj) static unsigned char memory[sizeof(RefinableObj)];
+   for(volatile unsigned char &c : memory) c=1;
+   RefinableObj *obj=new(memory) RefinableObj;
+   REAL x=0.5;
+   {
+      auto par=make_ref<RefinablePar>("x",&x,0.,1.,gpRefParTypeObjCryst,REFPAR_DERIV_STEP_ABSOLUTE,true,false);
+      par->SetGlobalOptimStep(.1);
+      obj->AddPar(par.get());
+   }
+   obj->PrepareForRefinement();
+   obj->GlobalOptRandomMove(1);
+   Check(x!=0.5,"The first random move should change the parameter");
+   const REAL moved=x;
+   obj->GlobalOptRandomMove(1);
+   Check(x==moved,"There should be only one move until the next BeginGlobalOptRandomMove()");
+   obj->~RefinableObj();
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -359,6 +382,7 @@ int main(int argc, char* argv[])
    else if(testName == "owned-parameter-lifetime") TestIndependentlyOwnedParameter();
    else if(testName == "lsq-deriv-at-limit") TestLSQDerivAtLimit();
    else if(testName == "restraint-lifetime") TestRestraintLifetime();
+   else if(testName == "random-move-without-begin") TestRandomMoveWithoutBegin();
    else
    {
       std::cerr << "Unknown test case: " << testName << std::endl;
