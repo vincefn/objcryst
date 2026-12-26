@@ -318,6 +318,8 @@ After the validation, and not before the maintainer decides it:
 
 Rehearsed locally with #121 at `6c56bad`, #124 at `f697d0b`, #142 at `7ad2877` and #150 at `9cb44d7`: 26 merges without conflict, the same code as #150, and no conflict with master `1ad697b`.
 
+#121 is reviewed and accepted (26 December 2026). It will be merged together with #124, once that one is reviewed, so that the integration branch never has the crash of #121.
+
 Changes requested in the review of a PR go in the branch of this PR, as new commits, without a rebase. They are then merged once in the top branch (#150), which is tested. The branches in between are not changed, unless the rehearsal finds a conflict. #151 was closed for this reason, and its change moved to #121.
 
 The stack still adds undocumented functions and members in the PRs after #124. Each PR is documented in the same way just before its review. To list them, run doxygen with `WARN_IF_UNDOCUMENTED = YES` on a PR and on the previous one.
