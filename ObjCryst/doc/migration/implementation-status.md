@@ -49,7 +49,7 @@ Suggested effort, for any agent family:
 | Access to the references of the optimizers | ownership/24-refined-obj-owner | #149 | `c91fc97`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Optimizers visible to the garbage collector | intrusive/06-optimizer-cycles, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#8](https://github.com/vincefn/pyobjcryst/pull/8) | `c229255`, with ObjCryst `0315684` (#150); 271 tests pass ordinary and ASan/UBSan. |
 | Merge of master `1ad697b` | ownership/25-sync-master | #150 | `0315684`; 148 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
-| Merge of pyobjcryst `main` `3b8d8ea` | intrusive/07-sync-main, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#9](https://github.com/vincefn/pyobjcryst/pull/9) | `7ca823e`, with ObjCryst `0315684` (#150) and the registry fix of diffpy/pyobjcryst#140; 283 tests pass ordinary and ASan/UBSan. |
+| Merge of pyobjcryst `main` `d7def92` | intrusive/07-sync-main, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#9](https://github.com/vincefn/pyobjcryst/pull/9) | `803981f`, with ObjCryst `0315684` (#150), the registry fix of diffpy/pyobjcryst#140 and diffpy/pyobjcryst#142; 283 tests pass ordinary and ASan/UBSan. |
 
 From master, included in the stack by #150: #148 fixes the crash of `DiffractionDataSingleCrystal::FitScaleFactorForRw()`, `FitScaleFactorForR()`, `GetRw()` and `GetR()` before the intensities are calculated.
 
