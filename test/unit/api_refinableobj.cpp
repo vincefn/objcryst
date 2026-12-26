@@ -246,8 +246,7 @@ void TestParameterInitAfterAddPar()
 void TestIndependentlyOwnedParameter()
 {
    using namespace ObjCryst;
-   auto original=make_ref<RefinablePar>();
-   original->InitOwnedValue("owned",2.,-10.,10.,gpRefParTypeObjCryst);
+   auto original=make_ref<RefinablePar>("owned",2.,-10.,10.,gpRefParTypeObjCryst);
    ObjCryst::ref<RefinablePar> copy, proxy;
    {
       RefinableObj first, second, aliases, copied;
