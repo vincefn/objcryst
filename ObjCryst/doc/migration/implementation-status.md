@@ -18,14 +18,14 @@ Suggested effort, for any agent family:
 
 | Phase | Branch | PR | Status |
 | --- | --- | --- | --- |
-| Counter and native/nanobind proof | ownership/01-counter | #121 | `6c56bad`; working foundation; deterministic concurrency and wrapper handoff tests. 36 unit tests abort on macOS and Windows until #124. |
-| Heap-allocated embedded objects | ownership/02-embedded | #124 | `f697d0b`, documented before review; 86 unit, 6 integration, 1 regression pass, ordinary and strict ASan/UBSan |
-| Crystal, Atom, ZScatterer | ownership/03-crystal | #126 | Combined tests included in later checkpoints. |
+| Counter and native/nanobind proof | ownership/01-counter | #121 | Merged (`17ed944`). Working foundation; deterministic concurrency and wrapper handoff tests. 36 unit tests abort on macOS and Windows until #124. |
+| Heap-allocated embedded objects | ownership/02-embedded | #124 | Merged (`7675885`). 86 unit, 6 integration, 1 regression pass, ordinary and strict ASan/UBSan |
+| Crystal, Atom, ZScatterer | ownership/03-crystal | #126 | `e2ac0df`, documented before review. 88 unit, 6 integration, 1 regression pass with ASan/UBSan, merged locally with the integration branch at `7675885`. Combined tests included in later checkpoints. |
 | Molecule children and restraints | ownership/04-molecule | #127 | 91 unit, 6 integration, 1 regression, Fox-nogui build, ordinary and strict ASan/UBSan. |
 | Parameter descriptors and shared value validity | ownership/05-parameters | #128 | 96 unit, 6 integration, 1 regression, ordinary and strict ASan/UBSan. Early derived teardown and stable Radiation wavelength slot added at remote `029a7a3`. Fox-nogui build passed at prior checkpoint. |
 | Fox molecule API | ownership/06-wx-molecule | #129 | `3cdc005`; local API syntax smoke passed; both Fox builds and all four non-GUI CI jobs passed. |
 | Stable powder parameter slots | ownership/07-powder-scale-storage | #130 | `782cc8a`; 97 unit, 6 integration, CLI regression, Fox-nogui build passed in ordinary and strict ASan/UBSan. All four non-GUI CI jobs and both Fox CI builds passed (runs 51430779094 and 51430779091). |
-| PowderPattern component ownership | ownership/08-powder-components | #131 | `63da70e`; 100 unit, 6 integration, CLI regression, Fox-nogui build passed ordinary and strict ASan/UBSan. All four non-GUI CI jobs and both Fox CI builds passed (51550434585, 51550434462). |
+| PowderPattern component ownership | ownership/08-powder-components | #131 | `cd883dc`, with the documentation of #126. Tested at `63da70e`: 100 unit, 6 integration, CLI regression, Fox-nogui build passed ordinary and strict ASan/UBSan. All four non-GUI CI jobs and both Fox CI builds passed (51550434585, 51550434462). |
 | Profile and Le Bail ownership | ownership/09-powder-profiles | #132 | `c78d59c`; 103 unit, 6 integration, CLI regression and Fox-nogui build passed on fresh ordinary and strict ASan/UBSan. All four non-GUI CI jobs and both Fox CI builds passed (51552423331, 51552423423). |
 | Owning XML result and scoped lookup | ownership/10-owned-xml | #133 | `df85c6d`; 105 unit, 6 integration, CLI regression, Fox-nogui build and 3 real fixture probes passed ordinary and strict ASan/UBSan. Both Fox and all four non-GUI CI jobs passed (51555208603, 51555208546). |
 | Staged XML registry isolation | ownership/11-xml-staging | #134 | `d331251`; 106 unit, 6 integration, CLI regression, Fox-nogui and 3 fixture probes passed clean ordinary and strict ASan/UBSan. Both Fox and all four non-GUI CI jobs passed (51557067146, 51557067176). |
@@ -48,7 +48,7 @@ Suggested effort, for any agent family:
 | Fast access to parameter values | ownership/23-parameter-access-speed | #147 | `9b87801`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; 259 pyobjcryst tests pass. |
 | Access to the references of the optimizers | ownership/24-refined-obj-owner | #149 | `c91fc97`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Optimizers visible to the garbage collector | intrusive/06-optimizer-cycles, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#8](https://github.com/vincefn/pyobjcryst/pull/8) | `c229255`, with ObjCryst `0315684` (#150); 271 tests pass ordinary and ASan/UBSan. |
-| Merge of master `1ad697b` | ownership/25-sync-master | #150 | `9cb44d7`, with the review of #121 and the documentation of #124; 148 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
+| Merge of master `1ad697b` | ownership/25-sync-master | #150 | `68cbc2e`, with the review of #121 and the documentation of #124 and #126; 148 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Merge of pyobjcryst `main` `d7def92` | intrusive/07-sync-main, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#9](https://github.com/vincefn/pyobjcryst/pull/9) | `803981f`, with ObjCryst `0315684` (#150), the registry fix of diffpy/pyobjcryst#140 and diffpy/pyobjcryst#142; 283 tests pass ordinary and ASan/UBSan. |
 
 From master, included in the stack by #150: #148 fixes the crash of `DiffractionDataSingleCrystal::FitScaleFactorForRw()`, `FitScaleFactorForR()`, `GetRw()` and `GetR()` before the intensities are calculated.
@@ -312,17 +312,17 @@ The last ones come from the OpenMP library (`__kmp_str_format`), and also appear
 
 After the validation, and not before the maintainer decides it:
 
-1. Merge the ObjCryst++ PRs in `refactor/intrusive-ownership`, from the bottom of the stack: #121, #124, #126 to #147, #149, #150. Use merge commits, not squash, since each PR includes the previous ones. Once a branch is merged and deleted, check that the next PR has the integration branch as its base.
+1. Merge the ObjCryst++ PRs in `refactor/intrusive-ownership`, from the bottom of the stack: #121 and #124 (merged), #126 to #147, #149, #150. Use merge commits, not squash, since each PR includes the previous ones. Once a branch is merged and deleted, check that the next PR has the integration branch as its base.
 2. Merge `refactor/intrusive-ownership` in master with a single PR. The intermediate steps are not fit for master: Fox does not compile in #127 and #128, and 36 unit tests abort in #121 on macOS and Windows (the CI stops at the first one, `crystallography_workflow`). The destructor of `RefinableObj` uses embedded sub-objects which are already deleted, also in master where it goes unnoticed; #124 fixes this.
 3. Merge the pyobjcryst drafts of the fork (vincefn/pyobjcryst#4, vincefn/pyobjcryst#5, vincefn/pyobjcryst#7, vincefn/pyobjcryst#8, vincefn/pyobjcryst#9), move the submodule to the final commit of master, and open one PR upstream.
 
-Rehearsed locally with #121 at `6c56bad`, #124 at `f697d0b`, #142 at `7ad2877` and #150 at `9cb44d7`: 26 merges without conflict, the same code as #150, and no conflict with master `1ad697b`.
+Rehearsed locally after the merge of #124, with #126 at `e2ac0df`, #131 at `cd883dc`, #142 at `7ad2877` and #150 at `68cbc2e`: 24 merges without conflict, the same code as #150, and no conflict with master `1ad697b`.
 
-#121 is reviewed and accepted (26 December 2026). It will be merged together with #124, once that one is reviewed, so that the integration branch never has the crash of #121.
+#121 and #124 were reviewed, accepted and merged together on 26 December 2026. All the tests of the integration branch pass at `7675885`, ordinary and ASan/UBSan. Each following PR is merged once it is reviewed and accepted.
 
 Changes requested in the review of a PR go in the branch of this PR, as new commits, without a rebase. They are then merged once in the top branch (#150), which is tested. The branches in between are not changed, unless the rehearsal finds a conflict. #151 was closed for this reason, and its change moved to #121.
 
-The stack still adds undocumented functions and members in the PRs after #124. Each PR is documented in the same way just before its review. To list them, run doxygen with `WARN_IF_UNDOCUMENTED = YES` on a PR and on the previous one.
+The stack still adds undocumented functions and members in the PRs after #126. In #126, only `Crystal::mReuseScatteringPowers` is left for #143, which rewrites its comment. Each PR is documented in the same way just before its review. To list them, run doxygen with `WARN_IF_UNDOCUMENTED = YES` on a PR and on the previous one.
 
 ## Next checkpoint: 21, full validation
 
