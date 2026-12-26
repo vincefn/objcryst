@@ -1212,14 +1212,15 @@ class PowderPattern : public RefinableObj
          ///\f$ t = DIFC*\frac{\sin(\theta)}{\lambda} + DIFA*\left(\frac{\sin(\theta)}{\lambda}\right)^2 + mXZero\f$
          REAL mDIFC,mDIFA;
    private:
+      explicit PowderPattern(detail::StagedRoot);
+      friend LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
       friend class PowderPatternComponent;
       std::shared_ptr<const int> mComponentContext = std::make_shared<const int>(0);
-      std::map<PowderPatternComponent*, ref<PowderPatternComponent>> mOwnedComponents;
       void UnlinkPowderPatternComponent(PowderPatternComponent &comp, int index);
    protected:
       // Components of the powder pattern
          /// The components (crystalline phases, background,...) of the powder pattern
-         ObjRegistry<PowderPatternComponent> mPowderPatternComponentRegistry;
+         OwningObjRegistry<PowderPatternComponent> mPowderPatternComponentRegistry;
          /// One stable address per component, in registry order. Each scale
          /// descriptor borrows its component's independently allocated value.
          std::vector<std::unique_ptr<REAL>> mScaleFactors;

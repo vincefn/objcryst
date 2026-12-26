@@ -287,6 +287,7 @@ class DiffractionDataSingleCrystal:public ScatteringData
 
    protected:
    private:
+      void AttachRadiationAndRegister(bool regist);
       virtual void InitRefParList();
       /// Calc intensities
       void CalcIcalc() const;
@@ -361,7 +362,7 @@ class DiffractionDataSingleCrystal:public ScatteringData
          /// Clock for twinning, when the preparation of twinning correction was last made.
          mutable RefinableObjClock mClockPrepareTwinningCorr;
 
-      // The Radiation for this object
+      /// The Radiation for this object
       ref<Radiation> mRadiation;
    #ifdef __WX__CRYST__
    public:

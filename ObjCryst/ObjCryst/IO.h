@@ -58,10 +58,11 @@ class [[nodiscard]] LoadedObjects
 /** Load the roots of one ObjCryst document in dependency order. The stream
 *   must contain the opening ObjCryst tag, its roots, and the closing tag,
 *   with optional surrounding whitespace.
-*   References resolve only to earlier roots in the document. The constructors
-*   still register live roots in the usual observer registries during parsing.
-*   Registry isolation and caller-approved external dependencies are required
-*   before migrating Fox to this loader.
+*   References resolve only to earlier roots in the document. The staged roots
+*   are absent from the typed root registries and gTopRefinableObjRegistry.
+*   Project lookup and global XML saving require explicit publication by a
+*   caller. General lifetime observers such as gRefinableObjRegistry may still
+*   see the live roots.
 */
 [[nodiscard]] LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
 [[nodiscard]] LoadedObjects XMLCrystFileLoadOwnedObjects(const string &filename);

@@ -28,6 +28,8 @@
 
 namespace ObjCryst
 {
+class LoadedObjects;
+namespace detail { struct StagedRoot; }
    class OptimizationObj;
    class MonteCarloObj;
 }
@@ -560,6 +562,8 @@ class MonteCarloObj:public OptimizationObj
       /// Option to run automatic least-squares refinements
       RefObjOpt mAutoLSQ;
    private:
+      explicit MonteCarloObj(detail::StagedRoot);
+      friend LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
    #ifdef __WX__CRYST__
    public:
       virtual WXCrystObjBasic* WXCreate(wxWindow*);

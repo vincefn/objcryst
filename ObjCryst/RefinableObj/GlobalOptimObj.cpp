@@ -23,6 +23,7 @@
 #include <iomanip>
 
 #include "ObjCryst/RefinableObj/GlobalOptimObj.h"
+#include "ObjCryst/ObjCryst/ProjectRootRegistration.h"
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/Quirks/VFNStreamFormat.h"
 #include "ObjCryst/Quirks/VFNDebug.h"
@@ -557,6 +558,12 @@ void OptimizationObj::AddOption(RefObjOpt *opt)
 //
 //#################################################################################
 MonteCarloObj::MonteCarloObj():
+MonteCarloObj(detail::StagedRoot{})
+{
+   gOptimizationObjRegistry.Register(*this);
+}
+
+MonteCarloObj::MonteCarloObj(detail::StagedRoot):
 OptimizationObj(""),
 mCurrentCost(-1),
 mTemperatureMax(1e6),mTemperatureMin(.001),mTemperatureGamma(1.0),
@@ -573,7 +580,6 @@ mNbTrialRetry(0),mMinCostRetry(0)
    mAnnealingScheduleMutation.SetChoice(ANNEALING_EXPONENTIAL);
    mXMLAutoSave.SetChoice(5);//Save after each Run
    mAutoLSQ.SetChoice(0);
-   gOptimizationObjRegistry.Register(*this);
    VFN_DEBUG_EXIT("MonteCarloObj::MonteCarloObj()",5)
 }
 

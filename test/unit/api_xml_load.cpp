@@ -25,18 +25,37 @@ auto ObserverCounts()
    };
 }
 
+auto ProjectRegistryClocks()
+{
+   return std::array<RefinableObjClock, 5>{
+      gTopRefinableObjRegistry.GetRegistryClock(), gCrystalRegistry.GetRegistryClock(),
+      gDiffractionDataSingleCrystalRegistry.GetRegistryClock(),
+      gPowderPatternRegistry.GetRegistryClock(), gOptimizationObjRegistry.GetRegistryClock()
+   };
+}
+
+void CheckProjectRegistriesUnchanged(const std::array<RefinableObjClock, 5> &before)
+{
+   const auto after = ProjectRegistryClocks();
+   for(std::size_t i = 0; i < before.size(); ++i)
+      Check(!(before[i] < after[i]) && !(after[i] < before[i]), "Owned load changed a project registry");
+}
+
 void TestOwnedRoots()
 {
    Crystal existing;
    existing.SetName("Shared");
    const auto baseline = ObserverCounts();
+   const auto projectClocks = ProjectRegistryClocks();
    std::istringstream xml(R"(
 <ObjCryst Revision="2024001">
   <Crystal Name="Shared" SpaceGroup="P 1">
     <ScatteringPowerAtom Name="carbon" Symbol="C"></ScatteringPowerAtom>
   </Crystal>
   <PowderPattern Name="pattern">
-    <PowderPatternCrystal Name="phase" Crystal="Shared"></PowderPatternCrystal>
+    <PowderPatternCrystal Name="phase" Crystal="Shared">
+      <DiffractionDataSingleCrystal Name="nested" Crystal="Shared"></DiffractionDataSingleCrystal>
+    </PowderPatternCrystal>
     <PowderPatternComponent Name="phase" Scale="1"/>
   </PowderPattern>
   <GlobalOptimObj Name="first">
@@ -78,14 +97,17 @@ void TestOwnedRoots()
             "Optimizers should retain file order");
       Check(&first.GetRefinedObjList().GetObj(0) == crystal, "Optimizer resolved a global Crystal");
       Check(&second.GetRefinedObjList().GetObj(0) == pattern, "Optimizer did not resolve the pattern");
-      Check(gCrystalRegistry.Find(crystal) >= 0, "Loaded Crystal missing from the observer registry");
+      const auto &clients = crystal->GetClientRegistry();
+      const long nestedIndex = clients.Find(string("nested"));
+      Check(nestedIndex >= 0, "Le Bail data did not resolve the document's Crystal");
+      const auto &nested = dynamic_cast<const DiffractionDataSingleCrystal &>(clients.GetObj(nestedIndex));
+      Check(&nested.GetCrystal() == crystal, "Le Bail data resolved a global Crystal");
+      Check(existing.GetClientRegistry().GetNb() == 0, "External Crystal should have no staged clients");
+      Check(gCrystalRegistry.Find(&existing) >= 0, "Owned load removed the existing Crystal");
+      CheckProjectRegistriesUnchanged(projectClocks);
    }
    Check(ObserverCounts() == baseline, "Owned load did not release all roots and their children");
-   const auto &optimizerClock = gOptimizationObjRegistry.GetRegistryClock();
-   Check(optimizerClock < gDiffractionDataSingleCrystalRegistry.GetRegistryClock() &&
-         optimizerClock < gPowderPatternRegistry.GetRegistryClock() &&
-         gPowderPatternRegistry.GetRegistryClock() < gCrystalRegistry.GetRegistryClock(),
-         "Optimizers should deregister before dependent models and their Crystals");
+   CheckProjectRegistriesUnchanged(projectClocks);
 }
 
 void TestFailedLoads()
@@ -93,6 +115,7 @@ void TestFailedLoads()
    Crystal existing;
    existing.SetName("Global only");
    const auto baseline = ObserverCounts();
+   const auto projectClocks = ProjectRegistryClocks();
    const string prefix =
       "<ObjCryst><Crystal Name=\"Earlier\"><ScatteringPowerAtom Name=\"carbon\" Symbol=\"C\">"
       "</ScatteringPowerAtom></Crystal>";
@@ -122,9 +145,72 @@ void TestFailedLoads()
       Check(rejected, "Invalid XML should fail");
       Check(xml.exceptions() == std::ios_base::eofbit, "Loader changed the caller's exception mask");
       Check(ObserverCounts() == baseline, "Failed load leaked a root or a registered child");
+      CheckProjectRegistriesUnchanged(projectClocks);
       Check(existing.GetClientRegistry().GetNb() == 0, "Failed load attached a client to an unrelated Crystal");
    }
 }
+
+void TestLegacyRegistration()
+{
+   const auto baseline = ObserverCounts();
+   {
+      Crystal crystal;
+      PowderPattern pattern;
+      DiffractionDataSingleCrystal single(crystal);
+      MonteCarloObj optimizer;
+      Check(gCrystalRegistry.Find(&crystal) >= 0 &&
+            gPowderPatternRegistry.Find(&pattern) >= 0 &&
+            gDiffractionDataSingleCrystalRegistry.Find(&single) >= 0 &&
+            gOptimizationObjRegistry.Find(&optimizer) >= 0,
+            "Ordinary constructors should register roots");
+      Check(gTopRefinableObjRegistry.GetNb() == baseline[1] + 3,
+            "Ordinary model constructors should register top-level models");
+   }
+   Check(ObserverCounts() == baseline, "Ordinary roots should deregister on destruction");
+
+   {
+      class UnserializableCrystal : public Crystal
+      {
+         void XMLOutput(std::ostream &, int) const override
+         {
+            throw std::runtime_error("Cannot serialize crystal");
+         }
+      };
+      UnserializableCrystal source;
+      const auto counts = ObserverCounts();
+      const auto clocks = ProjectRegistryClocks();
+      bool rejected = false;
+      try { const Crystal copy(source); }
+      catch(const std::runtime_error &) { rejected = true; }
+      Check(rejected, "Crystal copy should report a serialization error");
+      Check(ObserverCounts() == counts, "Failed Crystal copy leaked a registration");
+      CheckProjectRegistriesUnchanged(clocks);
+   }
+
+   {
+      std::istringstream xml(R"(
+<ObjCryst>
+  <Crystal Name="legacy crystal"></Crystal>
+  <PowderPattern Name="legacy pattern"></PowderPattern>
+  <DiffractionDataSingleCrystal Name="legacy data" Crystal="legacy crystal"></DiffractionDataSingleCrystal>
+  <GlobalOptimObj Name="legacy optimizer">
+    <RefinedObject ObjectType="Crystal" ObjectName="legacy crystal"/>
+  </GlobalOptimObj>
+</ObjCryst>
+)");
+      XMLCrystFileLoadAllObject(xml);
+      std::unique_ptr<Crystal> crystal(&gCrystalRegistry.GetObj("legacy crystal"));
+      std::unique_ptr<PowderPattern> pattern(&gPowderPatternRegistry.GetObj("legacy pattern"));
+      std::unique_ptr<DiffractionDataSingleCrystal> single(&gDiffractionDataSingleCrystalRegistry.GetObj("legacy data"));
+      std::unique_ptr<OptimizationObj> optimizer(&gOptimizationObjRegistry.GetObj("legacy optimizer"));
+      Check(gTopRefinableObjRegistry.GetNb() == baseline[1] + 3,
+            "Legacy XML should publish its top-level models");
+      Check(&single->GetCrystal() == crystal.get() && &optimizer->GetRefinedObjList().GetObj(0) == crystal.get(),
+            "Legacy XML should resolve its globally registered models");
+   }
+   Check(ObserverCounts() == baseline, "Released legacy XML roots should deregister");
+}
+
 }
 
 int main(int argc, char **argv)
@@ -133,5 +219,6 @@ int main(int argc, char **argv)
    const string test = argv[1];
    if(test == "owned-roots") TestOwnedRoots();
    else if(test == "failed-loads") TestFailedLoads();
+   else if(test == "legacy-registration") TestLegacyRegistration();
    else Check(false, "Unknown XML load test name");
 }
