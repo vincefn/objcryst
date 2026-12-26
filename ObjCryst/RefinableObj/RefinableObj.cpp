@@ -2487,6 +2487,7 @@ template class ObjRegistry<ReflectionProfile>;
 template class OwningObjRegistry<Scatterer>;
 template class OwningObjRegistry<ScatteringPower>;
 template class OwningObjRegistry<ZAtom>;
+template class OwningObjRegistry<PowderPatternComponent>;
 
 template class RefObjOption<RefinableObj>;
 template class RefObjOption<Crystal>;

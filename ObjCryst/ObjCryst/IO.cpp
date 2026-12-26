@@ -2308,11 +2308,25 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
    {
       if("Name"==tagg.GetAttributeName(i)) this->SetName(tagg.GetAttributeValue(i));
    }
+   // XML writes each component definition followed by ordered scale entries.
+   // Keep definitions local and alive even before they have a scale entry.
+   std::vector<ref<PowderPatternComponent>> definitions;
+   std::vector<std::pair<ref<PowderPatternComponent>,REAL>> components;
    while(true)
    {
       XMLCrystTag tag(is);
       if(("PowderPattern"==tag.GetName())&&tag.IsEndTag())
       {
+         while(this->GetNbPowderPatternComponent())
+         {
+            const int i=this->GetNbPowderPatternComponent()-1;
+            this->UnlinkPowderPatternComponent(this->GetPowderPatternComponent(i),i);
+         }
+         for(const auto &entry:components)
+         {
+            this->AddPowderPatternComponent(*entry.first);
+            this->SetScaleFactor(*entry.first,entry.second);
+         }
          this->UpdateDisplay();
          VFN_DEBUG_EXIT("PowderPattern::Exit():"<<this->GetName(),5)
          return;
@@ -2377,23 +2391,26 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
       }
       if("PowderPatternBackground"==tag.GetName())
       {
-         PowderPatternBackground *comp=new PowderPatternBackground;
+         auto comp=make_ref<PowderPatternBackground>();
          comp->SetParentPowderPattern(*this);
          comp->XMLInput(is,tag);
+         definitions.emplace_back(std::move(comp));
          continue;
       }
       if("PowderPatternBackgroundHist"==tag.GetName())
       {
-         PowderPatternBackgroundHist *comp=new PowderPatternBackgroundHist;
+         auto comp=make_ref<PowderPatternBackgroundHist>();
          comp->SetParentPowderPattern(*this);
          comp->XMLInput(is,tag);
+         definitions.emplace_back(std::move(comp));
          continue;
       }
       if("PowderPatternCrystal"==tag.GetName())
       {
-         PowderPatternDiffraction *comp=new PowderPatternDiffraction;
+         auto comp=make_ref<PowderPatternDiffraction>();
          comp->SetParentPowderPattern(*this);
          comp->XMLInput(is,tag);
+         definitions.emplace_back(std::move(comp));
          continue;
       }
       if("PowderPatternComponent"==tag.GetName())
@@ -2410,9 +2427,14 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
             }
             if("Name"==tag.GetAttributeName(i)) name=tag.GetAttributeValue(i);
          }
-         auto &component=gPowderPatternComponentRegistry.GetObj(name);
-         this->AddPowderPatternComponent(component);
-         this->SetScaleFactor(component,scale);
+         const auto component=std::find_if(definitions.begin(),definitions.end(),
+            [&name](const ref<PowderPatternComponent> &definition)
+            {
+               return definition && definition->GetName()==name;
+            });
+         if(component==definitions.end())
+            throw ObjCrystException("Missing powder pattern component definition: "+name);
+         components.emplace_back(std::move(*component),scale);
          VFN_DEBUG_MESSAGE("->Adding Component :"<<name<<"with scale="<<scale,8);
          continue;
       }

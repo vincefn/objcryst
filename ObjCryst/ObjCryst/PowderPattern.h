@@ -79,19 +79,18 @@ class PowderPatternComponent : virtual public RefinableObj
       virtual ~PowderPatternComponent();
       virtual const string& GetClassName() const;
 
-      /// Get the PowderPattern object which uses this component.
+      /// Get the current PowderPattern, or throw if there is no live parent.
       /// This allows to know the observed powder pattern to evaluate
       /// the background.
       const PowderPattern& GetParentPowderPattern()const;
-      /// Get the PowderPattern object which uses this component.
+      /// Get the current PowderPattern, or throw if there is no live parent.
       /// This allows to know the observed powder pattern to evaluate
       /// the background.
       PowderPattern& GetParentPowderPattern();
       /// Set the PowderPattern object which uses this component.
-      /// This sets all necessary pattern parameters (2theta/tof range,
-      /// wavelength, radiation type...) accordingly.
-      ///
-      virtual void SetParentPowderPattern(PowderPattern&)=0;
+      /// This borrows a context for calculations before registration. A live
+      /// different parent is rejected. AddPowderPatternComponent owns the component.
+      virtual void SetParentPowderPattern(PowderPattern&);
       /// Get the calculated powder pattern for this component.
       /// Note that the pattern is \e not scaled.
       ///
@@ -199,8 +198,9 @@ class PowderPatternComponent : virtual public RefinableObj
          /// When was the 'integrated' powder pattern variance last computed ?
          mutable RefinableObjClock mClockPowderPatternIntegratedVarianceCalc;
 
-      /// The PowderPattern object in which this component is included
-      PowderPattern *mpParentPowderPattern;
+      /// True when the component has a live calculation context.
+      bool HasParentPowderPattern() const;
+      virtual void ResetParentDependentCaches();
       /// Get last time the Bragg Limits were changed
       mutable RefinableObjClock mClockBraggLimits;
 
@@ -209,7 +209,10 @@ class PowderPatternComponent : virtual public RefinableObj
 
       mutable std::map<RefinablePar*,CrystVector_REAL> mPowderPattern_FullDeriv;
       mutable std::map<RefinablePar*,CrystVector_REAL> mPowderPatternIntegrated_FullDeriv;
-      //Eventually this should be removed (?)
+   private:
+      void ClearParentPowderPattern();
+      PowderPattern *mpParentPowderPattern = nullptr;
+      std::weak_ptr<const int> mParentLifetime;
       friend class PowderPattern;
 };
 /// Global registry for all PowderPatternComponent objects
@@ -229,7 +232,6 @@ class PowderPatternBackground : public PowderPatternComponent
       virtual ~PowderPatternBackground();
       virtual const string& GetClassName() const;
 
-      virtual void SetParentPowderPattern(PowderPattern&);
       virtual const CrystVector_REAL& GetPowderPatternCalc()const;
       virtual pair<const CrystVector_REAL*,const RefinableObjClock*>
          GetPowderPatternIntegratedCalc()const;
@@ -269,6 +271,7 @@ class PowderPatternBackground : public PowderPatternComponent
       */
       void FixParametersBeyondMaxresolution(RefinableObj &obj);
    protected:
+      void ResetParentDependentCaches() override;
       virtual void CalcPowderPattern() const;
       virtual void CalcPowderPattern_FullDeriv(std::set<RefinablePar *> &vPar);
       virtual void CalcPowderPatternIntegrated() const;
@@ -340,7 +343,6 @@ class PowderPatternBackgroundHist : public PowderPatternComponent
       virtual ~PowderPatternBackgroundHist();
       virtual const string& GetClassName() const;
 
-      virtual void SetParentPowderPattern(PowderPattern&);
       virtual const CrystVector_REAL& GetPowderPatternCalc()const;
       virtual pair<const CrystVector_REAL*,const RefinableObjClock*>
          GetPowderPatternIntegratedCalc()const;
@@ -396,7 +398,6 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
       virtual PowderPatternDiffraction* CreateCopy()const;
       virtual const string& GetClassName() const;
 
-      virtual void SetParentPowderPattern(PowderPattern&);
       virtual const CrystVector_REAL& GetPowderPatternCalc()const;
       virtual pair<const CrystVector_REAL*,const RefinableObjClock*>
          GetPowderPatternIntegratedCalc()const;
@@ -532,6 +533,7 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
       /// using the sum of pattern and phase flat-detector ratios.
       REAL X2XCorrPhase(const REAL x) const;
    protected:
+      void ResetParentDependentCaches() override;
       virtual void CalcPowderPattern() const;
       virtual void CalcPowderPattern_FullDeriv(std::set<RefinablePar *> &vPar);
       virtual void CalcPowderPatternIntegrated() const;
@@ -685,17 +687,22 @@ class PowderPattern : public RefinableObj
 {
     public:
       PowderPattern();
+      /** Copy the observed data and clone built-in background and diffraction
+      * components. The copy uses the same Crystal dependencies. Calculated
+      * profiles and Le Bail extraction results are not copied.
+      */
       PowderPattern(const PowderPattern&);
+      PowderPattern& operator=(const PowderPattern&) = delete;
       ~PowderPattern();
       virtual const string& GetClassName() const;
       /** Add a component (phase, backround) to this pattern.
       *
-      * It must have been allocated in the heap. The pattern parameters (2theta min,
+      * The pattern retains a reference to the heap-allocated component. The pattern parameters (2theta min,
       * step, nbpoints, wavelength, radiation type) of the component
       * are automatically changed to that of the PowderPattern object.
       */
       void AddPowderPatternComponent(PowderPatternComponent &);
-      /// Remove a powder pattern component
+      /// Detach the component and release the pattern's reference to it.
       void RemovePowderPatternComponent(PowderPatternComponent &);
       /// Remove a powder pattern component
       void RemovePowderPatternComponent(const int i);
@@ -1202,9 +1209,14 @@ class PowderPattern : public RefinableObj
          /// Time Of Flight (TOF) parameters :
          ///\f$ t = DIFC*\frac{\sin(\theta)}{\lambda} + DIFA*\left(\frac{\sin(\theta)}{\lambda}\right)^2 + mXZero\f$
          REAL mDIFC,mDIFA;
+   private:
+      friend class PowderPatternComponent;
+      std::shared_ptr<const int> mComponentContext = std::make_shared<const int>(0);
+      void UnlinkPowderPatternComponent(PowderPatternComponent &comp, int index);
+   protected:
       // Components of the powder pattern
          /// The components (crystalline phases, background,...) of the powder pattern
-         ObjRegistry<PowderPatternComponent> mPowderPatternComponentRegistry;
+         OwningObjRegistry<PowderPatternComponent> mPowderPatternComponentRegistry;
          /// One stable address per component, in registry order. Each scale
          /// descriptor borrows its component's independently allocated value.
          std::vector<std::unique_ptr<REAL>> mScaleFactors;
