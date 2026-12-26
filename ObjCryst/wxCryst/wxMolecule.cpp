@@ -42,22 +42,14 @@ namespace ObjCryst
 {
 
 //:TODO: Move this to wxCryst.h
-template<class T> T const* WXDialogChooseFromVector(const vector<T*> &reg,wxWindow*parent,
-                                                const string &message,int &choice)
-{
-   wxString *choices = new wxString[reg.size()];
-   for(unsigned int i=0;i<reg.size();i++)
-      choices[i]= wxString::FromAscii((reg[i]->GetName()).c_str());
-   wxSingleChoiceDialog dialog
-         (parent,message.c_str(),"Choose",reg.size(),choices,NULL,wxOK | wxCANCEL);
-   dialog.SetSize(300,300);
-   if(wxID_OK!=dialog.ShowModal()) return 0;
-   choice=dialog.GetSelection();
-   delete[] choices;
-   return reg[choice];
-}
-
-template<class T> T * WXDialogChooseFromVector(vector<T*> &reg,wxWindow*parent,
+/** Choose an object in a list
+ *
+ * \param reg: the list of objects
+ * \param message: the text of the dialog
+ * \param choice: on return, the index of the chosen object
+ * \return the chosen object, or a null pointer if the user canceled
+ */
+template<class T> T * WXDialogChooseFromVector(const vector<T*> &reg,wxWindow*parent,
                                                 const string &message,int &choice)
 {
    wxString *choices = new wxString[reg.size()];
@@ -77,7 +69,13 @@ template<class T> T * WXDialogChooseFromVector(vector<T*> &reg,wxWindow*parent,
    return reg[choice];
 }
 
-template<class T> list<T *> WXDialogChooseMultipleFromVector(vector<T*> &reg,wxWindow*parent,
+/** Choose several objects in a list
+ *
+ * \param reg: the list of objects
+ * \param message: the text of the dialog
+ * \return the list of the selected objects
+ */
+template<class T> list<T *> WXDialogChooseMultipleFromVector(const vector<T*> &reg,wxWindow*parent,
                                                 const string &message)
 {
    wxString *choices = new wxString[reg.size()];
@@ -88,21 +86,6 @@ template<class T> list<T *> WXDialogChooseMultipleFromVector(vector<T*> &reg,wxW
    dialog.ShowModal();
    wxArrayInt choice=dialog.GetSelections();
    list<T*> vChoice;
-   for(unsigned int i=0;i<choice.GetCount();++i) vChoice.push_back(reg[choice.Item(i)]);
-   delete[] choices;
-   return vChoice;
-}
-template<class T> list<T const*> WXDialogChooseMultipleFromVector(const vector<T*> &reg,wxWindow*parent,
-                                                const string &message)
-{
-   wxString *choices = new wxString[reg.size()];
-   for(unsigned int i=0;i<reg.size();i++)
-      choices[i]= wxString::FromAscii((reg[i]->GetName()).c_str());
-   wxMultiChoiceDialog_ListBox dialog
-         (parent, wxString::FromAscii(message.c_str()),_T("Choose"),reg.size(),choices);
-   dialog.ShowModal();
-   wxArrayInt choice=dialog.GetSelections();
-   list<T const*> vChoice;
    for(unsigned int i=0;i<choice.GetCount();++i) vChoice.push_back(reg[choice.Item(i)]);
    delete[] choices;
    return vChoice;
@@ -2159,7 +2142,8 @@ class WXMoleculeRotationDihed:public wxWindow
 {
    public:
       WXMoleculeRotationDihed(wxWindow *parent, Molecule &mol):
-      wxWindow(parent,-1),mBondListClock(mol.GetBondListClock()),mpMol(&mol)
+      wxWindow(parent,-1),mBondListClock(mol.GetBondListClock()),
+      mRefParListClock(mol.GetRefParListClock())
       {
          VFN_DEBUG_ENTRY("WXMoleculeRotationDihed::WXMoleculeRotationDihed()",10)
          this->SetFont(wxFont(8,wxTELETYPE,wxFONTSTYLE_NORMAL,wxFONTWEIGHT_NORMAL));
@@ -2171,12 +2155,12 @@ class WXMoleculeRotationDihed:public wxWindow
             MolAtom *pAt1=&((*pos)->GetAtom1());
             MolAtom *pAt2=&((*pos)->GetAtom2());
             MolAtom *pAt3=&((*pos)->GetAtom3());
-            const set<MolAtom * > *pConn=&(mpMol->GetConnectivityTable().find(pAt3)->second);
+            const set<MolAtom * > *pConn=&(mol.GetConnectivityTable().find(pAt3)->second);
             for(set<MolAtom * >::const_iterator neigh=pConn->begin();neigh!=pConn->end();++neigh)
             {
                if( (*neigh==pAt1) || (*neigh==pAt2) ) continue;
-               mvDihed.push_back(MolDihedralAngle(*pAt1,*pAt2,*pAt3,**neigh,0,.001,.001,*mpMol));
-               choices.Add(wxString::FromAscii(mvDihed.back().GetName().c_str()));
+               mvDihed.push_back(make_ref<MolDihedralAngle>(*pAt1,*pAt2,*pAt3,**neigh,0,.001,.001,mol));
+               choices.Add(wxString::FromAscii(mvDihed.back()->GetName().c_str()));
             }
          }
 
@@ -2185,7 +2169,7 @@ class WXMoleculeRotationDihed:public wxWindow
          wxBoxSizer* pSizer1=new wxBoxSizer(wxVERTICAL);
          pSizer1->Add(new wxStaticText(this,-1,_T("Dihedral Angle:")),0,wxALIGN_CENTER);
          mpDihed= new wxChoice(this,ID_MOLECULE_ROTATE_DIHED_ATOMS,wxDefaultPosition,wxDefaultSize,choices);
-         mpDihed->SetSelection(0);
+         if(!mvDihed.empty()) mpDihed->SetSelection(0);
          pSizer1->Add(mpDihed,0,wxALIGN_CENTER);
          pSizer->Add(pSizer1,0,wxALIGN_CENTER);
 
@@ -2217,16 +2201,13 @@ class WXMoleculeRotationDihed:public wxWindow
 
       void OnRotate(wxCommandEvent &event)
       {
-         if(mBondListClock<mpMol->GetBondListClock())
-         {
-            cout<<" The bond list has changed !"<<endl;
-            this->GetParent()->Destroy();
-            return;
-         }
          VFN_DEBUG_MESSAGE("WXMoleculeRotationDihed::OnRotate()",10)
          WXCrystValidateAllUserInput();
-         MolDihedralAngle *pDihed=&mvDihed[mpDihed->GetSelection()];
-         unsigned int choice=mpRotatedAtoms->GetSelection();
+         MolDihedralAngle *pDihed=GetSelectedDihedral();
+         if(!pDihed) return;
+         const int choice=mpRotatedAtoms->GetSelection();
+         if(choice==wxNOT_FOUND || static_cast<size_t>(choice)>=mvpRotatedAtoms.size()) return;
+         Molecule &mol=pDihed->GetMolecule();
          double angle;
          mpAngle->GetValue().ToDouble(&angle);
          angle*=DEG2RAD;
@@ -2234,40 +2215,35 @@ class WXMoleculeRotationDihed:public wxWindow
 
          if(mvpRotatedAtoms[choice].find(&(pDihed->GetAtom1()))!=mvpRotatedAtoms[choice].end()) angle*=-1;
 
-         mpMol->RotateAtomGroup(pDihed->GetAtom2(),
+         mol.RotateAtomGroup(pDihed->GetAtom2(),
                                 pDihed->GetAtom3(),
                                 mvpRotatedAtoms[choice], angle, true);
-         mpMol->GetCrystal().UpdateDisplay();
+         mol.GetCrystal().UpdateDisplay();
       }
       void OnSelectDihed(wxCommandEvent &event)
       {
-         if(mBondListClock<mpMol->GetBondListClock())
-         {
-            cout<<" The bond list has changed !"<<endl;
-            this->GetParent()->Destroy();
-            return;
-         }
-         VFN_DEBUG_MESSAGE("WXMoleculeRotationDihed::OnSelectBond()",10)
+         VFN_DEBUG_MESSAGE("WXMoleculeRotationDihed::OnSelectDihed()",10)
          WXCrystValidateAllUserInput();
-         MolDihedralAngle *pDihed=&mvDihed[mpDihed->GetSelection()];
+         MolDihedralAngle *pDihed=GetSelectedDihedral();
+         if(!pDihed) return;
+         const auto &connectivity=pDihed->GetMolecule().GetConnectivityTable();
          MolAtom *pAt1=&(pDihed->GetAtom1());
          MolAtom *pAt2=&(pDihed->GetAtom2());
          MolAtom *pAt3=&(pDihed->GetAtom3());
          MolAtom *pAt4=&(pDihed->GetAtom4());
-         mpMol->BuildConnectivityTable();
 
          mvpRotatedAtoms.clear();
          mvpRotatedAtoms.resize(2);
 
          mvpRotatedAtoms[0].insert(pAt1);
          mvpRotatedAtoms[0].insert(pAt2);
-         ExpandAtomGroupRecursive(pAt3,mpMol->GetConnectivityTable(),mvpRotatedAtoms[0]);
+         ExpandAtomGroupRecursive(pAt3,connectivity,mvpRotatedAtoms[0]);
          mvpRotatedAtoms[0].erase(pAt1);
          mvpRotatedAtoms[0].erase(pAt2);
 
          mvpRotatedAtoms[1].insert(pAt4);
          mvpRotatedAtoms[1].insert(pAt3);
-         ExpandAtomGroupRecursive(pAt2,mpMol->GetConnectivityTable(),mvpRotatedAtoms[1]);
+         ExpandAtomGroupRecursive(pAt2,connectivity,mvpRotatedAtoms[1]);
          mvpRotatedAtoms[1].erase(pAt4);
          mvpRotatedAtoms[1].erase(pAt3);
 
@@ -2290,10 +2266,33 @@ class WXMoleculeRotationDihed:public wxWindow
          mpAngle->SetValue(wxString::Format(_T("%6.2f"),pDihed->GetAngle()*RAD2DEG));
       }
    private:
-      /// Record the last time the bond list was changed
-      const RefinableObjClock& mBondListClock;
-      Molecule *mpMol;
-      vector<MolDihedralAngle > mvDihed;
+      /** The dihedral angle chosen in the list.
+       *
+       * \return a null pointer if there is none, or if the bonds or atoms of the molecule have changed
+       * since the window was created. In this case the window is also closed.
+       */
+      MolDihedralAngle* GetSelectedDihedral()
+      {
+         const int selection=mpDihed->GetSelection();
+         if(selection==wxNOT_FOUND || static_cast<size_t>(selection)>=mvDihed.size()) return nullptr;
+         MolDihedralAngle *dihedral=mvDihed[selection].get();
+         if(dihedral->HasMolecule())
+         {
+            const Molecule &mol=dihedral->GetMolecule();
+            // Atom removal changes the parameter list even if no bond was removed.
+            if(!(mBondListClock<mol.GetBondListClock()) && !(mRefParListClock<mol.GetRefParListClock()))
+               return dihedral;
+         }
+         this->GetParent()->Destroy();
+         return nullptr;
+      }
+
+      /// Value of the clock of the list of bonds when this window was created
+      const RefinableObjClock mBondListClock;
+      /// Value of the clock of the list of parameters when this window was created
+      const RefinableObjClock mRefParListClock;
+      /// All the dihedral angles which can be chosen. They are not restraints of the molecule.
+      vector<ref<MolDihedralAngle>> mvDihed;
       wxChoice *mpDihed;
       wxListBox *mpRotatedAtoms;
       vector<set<MolAtom *> > mvpRotatedAtoms;
