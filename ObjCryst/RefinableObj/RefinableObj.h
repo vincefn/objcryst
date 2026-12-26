@@ -282,7 +282,9 @@ class RefinablePar:public Restraint
        *
        * The value exists as long as this parameter, or one of its copies or proxies.
        *
-       * \param value: the initial value. For the other parameters see Init()
+       * \param name,min,max,type,derivMode,hasLimits,isFixed,isUsed,isPeriodic,humanScale,period:
+       * see Init()
+       * \param value: the initial value
        */
       void InitOwnedValue(const string &name, REAL value,
                      const REAL min, const REAL max, const RefParType *type,
@@ -1091,7 +1093,10 @@ class RefinableObj : public IntrusiveBase
                   const bool verbose);
       /** Remove a refinable parameter.
       *
-      * This returns an iterator to the next parameter in the vector.
+      * If it is still used elsewhere, the parameter can access its value as long as it exists.
+      * The values previously saved with SaveParamSet() can't be restored any more.
+      *
+      * \return an iterator to the next parameter in the vector.
       */
       vector<ref<RefinablePar>>::iterator RemovePar(RefinablePar *refPar);
 
@@ -1120,6 +1125,7 @@ class RefinableObj : public IntrusiveBase
       * \warning this only affects parameters which are used. Others
       * remain unchanged. Parameters which are fixed are also restored,
       * although generally they will not be altered.
+      * \throws ObjCrystException if the number of parameters has changed
       */
       void RestoreParamSet(const unsigned long id);
       /** \brief Access one save refpar set
