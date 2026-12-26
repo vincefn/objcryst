@@ -18,7 +18,7 @@ Suggested effort, for any agent family:
 
 | Phase | Branch | PR | Status |
 | --- | --- | --- | --- |
-| Counter and native/nanobind proof | ownership/01-counter | #121 | Working foundation; deterministic concurrency and wrapper handoff tests |
+| Counter and native/nanobind proof | ownership/01-counter | #121 | `6c56bad`; working foundation; deterministic concurrency and wrapper handoff tests. 36 unit tests abort on macOS and Windows until #124. |
 | Heap-allocated embedded objects | ownership/02-embedded | #124 | 86 unit, 6 integration, 1 regression pass, ordinary and strict ASan/UBSan |
 | Crystal, Atom, ZScatterer | ownership/03-crystal | #126 | Combined tests included in later checkpoints. |
 | Molecule children and restraints | ownership/04-molecule | #127 | 91 unit, 6 integration, 1 regression, Fox-nogui build, ordinary and strict ASan/UBSan. |
@@ -36,7 +36,7 @@ Suggested effort, for any agent family:
 | Project owner and command-line Fox | ownership/16-fox-project | #139 | `7cb0618`; 133 unit, 10 integration, CLI regression and Fox-nogui pass ordinary and ASan/UBSan, 0 leaks. The first CI run passed except `windows-x64`: the round trip test used `diff`, missing there. Fixed in `8f502bf`; all Fox and non-GUI CI jobs passed. |
 | Project owner for the Fox GUI | ownership/16b-fox-gui | #140 | `911c2bf`; 134 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; the real Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
 | Diffraction data keep their Crystal | ownership/17-scattering-crystal | #141 | `fc739d1`; 138 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
-| Optimizers and least squares keep the refined objects | ownership/18-optimizers | #142 | `fd13b35`; 143 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
+| Optimizers and least squares keep the refined objects | ownership/18-optimizers | #142 | `7ad2877`, with the review of #121. Tested at `fd13b35`: 143 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
 | Old release hooks removed, last raw pointers | ownership/19-legacy-hooks | #143 | `c505140`; 144 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
 | pyobjcryst bindings on the shared counter | intrusive/02-shared-counter, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#4](https://github.com/vincefn/pyobjcryst/pull/4) | `c31084c`, with ObjCryst `c505140`; 249 tests pass ordinary and ASan/UBSan on macOS, and ordinary on Linux with Python 3.15 (GitHub). Its CI job fails afterwards, as the fork has no Codecov token. 0 leaks. Base `refactor/intrusive-ownership` of the fork. |
 | C++ migration guide | ownership/20-migration-guide | #144 | `3c1f162`; documentation, and two comments in `IO.h`. All Fox and non-GUI CI jobs passed. |
@@ -48,9 +48,8 @@ Suggested effort, for any agent family:
 | Fast access to parameter values | ownership/23-parameter-access-speed | #147 | `9b87801`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; 259 pyobjcryst tests pass. |
 | Access to the references of the optimizers | ownership/24-refined-obj-owner | #149 | `c91fc97`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Optimizers visible to the garbage collector | intrusive/06-optimizer-cycles, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#8](https://github.com/vincefn/pyobjcryst/pull/8) | `c229255`, with ObjCryst `0315684` (#150); 271 tests pass ordinary and ASan/UBSan. |
-| Merge of master `1ad697b` | ownership/25-sync-master | #150 | `0315684`; 148 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
+| Merge of master `1ad697b` | ownership/25-sync-master | #150 | `7a8489d`, with the review of #121; 148 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Merge of pyobjcryst `main` `d7def92` | intrusive/07-sync-main, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#9](https://github.com/vincefn/pyobjcryst/pull/9) | `803981f`, with ObjCryst `0315684` (#150), the registry fix of diffpy/pyobjcryst#140 and diffpy/pyobjcryst#142; 283 tests pass ordinary and ASan/UBSan. |
-| Counter as a normal source file, `IntrusiveRef.cpp` | ownership/26-counter-source | #151 | `434e0b9`; 148 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; same results and speed. 283 pyobjcryst tests pass with it. |
 
 From master, included in the stack by #150: #148 fixes the crash of `DiffractionDataSingleCrystal::FitScaleFactorForRw()`, `FitScaleFactorForR()`, `GetRw()` and `GetR()` before the intensities are calculated.
 
@@ -313,15 +312,17 @@ The last ones come from the OpenMP library (`__kmp_str_format`), and also appear
 
 After the validation, and not before the maintainer decides it:
 
-1. Merge the ObjCryst++ PRs in `refactor/intrusive-ownership`, from the bottom of the stack: #121, #124, #126 to #147, #149, #150, #151. Use merge commits, not squash, since each PR includes the previous ones. Once a branch is merged and deleted, check that the next PR has the integration branch as its base.
-2. Merge `refactor/intrusive-ownership` in master with a single PR. The intermediate steps are not fit for master: Fox does not compile in #127 and #128, and `crystallography_workflow` crashes in #121 on macOS and Windows. The destructor of `RefinableObj` uses embedded sub-objects which are already deleted, also in master where it goes unnoticed; #124 fixes this.
+1. Merge the ObjCryst++ PRs in `refactor/intrusive-ownership`, from the bottom of the stack: #121, #124, #126 to #147, #149, #150. Use merge commits, not squash, since each PR includes the previous ones. Once a branch is merged and deleted, check that the next PR has the integration branch as its base.
+2. Merge `refactor/intrusive-ownership` in master with a single PR. The intermediate steps are not fit for master: Fox does not compile in #127 and #128, and 36 unit tests abort in #121 on macOS and Windows (the CI stops at the first one, `crystallography_workflow`). The destructor of `RefinableObj` uses embedded sub-objects which are already deleted, also in master where it goes unnoticed; #124 fixes this.
 3. Merge the pyobjcryst drafts of the fork (vincefn/pyobjcryst#4, vincefn/pyobjcryst#5, vincefn/pyobjcryst#7, vincefn/pyobjcryst#8, vincefn/pyobjcryst#9), move the submodule to the final commit of master, and open one PR upstream.
 
-Rehearsed locally with #121 at `7b90d20`: 26 merges without conflict, the same code as #150, and no conflict with master `1ad697b`. #151 was added later, directly on top of #150.
+Rehearsed locally with #121 at `6c56bad`, #142 at `7ad2877` and #150 at `7a8489d`: 26 merges without conflict, the same code as #150, and no conflict with master `1ad697b`.
+
+Changes requested in the review of a PR go in the branch of this PR, as new commits, without a rebase. They are then merged once in the top branch (#150), which is tested. The branches in between are not changed, unless the rehearsal finds a conflict. #151 was closed for this reason, and its change moved to #121.
 
 ## Next checkpoint: 21, full validation
 
-- The submodule of pyobjcryst is at #150 in vincefn/pyobjcryst#9. #151 was tested with it, but the submodule was not moved.
+- The submodule of pyobjcryst is at `0315684` in vincefn/pyobjcryst#9, before the review of #121. This review only changed the files and the comments, and its `IntrusiveRef.cpp` was tested with pyobjcryst.
 - Linux: LeakSanitizer on the C++ tests and on Fox-nogui, then on the pyobjcryst tests.
 - Windows and other Python versions for pyobjcryst.
 - Scientific results and speed compared with master.
