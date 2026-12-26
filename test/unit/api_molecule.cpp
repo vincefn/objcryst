@@ -108,8 +108,15 @@ void TestMoleculeRetainedChildren()
       Check(m.GetAtomList().size()==3,"RemoveAtom updates membership");
       Check(m.GetBondList().empty() && m.GetBondAngleList().empty() && m.GetDihedralAngleList().empty(),
             "RemoveAtom detaches incident restraints");
-      Check(!atom->HasMolecule() && !bond->HasMolecule() && !angle->HasMolecule() &&
-            !dihedral->HasMolecule(),"Removed objects detach from former molecule");
+      Check(&atom->GetMolecule()==&m && &bond->GetMolecule()==&m && &angle->GetMolecule()==&m &&
+            &dihedral->GetMolecule()==&m,"Removed parts still know their molecule");
+      // The atoms of removed restraints can be changed freely, without any effect on the molecule
+      const RefinableObjClock bondClock=m.GetBondListClock();
+      bond->SetAtom1(*atom);
+      dihedral->SetAtom1(m.GetAtom(0));
+      dihedral->SetAtom1(*atom);
+      dihedral->SetAtom1(angle->GetAtom1());
+      Check(!(bondClock<m.GetBondListClock()),"A removed bond does not change the molecule");
       Check(group->count(atom.get())==0 && group->size()==1,"Active group has no removed atom");
       Check(atom->ref_count()==4,"Only external ref and detached restraints keep old atom alive");
       CheckNearAbs(bond->GetLength(),1.,1e-4,"Retained bond geometry");
@@ -117,6 +124,14 @@ void TestMoleculeRetainedChildren()
       Check(std::isfinite(m.GetLogLikelihood()),"Active molecule cost remains valid");
       m.RemoveRigidGroup(*group,false);
       Check(group->ref_count()==1 && group->size()==1,"Detached group retains its atoms");
+      Check(group->insert(atom.get()).second && group->erase(atom.get())==1,"A removed group can use any atom");
+      // Parts which are in the molecule can only use its atoms
+      m.AddBond(m.GetAtom(0),m.GetAtom(1),1.,0.01,0.02,1.,false);
+      m.AddRigidGroup(*group,false);
+      int nbRefused=0;
+      try {m.GetBondList().front()->SetAtom1(*atom);} catch(const ObjCrystException&) {++nbRefused;}
+      try {m.GetRigidGroupList().front()->insert(atom.get());} catch(const ObjCrystException&) {++nbRefused;}
+      Check(nbRefused==2 && m.GetRigidGroupList().front()->size()==1,"Removed atom refused in the molecule");
    }
    Check(!atom->HasMolecule() && !bond->GetAtom2().HasMolecule(),"Molecule destruction detaches surviving atoms");
    Check(!angle->HasMolecule() && !dihedral->HasMolecule(),"Retained restraints remain detached");
@@ -159,7 +174,8 @@ void TestMoleculeParentExpiry()
       Check(m.GetAtom(1).ref_count()==1 && m.GetAtom(2).ref_count()==2,"Rewire releases old atom");
       Check(m.GetConnectivityTable().at(&m.GetAtom(0)).count(&m.GetAtom(2))==1,"Rewire rebuilds connectivity");
       MolAtom copy(*a);
-      Check(!copy.HasMolecule() && copy.ref_count()==0,"Atom copy is detached and unowned");
+      Check(&copy.GetMolecule()==&m && copy.ref_count()==0 && m.GetAtomList().size()==3,
+            "Atom copy knows the molecule but is not in it");
    }
    Check(!a->HasMolecule() && !unattached->HasMolecule() && !b->HasMolecule(),
          "Destruction invalidates parent links even for unattached children");
@@ -209,7 +225,7 @@ void TestMoleculeReloadRetainedChildren()
    m.XMLInput(stream,tag);
    Check(m.GetAtomList().size()==3 && m.GetBondList().size()==1,"Molecule XML replaces membership");
    Check(&m.GetAtom(0)!=atom.get() && m.GetBondList().front()!=bond.get(),"Reload creates new owned members");
-   Check(!atom->HasMolecule() && !bond->HasMolecule(),"Former members survive detached");
+   Check(atom->HasMolecule() && !(&bond->GetAtom1()==&m.GetAtom(0)),"Former members survive, with their former atoms");
    CheckNearAbs(bond->GetLength(),1.,1e-4,"Retained bond unaffected by reload");
    CheckNearAbs(m.GetBondList().front()->GetLength(),1.,1e-4,"Reload retains geometry");
 }
