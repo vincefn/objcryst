@@ -212,7 +212,9 @@ Shared storage validity is not a second lifetime counter for any object. It trac
 - OptimizationObj is not a RefinableObj subclass. If scope includes Fox or Python lifetime of optimizers, add the same refcount base, not an alternative lifetime mechanism. LSQNumObj likewise independent; review Python-exposed getters and self/ref relationships.
 - Update optimizer saved parameter sets, recursive index structures, covariance and derivative maps across model membership changes; enforce invalidation even if previous source params are retained externally.
 
-## 7. XML, CIF, Undo and top-level ownership
+## 7. XML, CIF, experimental Undo and top-level ownership
+
+**Scope clarification (24 December 2026):** Undo/Redo is experimental, not an available Fox feature. History findings below are retained for future work, not a #107 functional implementation or acceptance gate. Adapt dormant code only as necessary to avoid compilation or ownership API regressions.
 
 ### Anchors
 
@@ -241,7 +243,7 @@ Shared storage validity is not a second lifetime counter for any object. It trac
 | D | Molecule children, ZAtom, removal algorithms and caches | Retained children/restraints, rigid groups, geometry/copy tests |
 | E | ScatteringData, pattern components/profile/embedded children, scale/interp storage | Replacement, deep copy, removal index, retained Radiation/texture/profile tests |
 | F | Optimizers/compiled-list ownership, scratch borrow paths | Constructor self-cycle checks, LSQ/proxy lifetime, refinement regressions |
-| G | XML/CIF/Undo/Fox adoption contract and obsolete hook/flags cleanup | Exception-clean import, roundtrip, global registry/undo behavior |
+| G | XML/CIF/Fox adoption contract and obsolete hook/flags cleanup (experimental Undo compatibility only) | Exception-clean import, roundtrip, global registry behavior |
 | H | Broad C++/wx/pyobjcryst validation, C++ migration guide | Cross-platform full regression suite; sanitizer and Python compatibility evidence |
 
 A–B define shared public conventions; C, D, E can proceed in separate worktrees against those stable conventions. F relies on parameter lifetime API. G must coordinate exact ownership handoff with Fox and nanobind agents. No partially migrated public branch should be merged to the default branch.
@@ -271,7 +273,7 @@ A–B define shared public conventions; C, D, E can proceed in separate worktree
 | Internal self-refinement constructors and exceptions | No strong cycle, stack-pointer deleting ref or early deletion |
 | Deep copy crystal/pattern/molecule, destroy original | Copy coherent, parent links refer to copy, intended power sharing explicit |
 | XML/CIF invalid input and duplicate names | No leaked temporaries or wrong-registry object adoption |
-| Fox undo, project clear, exit | Explicit top-level ownership released safely |
+| Fox project clear, exit | Explicit top-level ownership released safely |
 | Python garbage collection and C++ registry traversal interleavings | Same shared count; no independent binding owner or dangling C++ pointer |
 
 ## 10. Decision points for implementation review

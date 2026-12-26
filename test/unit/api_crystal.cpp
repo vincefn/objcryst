@@ -103,6 +103,36 @@ void TestUnitCellGeometry()
    CheckNearAbs(mx, 1, 1e-4, "Miller/orthonormal round-trip failed for h");
 }
 
+// The registry keeps its objects alive, and only its owner can change the list.
+void TestOwningObjRegistry()
+{
+   using namespace ObjCryst;
+   auto a=make_ref<ScatteringPowerAtom>("C1","C");
+   auto b=make_ref<ScatteringPowerAtom>("O1","O");
+   {
+      OwningObjRegistry<ScatteringPower> registry("Test");
+      Check(registry.Add(*a) && registry.Add(*b), "Add two objects");
+      Check(!registry.Add(*a) && registry.GetNb()==2 && a->ref_count()==2, "An object is only added once");
+      ObjRegistry<ScatteringPower> &view=registry;
+      int rejected=0;
+      try { view.Register(*a); } catch(const ObjCrystException&) { ++rejected; }
+      try { view.DeRegister(*a); } catch(const ObjCrystException&) { ++rejected; }
+      try { view.DeRegister("C1"); } catch(const ObjCrystException&) { ++rejected; }
+      try { view.DeRegisterAll(); } catch(const ObjCrystException&) { ++rejected; }
+      Check(rejected==4 && view.GetNb()==2, "Only the owner can change the list");
+
+      ObjCryst::ref<ScatteringPower> removed=registry.Remove(*a);
+      Check(removed.get()==a.get() && a->ref_count()==2 && registry.GetNb()==1, "Remove gives the reference");
+      removed.reset();
+      Check(!registry.Remove(*a) && a->ref_count()==1, "Remove an object which is not listed");
+      Check(&registry.GetObj(0)==b.get() && b->ref_count()==2, "The other object is still there");
+      registry.Clear();
+      Check(registry.GetNb()==0 && b->ref_count()==1, "Clear releases all the objects");
+      registry.Add(*b);
+   }
+   Check(b->ref_count()==1, "The destructor releases the objects");
+}
+
 // A retained scatterer remains usable after both removal and parent destruction.
 void TestCrystalRetainedScatterer()
 {
@@ -128,8 +158,19 @@ void TestCrystalRetainedScatterer()
    catch(const ObjCrystException&) { rejected=true; }
    Check(rejected, "Cannot attach a scatterer to two crystals");
    c->RemoveScatterer(o3.get());
-   Check(o3->ref_count()==1 && !o3->HasCrystal(), "Remove detaches and releases just one ref");
+   Check(o3->ref_count()==1 && !o3->IsInCrystal(), "Remove releases just one ref");
+   Check(&o3->GetCrystal()==c.get(), "A removed scatterer still knows its crystal");
+   other.AddScatterer(o3.get());
+   Check(o3->IsInCrystal() && &o3->GetCrystal()==&other, "A removed scatterer can be added to another crystal");
+   other.RemoveScatterer(o3.get());
+   c->AddScatterer(o3.get());
+   auto copy=make_ref<Atom>(*o3);
+   Check(o3->IsInCrystal() && !copy->IsInCrystal() && copy->HasCrystal(), "A copy knows the crystal but is not in it");
+   other.AddScatterer(copy.get());
+   Check(copy->IsInCrystal() && c->GetNbScatterer()==5, "A copy can be added to another crystal");
+   c->RemoveScatterer(o3.get());
    c.reset();
+   Check(!o3->HasCrystal() && !o3->IsInCrystal(), "The crystal was deleted");
    Check(o3->GetName()=="O3" && power->GetName()=="O", "Detached atom and power remain alive");
    Check(&o3->GetScatteringPower()==power.get(), "Atom retains its own dependency");
    o3->SetX(.22);
@@ -137,7 +178,7 @@ void TestCrystalRetainedScatterer()
    rejected=false;
    try { o3->GetCrystal(); }
    catch(const ObjCrystException&) { rejected=true; }
-   Check(rejected, "Parent-dependent access fails safely after detachment");
+   Check(rejected, "GetCrystal() throws once the crystal is deleted");
    power.reset(); // the atom now owns the last reference
    Check(o3->GetScatteringPower().GetSymbol()=="O", "Atom keeps power after external ref release");
 }
@@ -161,8 +202,12 @@ void TestCrystalConnectAtomsRetained()
    CheckNearAbs(mol->GetBondAngleList().front()->GetAngle(),M_PI/2,1e-4,
                 "ConnectAtoms preserves the right angle");
    for(auto& a:atoms)
-      Check(a->ref_count()==1 && !a->HasCrystal() && a->GetName().size()==2,
-            "External atom survives ConnectAtoms, detached");
+      Check(a->ref_count()==1 && !a->IsInCrystal() && a->GetName().size()==2,
+            "External atom survives ConnectAtoms, but is not in the crystal");
+   // A removed molecule can still be used as long as the crystal exists
+   const ObjCryst::ref<Scatterer> keptMol(mol);
+   c->RemoveScatterer(mol);
+   Check(!mol->IsInCrystal() && mol->GetScatteringComponentList().GetNbComponent()==3,"Removed molecule is still usable");
    c.reset();
    for(auto& a:atoms)
       Check(&a->GetScatteringPower()==spC.get(),"Detached atom retains dependency");
@@ -196,14 +241,56 @@ void TestCrystalXMLInputRetained()
    ObjCryst::ref<const ScatteringPower> power(&old->GetScatteringPower());
    reload();
    Check(restored->GetNbScatterer()==5,"Reload restores five atoms");
-   Check(&restored->GetScatt("O3")!=old.get() && !old->HasCrystal(),"Old atom safely detached");
+   Check(&restored->GetScatt("O3")!=old.get() && !old->IsInCrystal(),"Old atom was removed");
    Check(old->GetScatteringPower().GetSymbol()=="O","Old power retained by old atom");
-   ObjCryst::ref<ScatteringPower> reused(&restored->GetScatteringPower("O"));
-   restored->SetReuseScatteringPowers(true);
+   // Everything must be read from the XML, even if the previous scattering power is equivalent
+   ObjCryst::ref<ScatteringPower> previous(&restored->GetScatteringPower("O"));
+   const float red=previous->GetColourRGB()[0];
+   const bool fixed=previous->GetPar("Biso").IsFixed();
+   previous->SetColour(red>0.5f ? 0.f : 1.f,0.f,0.f);
+   previous->GetPar("Biso").SetIsFixed(!fixed);
    reload();
-   Check(&restored->GetScatteringPower("O")==reused.get(),"SetReuseScatteringPowers() preserves equivalent power identity");
+   const ScatteringPower &reloaded=restored->GetScatteringPower("O");
+   Check(&reloaded!=previous.get(),"Reload replaces the scattering powers");
+   CheckNearAbs(reloaded.GetColourRGB()[0],red,1e-3,"Reload restores the colour");
+   Check(reloaded.GetPar("Biso").IsFixed()==fixed,"Reload restores the fixed flag");
    restored.reset();
-   Check(old->GetScatteringPower().GetSymbol()=="O" && reused->GetSymbol()=="O","Both old and reused powers survive root deletion");
+   Check(old->GetScatteringPower().GetSymbol()=="O" && previous->GetSymbol()=="O","Previous scattering powers survive root deletion");
+}
+
+void TestWeakRef()
+{
+   using namespace ObjCryst;
+   weak_ref<Crystal> none;
+   Check(!none && none.get()==nullptr,"A default weak reference is null");
+   auto c=make_ref<Crystal>(10,10,10,"P1");
+   weak_ref<Crystal> w=c->GetWeakRef(), w2=w;
+   Check(w && w.get()==c.get() && w2.get()==c.get(),"A weak reference gives the object");
+   Check(c->ref_count()==1,"A weak reference does not keep the object alive");
+   w2.reset();
+   Check(!w2 && w,"reset() only changes one weak reference");
+   {
+      const Crystal copy(*c);
+      Check(w.get()==c.get(),"A copy of the object does not change the weak reference");
+   }
+   Check(w.get()==c.get(),"The deletion of a copy does not change the weak reference");
+   c.reset();
+   Check(!w && w.get()==nullptr,"A weak reference is null after the deletion");
+   {
+      Crystal local;
+      w=local.GetWeakRef();
+      Check(w.get()==&local,"Weak reference to a Crystal on the stack");
+   }
+   Check(!w,"The weak reference to a Crystal on the stack expires");
+   WeakRefSource source;
+   int value=1;
+   weak_ref<int> i(value,source);
+   WeakRefSource copy(source);
+   copy=source;
+   copy.Expire();
+   Check(i.get()==&value,"The copy of a source is independent");
+   source.Expire();
+   Check(!i && !weak_ref<int>(value,source),"Expire() makes all weak references null");
 }
 
 void TestCrystalContext()
@@ -316,6 +403,8 @@ int main(int argc, char* argv[])
    else if(testName == "crystal-atom") TestCrystalAndAtom();
    else if(testName == "crystal-scatterer-management") TestCrystalScattererManagement();
    else if(testName == "unitcell-geometry") TestUnitCellGeometry();
+   else if(testName == "owning-registry") TestOwningObjRegistry();
+   else if(testName == "weak-ref") TestWeakRef();
    else if(testName == "crystal-retained-scatterer") TestCrystalRetainedScatterer();
    else if(testName == "crystal-connectatoms-retained") TestCrystalConnectAtomsRetained();
    else if(testName == "scatteringpoweratom-unknown-symbol") TestScatteringPowerAtomUnknownSymbol();

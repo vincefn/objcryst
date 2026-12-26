@@ -12,11 +12,9 @@ This guide is for C++ programs which use ObjCryst++ directly. It compares the li
 
 ## Before you compile: changes which the compiler does not show
 
-Search your code for these four cases first.
+Search your code for these three cases first.
 
-**1. `RemoveAtom(atom, false)` has another meaning.** The second argument of `RemoveAtom()`, `RemoveBond()`, `RemoveBondAngle()` and `RemoveDihedralAngle()` was `del`. It is now `updateDisplay`. Remove the argument: the atom is deleted only if nothing else uses it.
-
-**2. `delete` after a removal deletes twice.**
+**1. `delete` after a removal deletes twice.**
 
 ```cpp
 // Before
@@ -24,11 +22,11 @@ crystal.RemoveScatterer(atom, false);
 delete atom;
 ```
 
-The first line no longer compiles, but do not correct only this one. `RemoveScatterer(atom)` already deletes the atom if it was the last owner.
+The first line no longer compiles, but do not correct only this one. `RemoveScatterer(atom)` already deletes the atom if it was the last owner. The same is true for the atoms, bonds and angles of a `Molecule`.
 
-**3. A local variable given to a parent.** `Crystal::AddScatterer()`, `AddScatteringPower()` and `PowderPattern::AddPowderPatternComponent()` cannot recognize a local variable or a class member. They take it, and later try to delete it. Always create these objects with `make_ref` or `new`.
+**2. A local variable given to a parent.** `Crystal::AddScatterer()`, `AddScatteringPower()` and `PowderPattern::AddPowderPatternComponent()` cannot recognize a local variable or a class member. They take it, and later try to delete it. Always create these objects with `make_ref` or `new`.
 
-**4. A raw pointer kept after the removal of its object.** It was already dangerous when `del` was true. Keep a `ref` instead.
+**3. A raw pointer kept after the removal of its object.** It was already dangerous when `del` was true. Keep a `ref` instead.
 
 ## Using `ref`
 
@@ -48,7 +46,7 @@ ObjCryst::ref<Scatterer> kept(&borrowed);      // Valid as long as 'kept' exists
 
 crystal->RemoveScatterer(kept.get());
 assert(kept->GetName() == "C1");
-assert(!kept->HasCrystal());
+assert(!kept->IsInCrystal());
 ```
 
 - Write `ObjCryst::ref`: the headers of the library use the namespace `std`, which has another `ref`, so `ref` alone is ambiguous with `using namespace ObjCryst`. `make_ref` has no such problem.
@@ -109,10 +107,11 @@ assert(phase->HasParentPowderPattern());
 | Before | Now |
 | --- | --- |
 | `Crystal::RemoveScatterer(s, del)`, `RemoveScatteringPower(p, del)` | one argument; hold a `ref` to keep the object |
-| `Molecule::RemoveAtom(a, del)`, same for bonds and angles | `RemoveAtom(a)`; the second argument is now `updateDisplay` |
+| `Molecule::RemoveAtom(a, del)`, same for bonds and angles | one argument; hold a `ref` to keep the object |
 | `Molecule::RemoveRigidGroup(g, updateDisplay, del)` | `RemoveRigidGroup(g, updateDisplay)` |
-| `Crystal::SetDeleteSubObjInDestructor(b)` | `SetReuseScatteringPowers(!b)`, for the only effect which is left: `XMLInput()` keeps equivalent scattering powers |
+| `Crystal::SetDeleteSubObjInDestructor(b)` | nothing, remove the call. `XMLInput()` always replaces the scattering powers: get them again after reloading a crystal |
 | `Molecule::SetDeleteSubObjInDestructor()`, `RefinableObj::SetDeleteRefParInDestructor()` | nothing, remove the call |
+| `Molecule::mvAtomBond` (always empty), `Molecule::mClockRestraint` | nothing; use the clocks of the lists, e.g. `GetBondListClock()` |
 | `ObjRegistry::DeleteAll()` | release the owners; a registry owns nothing |
 | `ReleaseObj()`, `SetReleaseObjHook()` and the `...ReleaseHook` types | `ref` |
 | `XMLCrystFileLoadAllObject()` | `XMLCrystFileLoadOwnedObjects()` |
@@ -169,18 +168,17 @@ assert(structures.GetRefinableRoots().size() == 1);
 
 ## Children and parents
 
-A removed object keeps its own data. What it needs from its parent throws an `ObjCrystException`.
+A removed object keeps its own data. What it needs from its parent throws an `ObjCrystException`, except for a `Scatterer` and for the parts of a `Molecule`: as before, these still know their `Crystal` or `Molecule` as long as it exists. `Scatterer::IsInCrystal()` tells if it is in the list of the crystal.
 
-| Object | Test | Throws without a parent |
+| Object | Test | Throws without a parent, or once it is deleted |
 | --- | --- | --- |
 | `Scatterer` | `HasCrystal()` | `GetCrystal()` |
-| `MolAtom`, `MolBond`, `MolBondAngle`, `MolDihedralAngle` | `HasMolecule()` | `GetMolecule()` |
+| `MolAtom`, `MolBond`, `MolBondAngle`, `MolDihedralAngle`, `RigidGroup` | `HasMolecule()` | `GetMolecule()` |
 | `PowderPatternComponent` | `HasParentPowderPattern()` | `GetParentPowderPattern()` |
 | `ZAtom` | `HasZScatterer()` | `GetZScatterer()` |
 
 - A scatterer or a powder pattern component has one parent. Remove it from the first before adding it to another, otherwise an exception is thrown. The same scattering power can be used by several crystals.
-- A bond, an angle or a rigid group can only use atoms of its own molecule.
-- Atoms and bonds cannot be added or removed while the molecule is being optimized.
+- Atoms, bonds, angles and rigid groups cannot be removed while the molecule is being optimized.
 - The scatterer list of a `Crystal` and the component list of a `PowderPattern` cannot be changed with `Register()` or `DeRegister()`. Use the functions of the parent.
 - `RegisterClient()`, `AddSubRefObj()` and the clocks work as before. They own nothing.
 
@@ -203,9 +201,9 @@ assert(a->GetName() == "a");
 
 ## Your own classes
 
-A class derived from `RefinableObj` or `Restraint` inherits the counter. There is nothing to add, except in two cases.
+A class derived from `RefinableObj` or `Restraint` inherits the counter, and there is normally nothing to add.
 
-**Parameters stored in the class.** Call `InvalidateOwnedParValues()` first in the destructor. Otherwise, a parameter which is still used elsewhere can read a deleted value while your object is being destroyed.
+**Parameters stored in the class.** Add them with `AddPar()` as before. When the object is deleted, the values of its parameters are no longer available:
 
 ```cpp
 #include "ObjCryst/RefinableObj/RefinableObj.h"
@@ -220,7 +218,6 @@ public:
       AddPar(RefinablePar("slope", &mSlope, -10., 10., gpRefParTypeObjCryst,
                           REFPAR_DERIV_STEP_ABSOLUTE, false));
    }
-   ~Line() override { InvalidateOwnedParValues(); }
 private:
    REAL mSlope = 1;
 };
@@ -230,7 +227,13 @@ LSQNumObj lsq;
 lsq.SetRefinedObj(*line);
 ```
 
-If the memory of a value is replaced during the life of the object, for example when a vector is resized, call `InvalidateOwnedParValue(address)` before.
+If a value is deleted or moved in memory while the object still exists, for example when a vector is resized, call `InvalidateValue()` for its parameter before.
+
+If the destructor of your class deletes other objects which can use its parameters, call `mWeakRefSource.Expire()` first, as in `Crystal`.
+
+A `RefinablePar` can be copied, but no longer assigned to another one with `=`.
+
+A parameter can also have its own value, which exists as long as the parameter or one of its copies: use the constructor with a `REAL` instead of a `REAL*`, e.g. `make_ref<RefinablePar>("x", 0.5, 0., 1., gpRefParTypeObjCryst)`.
 
 **Members which are themselves counted objects.** If a member can be used from outside, make it a `ref` created with `make_ref`, as for `PowderPattern::mRadiation`. A member stored by value is never kept by an optimizer, and cannot be used from Python.
 
@@ -251,7 +254,7 @@ Before, an object could survive only because it was in a global registry. Now th
 ## How to check the result
 
 1. Compile, and correct the errors with the table of removed functions.
-2. Search for the four cases at the top of this guide, and for `delete`.
+2. Search for the three cases at the top of this guide, and for `delete`.
 3. Run with the address sanitizer (`-fsanitize=address`). It finds local variables given to a parent, and double deletions.
 4. Search for leaks with LeakSanitizer on Linux, or `leaks --atExit -- program` on macOS.
 
