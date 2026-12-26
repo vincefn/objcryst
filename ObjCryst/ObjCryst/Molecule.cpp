@@ -188,9 +188,20 @@ void ExpandAtomGroupRecursive(MolAtom* atom,
 //
 //######################################################################
 
+MoleculePart::MoleculePart(Molecule &mol):mMolecule(mol.GetWeakRef()){}
+bool MoleculePart::HasMolecule() const noexcept {return bool(mMolecule);}
+const Molecule& MoleculePart::GetMolecule()const
+{
+   const Molecule *p=mMolecule.get();
+   if(!p) throw ObjCrystException("This atom, restraint or rigid group has no molecule, or it was deleted");
+   return *p;
+}
+Molecule& MoleculePart::GetMolecule()
+{return const_cast<Molecule&>(static_cast<const MoleculePart&>(*this).GetMolecule());}
+
 MolAtom::MolAtom(const REAL x, const REAL y, const REAL z,
                  const ScatteringPower *pPow, const string &name, Molecule &parent):
-mName(name),mX(x),mY(y),mZ(z),mOccupancy(1.),mpScattPow(pPow),mMolecule(parent.GetWeakRef()),mIsInRing(false),mIsNonFlipAtom(false)
+MoleculePart(parent),mName(name),mX(x),mY(y),mZ(z),mOccupancy(1.),mpScattPow(pPow),mIsInRing(false),mIsNonFlipAtom(false)
 #ifdef __WX__CRYST__
 ,mpWXCrystObj(0)
 #endif
@@ -199,8 +210,8 @@ mName(name),mX(x),mY(y),mZ(z),mOccupancy(1.),mpScattPow(pPow),mMolecule(parent.G
 }
 
 MolAtom::MolAtom(const MolAtom& old):
-IntrusiveBase(old),mName(old.mName),mX(old.mX),mY(old.mY),mZ(old.mZ),
-mOccupancy(old.mOccupancy),mpScattPow(old.mpScattPow),mMolecule(old.mMolecule),
+IntrusiveBase(old),MoleculePart(old),mName(old.mName),mX(old.mX),mY(old.mY),mZ(old.mZ),
+mOccupancy(old.mOccupancy),mpScattPow(old.mpScattPow),
 mIsInRing(old.mIsInRing),mIsNonFlipAtom(old.mIsNonFlipAtom)
 #ifdef __WX__CRYST__
 ,mpWXCrystObj(0)
@@ -238,15 +249,6 @@ void MolAtom::SetName(const string &name)
 const string& MolAtom::GetName()const{return mName;}
       string& MolAtom::GetName()     {return mName;}
 
-bool MolAtom::HasMolecule() const noexcept {return bool(mMolecule);}
-const Molecule& MolAtom::GetMolecule()const
-{
-   auto* p=mMolecule.get();
-   if(!p) throw ObjCrystException("The molecule of this MolAtom was deleted");
-   return *p;
-}
-Molecule& MolAtom::GetMolecule()
-{return const_cast<Molecule&>(static_cast<const MolAtom&>(*this).GetMolecule());}
 
 const REAL& MolAtom::X()const{return mX;}
 const REAL& MolAtom::Y()const{return mY;}
@@ -400,9 +402,9 @@ void MolAtom::WXNotifyDelete(){mpWXCrystObj=0;}
 MolBond::MolBond(MolAtom &atom1, MolAtom &atom2,
                  const REAL length0, const REAL sigma, const REAL delta,
                  Molecule &parent,const REAL bondOrder):
-mAtomPair(ref<MolAtom>(&atom1),ref<MolAtom>(&atom2)),
+MoleculePart(parent),mAtomPair(ref<MolAtom>(&atom1),ref<MolAtom>(&atom2)),
 mLength0(length0),mDelta(delta),mSigma(sigma),
-mBondOrder(bondOrder),mIsFreeTorsion(false),mMolecule(parent.GetWeakRef())
+mBondOrder(bondOrder),mIsFreeTorsion(false)
 #ifdef __WX__CRYST__
 ,mpWXCrystObj(0)
 #endif
@@ -415,15 +417,6 @@ this->WXDelete();
 #endif
 }
 
-bool MolBond::HasMolecule() const noexcept {return bool(mMolecule);}
-const Molecule& MolBond::GetMolecule()const
-{
-   auto* p=mMolecule.get();
-   if(!p) throw ObjCrystException("The molecule of this MolBond was deleted");
-   return *p;
-}
-Molecule& MolBond::GetMolecule()
-{return const_cast<Molecule&>(static_cast<const MolBond&>(*this).GetMolecule());}
 
 string MolBond::GetName()const
 {return this->GetAtom1().GetName()+"-"+this->GetAtom2().GetName();}
@@ -697,7 +690,7 @@ void MolBond::WXNotifyDelete(){mpWXCrystObj=0;}
 MolBondAngle::MolBondAngle(MolAtom &atom1,MolAtom &atom2,MolAtom &atom3,
                            const REAL angle, const REAL sigma, const REAL delta,
                            Molecule &parent):
-mAngle0(angle),mDelta(delta),mSigma(sigma),mMolecule(parent.GetWeakRef())
+MoleculePart(parent),mAngle0(angle),mDelta(delta),mSigma(sigma)
 #ifdef __WX__CRYST__
 ,mpWXCrystObj(0)
 #endif
@@ -714,15 +707,6 @@ this->WXDelete();
 #endif
 }
 
-bool MolBondAngle::HasMolecule() const noexcept {return bool(mMolecule);}
-const Molecule& MolBondAngle::GetMolecule()const
-{
-   auto* p=mMolecule.get();
-   if(!p) throw ObjCrystException("The molecule of this MolBondAngle was deleted");
-   return *p;
-}
-Molecule& MolBondAngle::GetMolecule()
-{return const_cast<Molecule&>(static_cast<const MolBondAngle&>(*this).GetMolecule());}
 
 string MolBondAngle::GetName()const
 {
@@ -1026,7 +1010,7 @@ MolDihedralAngle::MolDihedralAngle(MolAtom &atom1, MolAtom &atom2,
                                    MolAtom &atom3, MolAtom &atom4,
                                    const REAL angle, const REAL sigma, const REAL delta,
                                    Molecule &parent):
-mAngle0(angle),mDelta(delta),mSigma(sigma),mMolecule(parent.GetWeakRef())
+MoleculePart(parent),mAngle0(angle),mDelta(delta),mSigma(sigma)
 #ifdef __WX__CRYST__
 ,mpWXCrystObj(0)
 #endif
@@ -1050,15 +1034,6 @@ this->WXDelete();
 #endif
 }
 
-bool MolDihedralAngle::HasMolecule() const noexcept {return bool(mMolecule);}
-const Molecule& MolDihedralAngle::GetMolecule()const
-{
-   auto* p=mMolecule.get();
-   if(!p) throw ObjCrystException("The molecule of this MolDihedralAngle was deleted");
-   return *p;
-}
-Molecule& MolDihedralAngle::GetMolecule()
-{return const_cast<Molecule&>(static_cast<const MolDihedralAngle&>(*this).GetMolecule());}
 
 string MolDihedralAngle::GetName()const
 {
@@ -1409,7 +1384,7 @@ void MolDihedralAngle::WXNotifyDelete(){mpWXCrystObj=0;}
 //######################################################################
 RigidGroup::RigidGroup():mX(0),mY(0),mZ(0) {}
 RigidGroup::RigidGroup(const RigidGroup& old):
-IntrusiveBase(old),mAtoms(old.mAtoms),mQuat(old.mQuat),mX(old.mX),mY(old.mY),mZ(old.mZ)
+IntrusiveBase(old),MoleculePart(),mAtoms(old.mAtoms),mQuat(old.mQuat),mX(old.mX),mY(old.mY),mZ(old.mZ)
 {
    for(auto* atom:mAtoms) ObjCryst::inc_ref(atom);
 }
@@ -1419,7 +1394,11 @@ RigidGroup::RigidGroup(const RigidGroup &old,Molecule &mol):RigidGroup(old)
 }
 RigidGroup& RigidGroup::operator=(const RigidGroup& other)
 {
-   AssignAtoms(other);
+   if(mAtoms==other.mAtoms) return *this;
+   BeforeAtomChange();
+   for(auto* atom:other) BeforeAtomChange(atom);
+   RigidGroup copy(other);
+   mAtoms.swap(copy.mAtoms);
    return *this;
 }
 RigidGroup::~RigidGroup()
@@ -1464,14 +1443,6 @@ void RigidGroup::clear()
    AtomSet old;
    old.swap(mAtoms);
    for(auto* atom:old) ObjCryst::dec_ref(atom);
-}
-void RigidGroup::AssignAtoms(const RigidGroup& other)
-{
-   if(mAtoms==other.mAtoms) return;
-   BeforeAtomChange();
-   for(auto* atom:other) BeforeAtomChange(atom);
-   RigidGroup copy(other);
-   mAtoms.swap(copy.mAtoms);
 }
 string RigidGroup::GetName()const
 {
@@ -2279,10 +2250,6 @@ Molecule::~Molecule()
    VFN_DEBUG_ENTRY("Molecule::~Molecule()",5)
    #ifdef __WX__CRYST__
    this->WXDelete();
-   for(auto* atom:mvpAtom) atom->WXDelete();
-   for(auto* bond:mvpBond) bond->WXDelete();
-   for(auto* angle:mvpBondAngle) angle->WXDelete();
-   for(auto* angle:mvpDihedralAngle) angle->WXDelete();
    #endif
    mWeakRefSource.Expire();
    // Atoms and rigid groups may still be used elsewhere: remove the parameters which use them.
@@ -2294,7 +2261,6 @@ Molecule::~Molecule()
    }
    for(auto* group:mvRigidGroup)
    {
-      group->mvIdx.clear();
       RemoveChildPar(&group->mX);
       RemoveChildPar(&group->mY);
       RemoveChildPar(&group->mZ);
@@ -2311,7 +2277,7 @@ weak_ref<Molecule> Molecule::GetWeakRef(){return weak_ref<Molecule>(*this,mWeakR
 void Molecule::BeforeAtomChange(const MolBond &part,const MolAtom *pAtom)
 {
    if(find(mvpBond.begin(),mvpBond.end(),&part)==mvpBond.end()) return;
-   this->CheckAtomChange(pAtom);
+   this->CheckEdit({pAtom});
    this->InvalidateTopologyCaches();
    mClockBondList.Click();
 }
@@ -2319,7 +2285,7 @@ void Molecule::BeforeAtomChange(const MolBond &part,const MolAtom *pAtom)
 void Molecule::BeforeAtomChange(const MolBondAngle &part,const MolAtom *pAtom)
 {
    if(find(mvpBondAngle.begin(),mvpBondAngle.end(),&part)==mvpBondAngle.end()) return;
-   this->CheckAtomChange(pAtom);
+   this->CheckEdit({pAtom});
    this->InvalidateMotionCaches();
    mClockBondAngleList.Click();
 }
@@ -2327,7 +2293,7 @@ void Molecule::BeforeAtomChange(const MolBondAngle &part,const MolAtom *pAtom)
 void Molecule::BeforeAtomChange(const MolDihedralAngle &part,const MolAtom *pAtom)
 {
    if(find(mvpDihedralAngle.begin(),mvpDihedralAngle.end(),&part)==mvpDihedralAngle.end()) return;
-   this->CheckAtomChange(pAtom);
+   this->CheckEdit({pAtom});
    this->InvalidateMotionCaches();
    mClockDihedralAngleList.Click();
 }
@@ -2335,17 +2301,29 @@ void Molecule::BeforeAtomChange(const MolDihedralAngle &part,const MolAtom *pAto
 void Molecule::BeforeAtomChange(const RigidGroup &part,const MolAtom *pAtom)
 {
    if(find(mvRigidGroup.begin(),mvRigidGroup.end(),&part)==mvRigidGroup.end()) return;
-   this->CheckAtomChange(pAtom);
+   this->CheckEdit({pAtom});
    this->ResetRigidGroupsPar();
    this->InvalidateMotionCaches();
    mClockRigidGroup.Click();
 }
 
-void Molecule::CheckAtomChange(const MolAtom *pAtom) const
+void Molecule::CheckEdit(std::initializer_list<const MolAtom*> atoms) const
 {
    if(this->IsBeingRefined())
-      throw ObjCrystException("Cannot change a restraint or a rigid group during an optimization");
-   if(pAtom) this->RequireMember(*pAtom);
+      throw ObjCrystException("Cannot change the atoms, restraints or rigid groups of a molecule during an optimization");
+   for(const MolAtom *atom:atoms) if(atom) this->RequireMember(*atom);
+}
+
+template<class T> typename vector<T*>::const_iterator Molecule::RemovePart
+   (detail::MoleculePointerList<T> &list,const T &part,RefinableObjClock &clock)
+{
+   const auto pos=find(list.begin(),list.end(),&part);
+   if(pos==list.end())
+      throw ObjCrystException("Cannot remove "+part.GetName()+", which is not in this Molecule:"+this->GetName());
+   this->CheckEdit();
+   this->RemoveRestraint(*pos);
+   clock.Click();
+   return list.erase(pos);
 }
 
 void Molecule::InvalidateTopologyCaches()
@@ -2582,7 +2560,7 @@ void Molecule::XMLInput(istream &is,const XMLCrystTag &tag)
 {
    VFN_DEBUG_ENTRY("Molecule::XMLInput()",5)
    if(IsBeingRefined()) throw ObjCrystException("Cannot reload a molecule during optimization");
-   while(!mvpAtom.empty()) RemoveAtom(*mvpAtom.back(),false);
+   while(!mvpAtom.empty()) RemoveAtom(*mvpAtom.back());
    while(!mvRigidGroup.empty()) RemoveRigidGroup(*mvRigidGroup.back(),false);
    for(unsigned int i=0;i<tag.GetNbAttribute();i++)
    {
@@ -3356,7 +3334,7 @@ void Molecule::GlobalOptRandomMove(const REAL mutationAmplitude,
    if((rand()%100)==0)
    {// From time to time, bring back average position to 0
       REAL x0=0,y0=0,z0=0;
-      for(vector<MolAtom*>::iterator pos=mvpAtom.begin();pos!=mvpAtom.end();++pos)
+      for(vector<MolAtom*>::const_iterator pos=mvpAtom.begin();pos!=mvpAtom.end();++pos)
       {
          x0 += (*pos)->X();
          y0 += (*pos)->Y();
@@ -3365,7 +3343,7 @@ void Molecule::GlobalOptRandomMove(const REAL mutationAmplitude,
       x0 /= mvpAtom.size();
       y0 /= mvpAtom.size();
       z0 /= mvpAtom.size();
-      for(vector<MolAtom*>::iterator pos=mvpAtom.begin();pos!=mvpAtom.end();++pos)
+      for(vector<MolAtom*>::const_iterator pos=mvpAtom.begin();pos!=mvpAtom.end();++pos)
       {
          (*pos)->X() -= x0;
          (*pos)->Y() -= y0;
@@ -4131,7 +4109,7 @@ void Molecule::AddAtom(const REAL x, const REAL y, const REAL z,
                        const ScatteringPower *pPow, const string &name,
                        const bool updateDisplay)
 {
-   if(IsBeingRefined()) throw ObjCrystException("Cannot edit molecule topology during optimization");
+   CheckEdit();
    VFN_DEBUG_ENTRY("Molecule::AddAtom():"<<name,5)
    const bool molnameasformula= this->GetName()==this->GetFormula();
 
@@ -4186,7 +4164,7 @@ void Molecule::AddAtom(const REAL x, const REAL y, const REAL z,
    VFN_DEBUG_EXIT("Molecule::AddAtom()",5)
 }
 
-vector<MolAtom*>::const_iterator Molecule::RemoveAtom(MolAtom &atom, const bool updateDisplay)
+vector<MolAtom*>::const_iterator Molecule::RemoveAtom(MolAtom &atom)
 {
    VFN_DEBUG_ENTRY("Molecule::RemoveAtom():"<<atom.GetName(),6)
    vector<MolAtom*>::const_iterator pos=find(mvpAtom.begin(),mvpAtom.end(),&atom);
@@ -4196,10 +4174,8 @@ vector<MolAtom*>::const_iterator Molecule::RemoveAtom(MolAtom &atom, const bool 
                         +" is not in this Molecule:"+this->GetName());
    }
    const bool molnameasformula= this->GetName()==this->GetFormula();
-   if(IsBeingRefined()) throw ObjCrystException("Cannot remove atoms during optimization");
+   CheckEdit();
    InvalidateTopologyCaches();
-   ref<MolAtom> guard(&atom);
-   ResetRigidGroupsPar();
    // Remove the atom from the rigid groups, and the groups which become empty
    for(vector<RigidGroup*>::const_iterator group=mvRigidGroup.begin(); group!=mvRigidGroup.end();)
    {
@@ -4223,7 +4199,7 @@ vector<MolAtom*>::const_iterator Molecule::RemoveAtom(MolAtom &atom, const bool 
    {
       if( (&atom==&((*posb)->GetAtom1())) || (&atom==&((*posb)->GetAtom2())) )
       {
-         posb=this->RemoveBond(**posb, false);
+         posb=this->RemovePart(mvpBond,**posb,mClockBondList);
       }
       else ++posb;
    }
@@ -4232,7 +4208,7 @@ vector<MolAtom*>::const_iterator Molecule::RemoveAtom(MolAtom &atom, const bool 
       if(  (&atom==&((*posb)->GetAtom1())) || (&atom==&((*posb)->GetAtom2()))
          ||(&atom==&((*posb)->GetAtom3())))
       {
-         posb=this->RemoveBondAngle(**posb, false);
+         posb=this->RemovePart(mvpBondAngle,**posb,mClockBondAngleList);
       }
       else ++posb;
    }
@@ -4241,16 +4217,13 @@ vector<MolAtom*>::const_iterator Molecule::RemoveAtom(MolAtom &atom, const bool 
    {
       if(  (&atom==&((*posb)->GetAtom1())) || (&atom==&((*posb)->GetAtom2()))
          ||(&atom==&((*posb)->GetAtom3())) || (&atom==&((*posb)->GetAtom4())))
-         posb=this->RemoveDihedralAngle(**posb, false);
+         posb=this->RemovePart(mvpDihedralAngle,**posb,mClockDihedralAngleList);
       else ++posb;
   }
    mClockAtomList.Click();
    mClockScatterer.Click();
 
    if(mpCenterAtom==*pos) mpCenterAtom=0;
-   #ifdef __WX__CRYST__
-   atom.WXDelete();
-   #endif
    pos=mvpAtom.erase(pos);
    for(auto* group:mvRigidGroup) group->mvIdx.clear();
    --mScattCompList;
@@ -4258,7 +4231,7 @@ vector<MolAtom*>::const_iterator Molecule::RemoveAtom(MolAtom &atom, const bool 
    if(molnameasformula || (this->GetName().size()==0))
       this->SetName(this->GetFormula());
 
-   if(updateDisplay) this->UpdateDisplay();
+   this->UpdateDisplay();
    VFN_DEBUG_EXIT("Molecule::RemoveAtom()",6)
    return pos;
 }
@@ -4268,10 +4241,8 @@ void Molecule::AddBond(MolAtom &atom1, MolAtom &atom2,
                        const REAL bondOrder,
                        const bool updateDisplay)
 {
-   if(IsBeingRefined()) throw ObjCrystException("Cannot edit molecule topology during optimization");
    VFN_DEBUG_ENTRY("Molecule::AddBond()",5)
-   RequireMember(atom1);
-   RequireMember(atom2);
+   CheckEdit({&atom1,&atom2});
    InvalidateTopologyCaches();
    mvpBond.push_back(new MolBond(atom1,atom2,length,sigma,delta,*this,bondOrder));
    this->AddRestraint(mvpBond.back());
@@ -4280,27 +4251,13 @@ void Molecule::AddBond(MolAtom &atom1, MolAtom &atom2,
    VFN_DEBUG_EXIT("Molecule::AddBond()",5)
 }
 
-vector<MolBond*>::const_iterator Molecule::RemoveBond(const MolBond &bond, const bool updateDisplay)
+vector<MolBond*>::const_iterator Molecule::RemoveBond(const MolBond &bond)
 {
-   if(IsBeingRefined()) throw ObjCrystException("Cannot edit molecule topology during optimization");
    VFN_DEBUG_ENTRY("Molecule::RemoveBond():"<<bond.GetName(),6)
-   vector<MolBond*>::const_iterator pos=find(mvpBond.begin(),mvpBond.end(),&bond);
-   if(pos==mvpBond.end())
-   {
-      throw ObjCrystException("Molecule::RemoveBond():"+bond.GetAtom1().GetName()
-                              +"-"+bond.GetAtom2().GetName()
-                              +" is not in this Molecule:"+this->GetName());
-   }
-   InvalidateTopologyCaches();
-   this->RemoveRestraint(*pos);
-   mClockBondList.Click();
-   ref<MolBond> guard(*pos);
-   #ifdef __WX__CRYST__
-   guard->WXDelete();
-   #endif
-   pos=mvpBond.erase(pos);
-   if(updateDisplay) this->UpdateDisplay();
-   VFN_DEBUG_EXIT("Molecule::RemoveBond():",6)
+   const auto pos=this->RemovePart(mvpBond,bond,mClockBondList);
+   this->InvalidateTopologyCaches();
+   this->UpdateDisplay();
+   VFN_DEBUG_EXIT("Molecule::RemoveBond()",6)
    return pos;
 }
 
@@ -4314,26 +4271,13 @@ vector<MolBond*>::const_iterator Molecule::FindBond(const MolAtom &at1,const Mol
    }
    return mvpBond.end();
 }
-vector<MolBond*>::const_iterator Molecule::FindBond(const MolAtom &at1,const MolAtom &at2)
-{
-   for(vector<MolBond*>::iterator pos=mvpBond.begin();pos!=mvpBond.end();++pos)
-   {
-      if(  ((&((*pos)->GetAtom1())==&at1)&&(&((*pos)->GetAtom2())==&at2))
-         ||((&((*pos)->GetAtom1())==&at2)&&(&((*pos)->GetAtom2())==&at1)))
-         return pos;
-   }
-   return mvpBond.end();
-}
 
 void Molecule::AddBondAngle(MolAtom &atom1, MolAtom &atom2, MolAtom &atom3,
                             const REAL angle, const REAL sigma, const REAL delta,
                             const bool updateDisplay)
 {
-   if(IsBeingRefined()) throw ObjCrystException("Cannot edit molecule topology during optimization");
    VFN_DEBUG_ENTRY("Molecule::AddBondAngle()",5)
-   RequireMember(atom1);
-   RequireMember(atom2);
-   RequireMember(atom3);
+   CheckEdit({&atom1,&atom2,&atom3});
    InvalidateMotionCaches();
    mvpBondAngle.push_back(new MolBondAngle(atom1,atom2,atom3,angle,sigma,delta,*this));
    this->AddRestraint(mvpBondAngle.back());
@@ -4342,27 +4286,13 @@ void Molecule::AddBondAngle(MolAtom &atom1, MolAtom &atom2, MolAtom &atom3,
    VFN_DEBUG_EXIT("Molecule::AddBondAngle()",5)
 }
 
-vector<MolBondAngle*>::const_iterator Molecule::RemoveBondAngle(const MolBondAngle &angle, const bool updateDisplay)
+vector<MolBondAngle*>::const_iterator Molecule::RemoveBondAngle(const MolBondAngle &angle)
 {
-   if(IsBeingRefined()) throw ObjCrystException("Cannot edit molecule topology during optimization");
    VFN_DEBUG_ENTRY("Molecule::RemoveBondAngle():"<<angle.GetName(),6)
-   vector<MolBondAngle*>::const_iterator pos=find(mvpBondAngle.begin(),mvpBondAngle.end(),&angle);
-   if(pos==mvpBondAngle.end())
-   {
-      throw ObjCrystException("Molecule::RemoveBondAngle():"+angle.GetAtom1().GetName()
-                              +"-"+angle.GetAtom2().GetName()+"-"+angle.GetAtom3().GetName()
-                              +" is not in this Molecule:"+this->GetName());
-   }
-   InvalidateMotionCaches();
-   this->RemoveRestraint(*pos);
-   mClockBondAngleList.Click();
-   ref<MolBondAngle> guard(*pos);
-   #ifdef __WX__CRYST__
-   guard->WXDelete();
-   #endif
-   pos=mvpBondAngle.erase(pos);
-   if(updateDisplay) this->UpdateDisplay();
-   VFN_DEBUG_EXIT("Molecule::RemoveBondAngle():",6)
+   const auto pos=this->RemovePart(mvpBondAngle,angle,mClockBondAngleList);
+   this->InvalidateMotionCaches();
+   this->UpdateDisplay();
+   VFN_DEBUG_EXIT("Molecule::RemoveBondAngle()",6)
    return pos;
 }
 
@@ -4386,12 +4316,8 @@ void Molecule::AddDihedralAngle(MolAtom &atom1, MolAtom &atom2,
                                 const REAL angle, const REAL sigma, const REAL delta,
                                 const bool updateDisplay)
 {
-   if(IsBeingRefined()) throw ObjCrystException("Cannot edit molecule topology during optimization");
    VFN_DEBUG_ENTRY("Molecule::AddDihedralAngle()",5)
-   RequireMember(atom1);
-   RequireMember(atom2);
-   RequireMember(atom3);
-   RequireMember(atom4);
+   CheckEdit({&atom1,&atom2,&atom3,&atom4});
    InvalidateMotionCaches();
    mvpDihedralAngle.push_back(new MolDihedralAngle(atom1,atom2,atom3,atom4,
                                                    angle,sigma,delta,*this));
@@ -4401,29 +4327,13 @@ void Molecule::AddDihedralAngle(MolAtom &atom1, MolAtom &atom2,
    VFN_DEBUG_EXIT("Molecule::AddDihedralAngle()",5)
 }
 
-vector<MolDihedralAngle*>::const_iterator Molecule::RemoveDihedralAngle(const MolDihedralAngle &angle, const bool updateDisplay)
+vector<MolDihedralAngle*>::const_iterator Molecule::RemoveDihedralAngle(const MolDihedralAngle &angle)
 {
-   if(IsBeingRefined()) throw ObjCrystException("Cannot edit molecule topology during optimization");
    VFN_DEBUG_ENTRY("Molecule::RemoveDihedralAngle():"<<angle.GetName(),6)
-   vector<MolDihedralAngle*>::const_iterator pos=find(mvpDihedralAngle.begin(),
-                                                mvpDihedralAngle.end(),&angle);
-   if(pos==mvpDihedralAngle.end())
-   {
-      throw ObjCrystException("Molecule::RemoveDihedralAngle():"+angle.GetAtom1().GetName()
-                              +"-"+angle.GetAtom2().GetName()+"-"+angle.GetAtom3().GetName()
-                              +"-"+angle.GetAtom4().GetName()
-                              +" is not in this Molecule:"+this->GetName());
-   }
-   InvalidateMotionCaches();
-   this->RemoveRestraint(*pos);
-   mClockDihedralAngleList.Click();
-   ref<MolDihedralAngle> guard(*pos);
-   #ifdef __WX__CRYST__
-   guard->WXDelete();
-   #endif
-   pos=mvpDihedralAngle.erase(pos);
-   if(updateDisplay) this->UpdateDisplay();
-   VFN_DEBUG_ENTRY("Molecule::RemoveDihedralAngle():",6)
+   const auto pos=this->RemovePart(mvpDihedralAngle,angle,mClockDihedralAngleList);
+   this->InvalidateMotionCaches();
+   this->UpdateDisplay();
+   VFN_DEBUG_EXIT("Molecule::RemoveDihedralAngle()",6)
    return pos;
 }
 vector<MolDihedralAngle*>::const_iterator Molecule::FindDihedralAngle(const MolAtom &at1,
@@ -4446,8 +4356,8 @@ vector<MolDihedralAngle*>::const_iterator Molecule::FindDihedralAngle(const MolA
 void Molecule::AddRigidGroup(const RigidGroup &group,
                              const bool updateDisplay)
 {
-   if(IsBeingRefined()) throw ObjCrystException("Cannot edit molecule topology during optimization");
-  for(auto* atom:group) RequireMember(*atom);
+   CheckEdit();
+   for(auto* atom:group) RequireMember(*atom);
    InvalidateMotionCaches();
   mvRigidGroup.push_back(new RigidGroup(group,*this));
   #ifdef RIGID_BODY_STRICT_EXPERIMENTAL
@@ -4530,10 +4440,9 @@ vector<RigidGroup*>::const_iterator Molecule::RemoveRigidGroup(const RigidGroup 
 {
    vector<RigidGroup*>::const_iterator pos=find(mvRigidGroup.begin(),mvRigidGroup.end(),&g);
    if(pos==mvRigidGroup.end()) return pos;
-   if(IsBeingRefined()) throw ObjCrystException("Cannot remove rigid groups during optimization");
+   CheckEdit();
    ResetRigidGroupsPar();
    InvalidateMotionCaches();
-   ref<RigidGroup> guard(*pos);
    #ifdef RIGID_BODY_STRICT_EXPERIMENTAL
    // Remove the refinable parameters before releasing group membership.
    // NOTE - this should only be done outside an optimization, since rigid group translationnal
@@ -4547,7 +4456,6 @@ vector<RigidGroup*>::const_iterator Molecule::RemoveRigidGroup(const RigidGroup 
    RemoveChildPar(&((*pos)->mQuat.Q2()));
    RemoveChildPar(&((*pos)->mQuat.Q3()));
    #endif
-   guard->mvIdx.clear();
    pos=mvRigidGroup.erase(pos);
    mClockRigidGroup.Click();
    if(updateDisplay) this->UpdateDisplay();
@@ -4979,7 +4887,7 @@ const RefinableObjClock& Molecule::GetRigidGroupClock()const{return mClockRigidG
 void Molecule::RigidifyWithDihedralAngles()
 {
    this->BuildConnectivityTable();
-   for(vector<MolBond*>::iterator bond=mvpBond.begin();bond!=mvpBond.end();++bond)
+   for(vector<MolBond*>::const_iterator bond=mvpBond.begin();bond!=mvpBond.end();++bond)
    {
       MolAtom* at2=&((*bond)->GetAtom1());
       MolAtom* at3=&((*bond)->GetAtom2());
@@ -5963,7 +5871,7 @@ void Molecule::BuildRotorGroup()
    //cout<<endl;
 
    // Label free torsions
-   for(vector<MolBond*>::iterator pos=mvpBond.begin();pos!=mvpBond.end();++pos)
+   for(vector<MolBond*>::const_iterator pos=mvpBond.begin();pos!=mvpBond.end();++pos)
       (*pos)->SetFreeTorsion(false);
    for(list<RotorGroup>::iterator pos=mvRotorGroupTorsion.begin();
        pos!=mvRotorGroupTorsion.end();++pos)
@@ -6081,7 +5989,7 @@ void Molecule::BuildStretchModeBondLength()
       unsigned long paramSetRandom[5];
       for(unsigned long i=0;i<5;++i)
       {
-         for(vector<MolAtom*>::iterator pos=mvpAtom.begin();pos!=mvpAtom.end();++pos)
+         for(vector<MolAtom*>::const_iterator pos=mvpAtom.begin();pos!=mvpAtom.end();++pos)
          {
             (*pos)->SetX(100.*rand()/(REAL) RAND_MAX);
             (*pos)->SetY(100.*rand()/(REAL) RAND_MAX);
@@ -6399,7 +6307,7 @@ void Molecule::BuildStretchModeBondAngle()
       unsigned long paramSetRandom[5];
       for(unsigned long i=0;i<5;++i)
       {
-         for(vector<MolAtom*>::iterator pos=mvpAtom.begin();pos!=mvpAtom.end();++pos)
+         for(vector<MolAtom*>::const_iterator pos=mvpAtom.begin();pos!=mvpAtom.end();++pos)
          {
             (*pos)->SetX(100.*rand()/(REAL) RAND_MAX);
             (*pos)->SetY(100.*rand()/(REAL) RAND_MAX);
@@ -6811,7 +6719,7 @@ void Molecule::BuildStretchModeTorsion()
       unsigned long paramSetRandom[5];
       for(unsigned long i=0;i<5;++i)
       {
-         for(vector<MolAtom*>::iterator pos=mvpAtom.begin();pos!=mvpAtom.end();++pos)
+         for(vector<MolAtom*>::const_iterator pos=mvpAtom.begin();pos!=mvpAtom.end();++pos)
          {
             (*pos)->SetX(100.*rand()/(REAL) RAND_MAX);
             (*pos)->SetY(100.*rand()/(REAL) RAND_MAX);
@@ -7107,7 +7015,7 @@ void Molecule::BuildStretchModeTwist()
       unsigned long paramSetRandom[5];
       for(unsigned long i=0;i<5;++i)
       {
-         for(vector<MolAtom*>::iterator pos=mvpAtom.begin();pos!=mvpAtom.end();++pos)
+         for(vector<MolAtom*>::const_iterator pos=mvpAtom.begin();pos!=mvpAtom.end();++pos)
          {
             (*pos)->SetX(100.*rand()/(REAL) RAND_MAX);
             (*pos)->SetY(100.*rand()/(REAL) RAND_MAX);
@@ -8040,19 +7948,6 @@ void Molecule::UpdateScattCompList()const
    }
    mClockScattCompList.Click();
    VFN_DEBUG_EXIT("Molecule::UpdateScattCompList()",5)
-}
-vector<MolAtom*>::const_reverse_iterator Molecule::FindAtom(const string &name)
-{
-   VFN_DEBUG_ENTRY("Molecule::FindAtom():"<<name,4)
-   vector<MolAtom*>::reverse_iterator rpos;
-   for(rpos=mvpAtom.rbegin();rpos!=mvpAtom.rend();++rpos)
-      if(name==(*rpos)->GetName())
-      {
-         VFN_DEBUG_EXIT("Molecule::FindAtom():"<<name<<"...FOUND !",4)
-         return rpos;
-      }
-   VFN_DEBUG_EXIT("Molecule::FindAtom():"<<name<<"...NOT FOUND !",4)
-   return rpos;
 }
 vector<MolAtom*>::const_reverse_iterator Molecule::FindAtom(const string &name)const
 {

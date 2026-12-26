@@ -104,7 +104,7 @@ void TestMoleculeRetainedChildren()
       group.reset(m.GetRigidGroupList().front());
       Check(atom->ref_count()==6,"Atom held by molecule, bond, angle, dihedral, group and external ref");
       Check(group->ref_count()==2,"Group held by molecule and external reference");
-      m.RemoveAtom(*atom,false);
+      m.RemoveAtom(*atom);
       Check(m.GetAtomList().size()==3,"RemoveAtom updates membership");
       Check(m.GetBondList().empty() && m.GetBondAngleList().empty() && m.GetDihedralAngleList().empty(),
             "RemoveAtom detaches incident restraints");
@@ -199,7 +199,7 @@ void TestMoleculeRetainedScatteringPower()
       m.AddAtom(0.,0.,0.,old,"Si1",false);
       held.reset(&m.GetAtom(0));
       Check(old->ref_count()>=2,"Crystal and molecule atom retain scattering power");
-      m.RemoveAtom(*held,false);
+      m.RemoveAtom(*held);
       c.RemoveScatteringPower(old);
       Check(old->ref_count()==1,"Removed atom independently retains scattering power");
    }

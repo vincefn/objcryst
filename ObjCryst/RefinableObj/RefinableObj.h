@@ -1511,8 +1511,6 @@ extern ObjRegistry<RefinableObj> gTopRefinableObjRegistry;
 * once (it is not thread-safe). SetReleaseObjHook() returns the previous hook, if any.
 * To restore the default behaviour, pass a typed null pointer, e.g.
 * \c SetReleaseObjHook(RefinableObjReleaseHook(0)) (a plain 0 would be ambiguous).
-* \note Equivalent hooks for MolAtom, MolBond, MolBondAngle, MolDihedralAngle and RigidGroup
-* are declared in Molecule.h.
 */
 //@{
 /// Hook called when a RefinableObj (or derived) sub-object is released.
