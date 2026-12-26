@@ -103,6 +103,36 @@ void TestUnitCellGeometry()
    CheckNearAbs(mx, 1, 1e-4, "Miller/orthonormal round-trip failed for h");
 }
 
+// The registry keeps its objects alive, and only its owner can change the list.
+void TestOwningObjRegistry()
+{
+   using namespace ObjCryst;
+   auto a=make_ref<ScatteringPowerAtom>("C1","C");
+   auto b=make_ref<ScatteringPowerAtom>("O1","O");
+   {
+      OwningObjRegistry<ScatteringPower> registry("Test");
+      Check(registry.Add(*a) && registry.Add(*b), "Add two objects");
+      Check(!registry.Add(*a) && registry.GetNb()==2 && a->ref_count()==2, "An object is only added once");
+      ObjRegistry<ScatteringPower> &view=registry;
+      int rejected=0;
+      try { view.Register(*a); } catch(const ObjCrystException&) { ++rejected; }
+      try { view.DeRegister(*a); } catch(const ObjCrystException&) { ++rejected; }
+      try { view.DeRegister("C1"); } catch(const ObjCrystException&) { ++rejected; }
+      try { view.DeRegisterAll(); } catch(const ObjCrystException&) { ++rejected; }
+      Check(rejected==4 && view.GetNb()==2, "Only the owner can change the list");
+
+      ObjCryst::ref<ScatteringPower> removed=registry.Remove(*a);
+      Check(removed.get()==a.get() && a->ref_count()==2 && registry.GetNb()==1, "Remove gives the reference");
+      removed.reset();
+      Check(!registry.Remove(*a) && a->ref_count()==1, "Remove an object which is not listed");
+      Check(&registry.GetObj(0)==b.get() && b->ref_count()==2, "The other object is still there");
+      registry.Clear();
+      Check(registry.GetNb()==0 && b->ref_count()==1, "Clear releases all the objects");
+      registry.Add(*b);
+   }
+   Check(b->ref_count()==1, "The destructor releases the objects");
+}
+
 // A retained scatterer remains usable after both removal and parent destruction.
 void TestCrystalRetainedScatterer()
 {
@@ -316,6 +346,7 @@ int main(int argc, char* argv[])
    else if(testName == "crystal-atom") TestCrystalAndAtom();
    else if(testName == "crystal-scatterer-management") TestCrystalScattererManagement();
    else if(testName == "unitcell-geometry") TestUnitCellGeometry();
+   else if(testName == "owning-registry") TestOwningObjRegistry();
    else if(testName == "crystal-retained-scatterer") TestCrystalRetainedScatterer();
    else if(testName == "crystal-connectatoms-retained") TestCrystalConnectAtomsRetained();
    else if(testName == "scatteringpoweratom-unknown-symbol") TestScatteringPowerAtomUnknownSymbol();

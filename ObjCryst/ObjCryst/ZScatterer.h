@@ -445,14 +445,12 @@ class ZScatterer: public Scatterer
       REAL mPhi,mChi,mPsi;
 
       /// Registry for ZAtoms in this Scatterer.
-      ObjRegistry<ZAtom> mZAtomRegistry;
+      OwningObjRegistry<ZAtom> mZAtomRegistry;
    private:
       friend class ZAtom;
       /// Lets the ZAtoms know when this ZScatterer is deleted, see ZAtom::mParentLifetime.
       /// This is not a reference to the ZScatterer.
       std::shared_ptr<const int> mAtomParentLifetime = std::make_shared<const int>(0);
-      /// The references which keep the ZAtoms alive. mZAtomRegistry only lists them.
-      std::vector<ref<ZAtom>> mOwnedZAtoms;
    protected:
       /// Index of the atom used as a pivot (the scatterer is rotated around this atom).
       /// This should more or less be at the center of the Scatterer.
