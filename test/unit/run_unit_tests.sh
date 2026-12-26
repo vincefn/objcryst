@@ -25,10 +25,13 @@ run_test "unit::scattering-power-atom" "$SCRIPT_DIR/api_crystal" "scattering-pow
 run_test "unit::crystal-atom" "$SCRIPT_DIR/api_crystal" "crystal-atom"
 run_test "unit::crystal-scatterer-management" "$SCRIPT_DIR/api_crystal" "crystal-scatterer-management"
 run_test "unit::unitcell-geometry" "$SCRIPT_DIR/api_crystal" "unitcell-geometry"
-run_test "unit::crystal-release-hook-remove-scatterer" "$SCRIPT_DIR/api_crystal" "crystal-release-hook-remove-scatterer"
-run_test "unit::crystal-connectatoms-release" "$SCRIPT_DIR/api_crystal" "crystal-connectatoms-release"
-run_test "unit::crystal-connectatoms-no-delete" "$SCRIPT_DIR/api_crystal" "crystal-connectatoms-no-delete"
-run_test "unit::crystal-xmlinput-release-order" "$SCRIPT_DIR/api_crystal" "crystal-xmlinput-release-order"
+run_test "unit::owning-registry" "$SCRIPT_DIR/api_crystal" "owning-registry"
+run_test "unit::weak-ref" "$SCRIPT_DIR/api_crystal" "weak-ref"
+run_test "unit::crystal-retained-scatterer" "$SCRIPT_DIR/api_crystal" "crystal-retained-scatterer"
+run_test "unit::crystal-connectatoms-retained" "$SCRIPT_DIR/api_crystal" "crystal-connectatoms-retained"
+run_test "unit::crystal-xmlinput-retained" "$SCRIPT_DIR/api_crystal" "crystal-xmlinput-retained"
+run_test "unit::crystal-context" "$SCRIPT_DIR/api_crystal" "crystal-context"
+run_test "unit::zscatterer-retained" "$SCRIPT_DIR/api_crystal" "zscatterer-retained"
 
 # --- api_molecule ---
 run_test "unit::molecule-atoms-bonds" "$SCRIPT_DIR/api_molecule" "molecule-atoms-bonds"

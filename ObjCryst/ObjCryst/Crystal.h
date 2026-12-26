@@ -123,7 +123,7 @@ class Crystal:public UnitCell
       *
       * \warning the scatterer \e must be allocated in the heap, since the scatterer
       * will \e not be copied but used directly. A Scatterer can only belong to one Crystal. It
-      * will be detroyed when removed or when the Crystal is destroyed.
+      * is retained through the common intrusive reference count. It must be heap-allocated.
       * \param scatt : the address of the scatterer to be included in the crystal
       * scatterer names \b must be unique in a given crystal.
       * \note that the ScatteringPower used in the Scatterer should be one
@@ -131,7 +131,13 @@ class Crystal:public UnitCell
       *
       */
       void AddScatterer(Scatterer *scatt);
-      /// Remove a Scatterer. This also deletes the scatterer (using ReleaseObj()) unless del=false.
+      /** Remove a scatterer, which is deleted if nothing else uses it.
+      *
+      * If it still exists, it can be added again to this or another crystal. Until then
+      * Scatterer::GetCrystal() still gives this crystal, as long as it exists.
+      * \param scatt: the scatterer. Nothing is done if it is not in this crystal.
+      * \param del: ignored, kept for compatibility.
+      */
       void RemoveScatterer(Scatterer *scatt, const bool del=true);
 
       /// Number of scatterers in the crystal
@@ -166,12 +172,10 @@ class Crystal:public UnitCell
       /// Get the registry of ScatteringPower included in this Crystal.
       const ObjRegistry<ScatteringPower>& GetScatteringPowerRegistry()const;
 
-      /// Add a ScatteringPower for this Crystal. It must be allocated in the heap,
-      /// and not used by any other Crystal.
+      /// Retain a heap-allocated ScatteringPower for this Crystal.
       void AddScatteringPower(ScatteringPower *scattPow);
-      /// Remove a ScatteringPower for this Crystal. (the Scattering power is deleted
-      /// using ReleaseObj() unless del=false).
-      /// This function should check that it is not used any more before removing it.
+      /// Release a registered ScatteringPower, rejecting removal while an attached
+      /// scatterer still uses it. The legacy del flag is ignored.
       void RemoveScatteringPower(ScatteringPower *scattPow, const bool del=true);
       /// Find a ScatteringPower from its name. Names must be unique in a given Crystal.
       ScatteringPower& GetScatteringPower(const string &name);
@@ -440,12 +444,7 @@ class Crystal:public UnitCell
       virtual void XMLOutput(ostream &os,int indent=0)const;
       /** \brief Input the crystal structure from a stream.
       *
-      * This will destroy any Scatterer of ScatteringPower if
-      * mDeleteSubObjInDestructor is true. Otherwise they will just
-      * be de-registered and should be deleted somewhere else,
-      * but there is a special hook implemented where any
-      * previously existing ScatteringPowerAtom will be re-used if
-      * equivalent to the one in the input.
+      * The previous scatterers and scattering powers are removed, and replaced by new objects.
       */
       virtual void XMLInput(istream &is,const XMLCrystTag &tag);
       //virtual void XMLInputOld(istream &is,const IOCrystTag &tag);
@@ -484,14 +483,9 @@ class Crystal:public UnitCell
                 const REAL beta, const REAL gamma,const string &SpaceGroupId,
                 const string& name);
 
-      /** Set whether to delete the Scatterers and ScatteringPowers in the
-       * destructor. By default these sub-objects are deleted.
-       *
-       * This also applies to Scatterers and ScatteringPowers which are discarded by
-       * XMLInput(), ConnectAtoms() and MergeEqualScatteringPowers(). Sub-objects
-       * are deleted using ReleaseObj().
-      */
-      void SetDeleteSubObjInDestructor(const bool b);
+      /// Weak reference to this Crystal, which becomes null when it is deleted.
+      /// This is used by the scatterers, see Scatterer::SetCrystal().
+      weak_ref<Crystal> GetWeakRef();
       /** Convert as much as possible the crystal's atoms to molecule(s).
       *
       * \param min_relat_dist, max_relat_dist: this compares all interatomic distances with the sum of atomic covalent radii d_cov,
@@ -561,7 +555,11 @@ class Crystal:public UnitCell
       void CalcBondValenceSum()const;
 
       /// The registry of scatterers for this UnitCell
-      ObjRegistry<Scatterer> mScattererRegistry ;
+      OwningObjRegistry<Scatterer> mScattererRegistry;
+   private:
+      /// See GetWeakRef()
+      WeakRefSource mWeakRefSource;
+   protected:
 
       /// Anti-bump parameters map
       VBumpMergePar mvBumpMergePar;
@@ -622,7 +620,7 @@ class Crystal:public UnitCell
       RefObjOpt mUseDynPopCorr;
 
       /// The registry of ScatteringPower for this Crystal.
-      ObjRegistry<ScatteringPower> mScatteringPowerRegistry;
+      OwningObjRegistry<ScatteringPower> mScatteringPowerRegistry;
 
       //Clocks
       /// Last time the list of Scatterers was changed
@@ -658,10 +656,6 @@ class Crystal:public UnitCell
       /// List of calculated bond valences, as a map, the key being the index
       /// of the atom in Crystal::mScattCompList.
       mutable std::map<long, REAL> mvBondValenceCalc;
-      // Flag indicating whether to delete Scatterers and ScatteringPowers in
-      // the destructor (default true). Modified by
-      // SetDeleteSubObjInDestructor.
-      bool mDeleteSubObjInDestructor;
 
    #ifdef __WX__CRYST__
    public:

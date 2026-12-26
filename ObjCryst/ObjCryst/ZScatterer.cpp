@@ -73,7 +73,10 @@ ZAtom::ZAtom(ZScatterer &scatt,const ScatteringPower *pow,
 mpScattPow(pow),
 mAtomBond(atomBond),mAtomAngle(atomAngle),mAtomDihed(atomDihedral),
 mBondLength(bondLength),mAngle(bondAngle),mDihed(dihedralAngle),
-mOccupancy(popu),mName(name),mpScatt(&scatt)
+mOccupancy(popu),mName(name),mZScatterer(scatt.GetWeakRef())
+#ifdef __WX__CRYST__
+,mpWXCrystObj(nullptr)
+#endif
 {
    VFN_DEBUG_MESSAGE("ZAtom::ZAtom():("<<mName<<")",5)
 }
@@ -88,8 +91,24 @@ const string& ZAtom::GetClassName()const
 }
 const string& ZAtom::GetName()const {return mName;}
 
-ZScatterer& ZAtom::GetZScatterer(){return *mpScatt;}
-const ZScatterer& ZAtom::GetZScatterer()const{return *mpScatt;}
+bool ZAtom::HasZScatterer() const noexcept
+{
+   return bool(mZScatterer);
+}
+ZScatterer& ZAtom::GetZScatterer()
+{
+   return const_cast<ZScatterer&>(static_cast<const ZAtom&>(*this).GetZScatterer());
+}
+const ZScatterer& ZAtom::GetZScatterer() const
+{
+   const ZScatterer *pScatt=mZScatterer.get();
+   if(pScatt==nullptr) throw ObjCrystException("ZAtom has no live ZScatterer context");
+   return *pScatt;
+}
+void ZAtom::ClickParentClock()
+{
+   if(ZScatterer *pScatt=mZScatterer.get()) pScatt->GetClockScatterer().Click();
+}
 
 void ZAtom::SetName(const string& name) {mName=name;}
 long ZAtom::GetZBondAtom()const {return mAtomBond;}
@@ -99,13 +118,13 @@ const REAL& ZAtom::GetZBondLength()const {return mBondLength;}
 const REAL& ZAtom::GetZAngle()const {return mAngle;}
 const REAL& ZAtom::GetZDihedralAngle()const {return mDihed;}
 const REAL& ZAtom::GetOccupancy()const {return mOccupancy;}
-const ScatteringPower* ZAtom::GetScatteringPower()const{return mpScattPow;}
+const ScatteringPower* ZAtom::GetScatteringPower()const{return mpScattPow.get();}
 //:TODO: fix the following so that their clocks are clicked accordingly
-void ZAtom::SetZBondLength(const REAL bond) {mBondLength=bond;mpScatt->GetClockScatterer().Click();}
-void ZAtom::SetZAngle(const REAL angle) {mAngle=angle;mpScatt->GetClockScatterer().Click();}
-void ZAtom::SetZDihedralAngle(const REAL dihed) {mDihed=dihed;mpScatt->GetClockScatterer().Click();}
-void ZAtom::SetOccupancy(const REAL pop) {mOccupancy=pop;mpScatt->GetClockScatterer().Click();}
-void ZAtom::SetScatteringPower(const ScatteringPower* scatt) {mpScattPow=scatt;mpScatt->GetClockScatterer().Click();}
+void ZAtom::SetZBondLength(const REAL bond) {mBondLength=bond;ClickParentClock();}
+void ZAtom::SetZAngle(const REAL angle) {mAngle=angle;ClickParentClock();}
+void ZAtom::SetZDihedralAngle(const REAL dihed) {mDihed=dihed;ClickParentClock();}
+void ZAtom::SetOccupancy(const REAL pop) {mOccupancy=pop;ClickParentClock();}
+void ZAtom::SetScatteringPower(const ScatteringPower* scatt) {mpScattPow=scatt;ClickParentClock();}
 #ifdef __WX__CRYST__
 WXCrystObjBasic* ZAtom::WXCreate(wxWindow *parent)
 {
@@ -219,7 +238,7 @@ mPhi(0),mChi(0),mPsi(0),
 mZAtomRegistry("List of ZAtoms"),
 mCenterAtomIndex(0),
 mPhiChiPsiMatrix(3,3),
-mUseGlobalScattPow(false),mpGlobalScattPow(0),
+mUseGlobalScattPow(false),mpGlobalScattPow(nullptr),
 mpZMoveMinimizer(0)
 {
    VFN_DEBUG_MESSAGE("ZScatterer::ZScatterer():("<<mName<<")",5)
@@ -239,9 +258,10 @@ ZScatterer::ZScatterer(const ZScatterer &old):
 Scatterer(old),m3DDisplayIndex(old.m3DDisplayIndex),
 mNbAtom(0),mNbDummyAtom(0),
 mPhi(old.mPhi),mChi(old.mChi),mPsi(old.mPsi),
+mZAtomRegistry("List of ZAtoms"),
 mCenterAtomIndex(old.mCenterAtomIndex),
 mPhiChiPsiMatrix(old.mPhiChiPsiMatrix),
-mUseGlobalScattPow(false),mpGlobalScattPow(0),
+mUseGlobalScattPow(false),mpGlobalScattPow(nullptr),
 mpZMoveMinimizer(0)
 {
    VFN_DEBUG_ENTRY("ZScatterer::ZScatterer(&old):("<<mName<<")",10)
@@ -253,7 +273,7 @@ mpZMoveMinimizer(0)
    mPhi=old.GetPhi();
    mChi=old.GetChi();
    mPsi=old.GetPsi();
-   this->SetCrystal(*(old.mpCryst));
+   // Scatterer copy already preserves the non-owning Crystal context.
 
    this->InitRefParList();
 
@@ -299,9 +319,13 @@ mpZMoveMinimizer(0)
 ZScatterer::~ZScatterer()
 {
    VFN_DEBUG_MESSAGE("ZScatterer::~ZScatterer():("<<mName<<")",5)
-   if(0 != mpGlobalScattPow) delete mpGlobalScattPow;
-   mZAtomRegistry.DeleteAll();
+   // The atoms can no longer access this object.
+   mWeakRefSource.Expire();
+   mZAtomRegistry.Clear();
+   mpGlobalScattPow.reset();
 }
+
+weak_ref<ZScatterer> ZScatterer::GetWeakRef() {return weak_ref<ZScatterer>(*this,mWeakRefSource);}
 
 ZScatterer* ZScatterer::CreateCopy() const
 {
@@ -322,7 +346,7 @@ void ZScatterer::AddAtom(const string &name,const ScatteringPower *pow,
 {
    VFN_DEBUG_MESSAGE("ZScatterer::AddAtom():"<<name<<"):"<<atomBond<<" / "<<atomAngle<<" / "
                      <<atomDihedral<<" / "<<bondLength<<","<<bondAngle<<","<<dihedralAngle,10)
-   ZAtom *zatom =new ZAtom(*this,pow,
+   auto zatom=make_ref<ZAtom>(*this,pow,
                            atomBond,bondLength,
                            atomAngle,bondAngle,
                            atomDihedral,dihedralAngle,
@@ -382,7 +406,7 @@ You are using the Global ScatteringPower approximation !!");
    //:NOTE: we *must* add it in the registry after declaring the parameters,
    // since it triggers the creation of the WXZAtom, which requires the parameters...
    VFN_DEBUG_MESSAGE("ZScatterer::AddAtom():Registering...",2)
-   mZAtomRegistry.Register(*zatom);
+   mZAtomRegistry.Add(*zatom);
 
    // Add an entry for this atom in the list of all components. The actual values are
    // written in Update().No entry for a dummy atom
@@ -1076,7 +1100,7 @@ void ZScatterer::SetUseGlobalScatteringPower(const bool useIt)
    {
       if(false==mUseGlobalScattPow)
       {
-         mpGlobalScattPow=new GlobalScatteringPower(*this);
+         mpGlobalScattPow=make_ref<GlobalScatteringPower>(*this);
          mUseGlobalScattPow=true;
          mScattCompList.Reset();
          ++mScattCompList;
@@ -1089,8 +1113,7 @@ void ZScatterer::SetUseGlobalScatteringPower(const bool useIt)
    {
       if(true==mUseGlobalScattPow)
       {
-         delete mpGlobalScattPow;
-         mpGlobalScattPow=0;
+         mpGlobalScattPow.reset();
          mUseGlobalScattPow=false;
          mScattCompList.Reset();
          for(long i=0;i<(mNbAtom-mNbDummyAtom);i++) ++mScattCompList;
@@ -1311,18 +1334,18 @@ void ZScatterer::ImportFenskeHallZMatrix(istream &is,bool named)
          ReadFHLine(buf,1,symbol,bondAtom,bond,angleAtom,angle,dihedAtom,dihed);
       }
    {
-      scattPow=mpCryst->GetScatteringPowerRegistry().Find
+      scattPow=this->GetCrystal().GetScatteringPowerRegistry().Find
                   (symbol,"ScatteringPowerAtom",true);
       if(scattPow==-1)
       {
          cout<<"Scattering power"<<symbol<<"not found, creating it..."<<endl;
-         mpCryst->AddScatteringPower(new ScatteringPowerAtom(symbol,symbol));
+         this->GetCrystal().AddScatteringPower(new ScatteringPowerAtom(symbol,symbol));
       }
-      scattPow=mpCryst->GetScatteringPowerRegistry().Find
+      scattPow=this->GetCrystal().GetScatteringPowerRegistry().Find
                   (symbol,"ScatteringPowerAtom");
       if(named)
          this->AddAtom(atomName,
-                       &(mpCryst->GetScatteringPowerRegistry().GetObj(scattPow)),
+                       &(this->GetCrystal().GetScatteringPowerRegistry().GetObj(scattPow)),
                        0,0,
                        0,0,
                        0,0);
@@ -1330,7 +1353,7 @@ void ZScatterer::ImportFenskeHallZMatrix(istream &is,bool named)
       {
          sprintf(buf,"%d",1);
          this->AddAtom(symbol+(string)buf,
-                       &(mpCryst->GetScatteringPowerRegistry().GetObj(scattPow)),
+                       &(this->GetCrystal().GetScatteringPowerRegistry().GetObj(scattPow)),
                        0,0,
                        0,0,
                        0,0);
@@ -1350,14 +1373,14 @@ void ZScatterer::ImportFenskeHallZMatrix(istream &is,bool named)
       }
 
    {
-      scattPow=mpCryst->GetScatteringPowerRegistry().Find
+      scattPow=this->GetCrystal().GetScatteringPowerRegistry().Find
                   (symbol,"ScatteringPowerAtom",true);
       if(scattPow==-1)
       {
          cout<<"Scattering power"<<symbol<<"not found, creating it..."<<endl;
-         mpCryst->AddScatteringPower(new ScatteringPowerAtom(symbol,symbol));
+         this->GetCrystal().AddScatteringPower(new ScatteringPowerAtom(symbol,symbol));
       }
-      scattPow=mpCryst->GetScatteringPowerRegistry().Find
+      scattPow=this->GetCrystal().GetScatteringPowerRegistry().Find
                   (symbol,"ScatteringPowerAtom");
       if(named)
       {
@@ -1367,7 +1390,7 @@ void ZScatterer::ImportFenskeHallZMatrix(istream &is,bool named)
                                     +string("when adding atom ")+atomName+string(": could not find atom: ")
                                     +bondAtomName);
          this->AddAtom(atomName,
-                       &(mpCryst->GetScatteringPowerRegistry().GetObj(scattPow)),
+                       &(this->GetCrystal().GetScatteringPowerRegistry().GetObj(scattPow)),
                        bondAtom,bond,
                        0,0,
                        0,0);
@@ -1376,7 +1399,7 @@ void ZScatterer::ImportFenskeHallZMatrix(istream &is,bool named)
       {
          sprintf(buf,"%d",2);
          this->AddAtom(symbol+(string)buf,
-                       &(mpCryst->GetScatteringPowerRegistry().GetObj(scattPow)),
+                       &(this->GetCrystal().GetScatteringPowerRegistry().GetObj(scattPow)),
                        bondAtom-1,bond,
                        0,0,
                        0,0);
@@ -1398,14 +1421,14 @@ void ZScatterer::ImportFenskeHallZMatrix(istream &is,bool named)
       }
 
    {
-      scattPow=mpCryst->GetScatteringPowerRegistry().Find
+      scattPow=this->GetCrystal().GetScatteringPowerRegistry().Find
                   (symbol,"ScatteringPowerAtom",true);
       if(scattPow==-1)
       {
          cout<<"Scattering power"<<symbol<<"not found, creating it..."<<endl;
-         mpCryst->AddScatteringPower(new ScatteringPowerAtom(symbol,symbol));
+         this->GetCrystal().AddScatteringPower(new ScatteringPowerAtom(symbol,symbol));
       }
-      scattPow=mpCryst->GetScatteringPowerRegistry().Find
+      scattPow=this->GetCrystal().GetScatteringPowerRegistry().Find
                   (symbol,"ScatteringPowerAtom");
       if(named)
       {
@@ -1422,7 +1445,7 @@ void ZScatterer::ImportFenskeHallZMatrix(istream &is,bool named)
                                     +string("when adding atom ")+atomName+string(": could not find atom: ")
                                     +angleAtomName);
          this->AddAtom(atomName,
-                       &(mpCryst->GetScatteringPowerRegistry().GetObj(scattPow)),
+                       &(this->GetCrystal().GetScatteringPowerRegistry().GetObj(scattPow)),
                        bondAtom,bond,
                        angleAtom,angle*DEG2RAD,
                        0,0);
@@ -1431,7 +1454,7 @@ void ZScatterer::ImportFenskeHallZMatrix(istream &is,bool named)
       {
          sprintf(buf,"%d",3);
          this->AddAtom(symbol+(string)buf,
-                       &(mpCryst->GetScatteringPowerRegistry().GetObj(scattPow)),
+                       &(this->GetCrystal().GetScatteringPowerRegistry().GetObj(scattPow)),
                        bondAtom-1,bond,
                        angleAtom-1,angle*DEG2RAD,
                        0,0);
@@ -1454,14 +1477,14 @@ void ZScatterer::ImportFenskeHallZMatrix(istream &is,bool named)
          ReadFHLine(buf,i+1,symbol,bondAtom,bond,angleAtom,angle,dihedAtom,dihed);
       }
       {
-         scattPow=mpCryst->GetScatteringPowerRegistry().Find
+         scattPow=this->GetCrystal().GetScatteringPowerRegistry().Find
                      (symbol,"ScatteringPowerAtom",true);
          if(scattPow==-1)
          {
             cout<<"Scattering power"<<symbol<<"not found, creating it..."<<endl;
-            mpCryst->AddScatteringPower(new ScatteringPowerAtom(symbol,symbol));
+            this->GetCrystal().AddScatteringPower(new ScatteringPowerAtom(symbol,symbol));
          }
-         scattPow=mpCryst->GetScatteringPowerRegistry().Find
+         scattPow=this->GetCrystal().GetScatteringPowerRegistry().Find
                      (symbol,"ScatteringPowerAtom");
          if(named)
          {
@@ -1483,7 +1506,7 @@ void ZScatterer::ImportFenskeHallZMatrix(istream &is,bool named)
                                     +string("when adding atom ")+atomName+string(": could not find atom: ")
                                     +dihedAtomName);
             this->AddAtom(atomName,
-                          &(mpCryst->GetScatteringPowerRegistry().GetObj(scattPow)),
+                          &(this->GetCrystal().GetScatteringPowerRegistry().GetObj(scattPow)),
                           bondAtom,bond,
                           angleAtom,angle*DEG2RAD,
                           dihedAtom,dihed*DEG2RAD);
@@ -1492,7 +1515,7 @@ void ZScatterer::ImportFenskeHallZMatrix(istream &is,bool named)
          {
             sprintf(buf,"%d",i+1);
             this->AddAtom(symbol+(string)buf,
-                          &(mpCryst->GetScatteringPowerRegistry().GetObj(scattPow)),
+                          &(this->GetCrystal().GetScatteringPowerRegistry().GetObj(scattPow)),
                           bondAtom-1,bond,
                           angleAtom-1,angle*DEG2RAD,
                           dihedAtom-1,dihed*DEG2RAD);
@@ -1736,7 +1759,7 @@ void ZScatterer::GlobalOptRandomMove(const REAL mutationAmplitude,
                x0 -= this->GetXCoord()(0);
                y0 -= this->GetYCoord()(0);
                z0 -= this->GetZCoord()(0);
-               mpCryst->OrthonormalToFractionalCoords(x0,y0,z0);
+               this->GetCrystal().OrthonormalToFractionalCoords(x0,y0,z0);
                this->GetPar(mXYZ.data()).Mutate(x0);
                this->GetPar(mXYZ.data()+1).Mutate(y0);
                this->GetPar(mXYZ.data()+2).Mutate(z0);
@@ -1997,7 +2020,7 @@ void ZScatterer::UpdateCoordinates() const
    x=this->GetX();
    y=this->GetY();
    z=this->GetZ();
-   mpCryst->FractionalToOrthonormalCoords(x,y,z);
+   this->GetCrystal().FractionalToOrthonormalCoords(x,y,z);
    const REAL x0=x-mXCoord(mCenterAtomIndex);
    const REAL y0=y-mYCoord(mCenterAtomIndex);
    const REAL z0=z-mZCoord(mCenterAtomIndex);
@@ -2016,7 +2039,7 @@ void ZScatterer::UpdateScattCompList() const
    VFN_DEBUG_ENTRY("ZScatterer::UpdateScattCompList()"<<this->GetName(),3)
    this->UpdateCoordinates();
    if(  (mClockScattCompList>mClockCoord)
-      &&(mClockScattCompList>mpCryst->GetClockLatticePar())) return;
+      &&(mClockScattCompList>this->GetCrystal().GetClockLatticePar())) return;
 
    if(true==mUseGlobalScattPow)
    {
@@ -2024,13 +2047,13 @@ void ZScatterer::UpdateScattCompList() const
       mScattCompList(0).mY=mXYZ(1);
       mScattCompList(0).mZ=mXYZ(2);
       mScattCompList(0).mOccupancy=mOccupancy;
-      mScattCompList(0).mpScattPow=mpGlobalScattPow;
+      mScattCompList(0).mpScattPow=mpGlobalScattPow.get();
 
       // Update central atom for Display.
       //mXCoord(mCenterAtomIndex)=this->GetX();
       //mYCoord(mCenterAtomIndex)=this->GetY();
       //mZCoord(mCenterAtomIndex)=this->GetZ();
-      //mpCryst->FractionalToOrthonormalCoords(mXCoord(mCenterAtomIndex),
+      //this->GetCrystal().FractionalToOrthonormalCoords(mXCoord(mCenterAtomIndex),
       //                                       mXCoord(mCenterAtomIndex),
       //                                       mXCoord(mCenterAtomIndex));
 
@@ -2049,7 +2072,7 @@ void ZScatterer::UpdateScattCompList() const
          x=mXCoord(i);
          y=mYCoord(i);
          z=mZCoord(i);
-         mpCryst->OrthonormalToFractionalCoords(x,y,z);
+         this->GetCrystal().OrthonormalToFractionalCoords(x,y,z);
          mScattCompList(j  ).mX=x;
          mScattCompList(j  ).mY=y;
          mScattCompList(j  ).mZ=z;
@@ -2784,27 +2807,27 @@ ZPolyhedron* ZPolyhedron::CreateCopy() const
 //
 //######################################################################
 
-GlobalScatteringPower::GlobalScatteringPower():mpZScatterer(0)
+GlobalScatteringPower::GlobalScatteringPower():mpZScatterer(nullptr)
 {
    VFN_DEBUG_MESSAGE("GlobalScatteringPower::GlobalScatteringPower():"<<mName,5)
 }
 
-GlobalScatteringPower::GlobalScatteringPower(const ZScatterer &scatt):mpZScatterer(0)
+GlobalScatteringPower::GlobalScatteringPower(const ZScatterer &scatt):mpZScatterer(nullptr)
 {
    VFN_DEBUG_MESSAGE("GlobalScatteringPower::GlobalScatteringPower(&scatt):"<<mName,5)
    this->Init(scatt);
 }
 
-GlobalScatteringPower::GlobalScatteringPower(const GlobalScatteringPower& old):mpZScatterer(0)
+GlobalScatteringPower::GlobalScatteringPower(const GlobalScatteringPower& old):mpZScatterer(nullptr)
 {
    VFN_DEBUG_MESSAGE("GlobalScatteringPower::GlobalScatteringPower(&old):"<<mName,5)
-   this->Init(*(old.mpZScatterer));
+   if(old.mpZScatterer) this->Init(*old.mpZScatterer);
 }
 
 GlobalScatteringPower::~GlobalScatteringPower()
 {
    VFN_DEBUG_MESSAGE("GlobalScatteringPower::~GlobalScatteringPower():"<<mName,5)
-   if(mpZScatterer!=0) delete mpZScatterer;
+   mpZScatterer.reset();
 }
 
 // Disable the base-class function.
@@ -2818,17 +2841,17 @@ void GlobalScatteringPower::Init(const ZScatterer &scatt)
 {
    this->SetName(scatt.GetName()+(string)"_Global");
    VFN_DEBUG_MESSAGE("GlobalScatteringPower::Init(&Scatt):"<<mName,5)
-   if(mpZScatterer!=0) delete mpZScatterer;
-   mpZScatterer=new ZScatterer(scatt);
+   mpZScatterer.reset();
+   mpZScatterer=make_ref<ZScatterer>(scatt);
    mpZScatterer->SetUseGlobalScatteringPower(false);
    mpZScatterer->SetName(scatt.GetName()+"_GlobalCopy");
 
    //Set the DynPopCorrIndex to the sum of the DynPopCorrIndexs (eg the sum of atomic numbers)
    mDynPopCorrIndex=0;
 
-   const ScatteringComponentList* tmp=&(mpZScatterer->GetScatteringComponentList());
-   for(long i=0;i<tmp->GetNbComponent();i++)
-      mDynPopCorrIndex += (*tmp)(i).mpScattPow->GetDynPopCorrIndex();
+   for(auto* atom : mpZScatterer->GetZAtomRegistry())
+      if(atom->GetScatteringPower())
+         mDynPopCorrIndex += atom->GetScatteringPower()->GetDynPopCorrIndex();
 }
 
 CrystVector_REAL GlobalScatteringPower::
@@ -2841,14 +2864,21 @@ CrystVector_REAL GlobalScatteringPower::
 
    // copy both the scatterer and the DiffractionData object to determine
    // the average isotropic scattering power for each reflection
-   ScatteringData* pData=data.CreateCopy();
+   if(!mpZScatterer) throw ObjCrystException("GlobalScatteringPower has no ZScatterer");
+   ref<ScatteringData> pData(data.CreateCopy());
    CrystVector_REAL sf(data.GetNbRefl()),rsf,isf;
    sf=0;
 
    Crystal cryst(data.GetCrystal().GetLatticePar(0),data.GetCrystal().GetLatticePar(1),
                  data.GetCrystal().GetLatticePar(2),data.GetCrystal().GetLatticePar(3),
                  data.GetCrystal().GetLatticePar(4),data.GetCrystal().GetLatticePar(5),"P1");
-   cryst.AddScatterer(mpZScatterer);
+   // Never attach the stored template to a temporary owner: use an independent
+   // copy for the calculation and retain all its scattering-power dependencies.
+   auto working=make_ref<ZScatterer>(*mpZScatterer);
+   for(auto* atom : working->GetZAtomRegistry())
+      if(auto* power=atom->GetScatteringPower())
+         cryst.AddScatteringPower(const_cast<ScatteringPower*>(power));
+   cryst.AddScatterer(working.get());
    cryst.SetUseDynPopCorr(false);
    pData->SetCrystal(cryst);
    pData->SetName("GlobalScatteringPowerData!");
@@ -2859,14 +2889,14 @@ CrystVector_REAL GlobalScatteringPower::
    REAL norm=0;
    for(int i=-nbStep;i<=nbStep;i++)
    {
-      mpZScatterer->SetChi(i*M_PI/2/nbStep);
+      working->SetChi(i*M_PI/2/nbStep);
       for(int j=-nbStep;j<=nbStep;j++)
       {
-         mpZScatterer->SetPhi(j*M_PI/2/nbStep);
+         working->SetPhi(j*M_PI/2/nbStep);
          for(int k=-nbStep;k<=nbStep;k++)
          {
             //cout <<i<<","<<j<<","<<k<<endl;
-            mpZScatterer->SetPsi(k*M_PI/2/nbStep);
+            working->SetPsi(k*M_PI/2/nbStep);
 
             rsf=pData->GetFhklCalcReal();
             rsf*=rsf;
@@ -2876,8 +2906,8 @@ CrystVector_REAL GlobalScatteringPower::
             rsf=sqrt(rsf);
 
             //correct for the solid angle (dChi*dPhi) corresponding to this orientation
-            rsf*= cos(mpZScatterer->GetPhi());//:TODO: needs checking !!!
-            norm += cos(mpZScatterer->GetPhi());
+            rsf*= cos(working->GetPhi());//:TODO: needs checking !!!
+            norm += cos(working->GetPhi());
             sf += rsf;
          }
       }
@@ -2887,15 +2917,16 @@ CrystVector_REAL GlobalScatteringPower::
    VFN_DEBUG_LOCAL_LEVEL(-1)
    sf /= norm;
    VFN_DEBUG_MESSAGE("GlobalScatteringPower::GetScatteringFactor():"<<mName<<":End.",10)
-   delete pData;
+   pData.reset();
    return sf;
 }
 REAL GlobalScatteringPower::GetForwardScatteringFactor(const RadiationType type) const
 {
    REAL sf=0;
-   const ScatteringComponentList *pList=&(mpZScatterer->GetScatteringComponentList());
-   for(int i=0;i<pList->GetNbComponent();i++)
-      sf += (*pList)(i).mpScattPow->GetForwardScatteringFactor(type);
+   if(!mpZScatterer) throw ObjCrystException("GlobalScatteringPower has no ZScatterer");
+   for(auto* atom : mpZScatterer->GetZAtomRegistry())
+      if(atom->GetScatteringPower())
+         sf += atom->GetScatteringPower()->GetForwardScatteringFactor(type);
    return sf;
 }
 CrystVector_REAL GlobalScatteringPower::

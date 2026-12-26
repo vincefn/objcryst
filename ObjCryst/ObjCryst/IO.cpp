@@ -931,44 +931,12 @@ void Crystal::XMLInput(istream &is,const XMLCrystTag &tagg)
 {
    VFN_DEBUG_ENTRY("Crystal::XMLInput():"<<this->GetName(),5)
    (*fpObjCrystInformUser)("XML: Loading Crystal:");
-   //Remove Scatterers and Scattering Powers
-   // Scatterers first, as they reference the scattering powers (same order as ~Crystal)
-      for(long i=0;i<mScattererRegistry.GetNb();i++)
-      {
-         this->RemoveSubRefObj(mScattererRegistry.GetObj(i));
-         mScattererRegistry.GetObj(i).DeRegisterClient(*this);
-      }
-      if(mDeleteSubObjInDestructor)
-      {
-         mScattererRegistry.DeleteAll();
-      }
-      else
-      {
-         mScattererRegistry.DeRegisterAll();
-      }
+   // Detach old children before releasing their references.
+   while(mScattererRegistry.GetNb())
+      RemoveScatterer(&mScattererRegistry.GetObj(mScattererRegistry.GetNb()-1));
 
-      for(long i=0;i<mScatteringPowerRegistry.GetNb();i++)
-      {
-         this->RemoveSubRefObj(mScatteringPowerRegistry.GetObj(i));
-         mScatteringPowerRegistry.GetObj(i).DeRegisterClient(*this);
-      }
-
-      std::list<ScatteringPowerAtom*> vold_scattpow;
-      if(mDeleteSubObjInDestructor)
-      {
-         mScatteringPowerRegistry.DeleteAll();
-      }
-      else
-      {
-         // Keep track of the old atomic scattering powers to see if they can be re-used
-         for(std::vector<ScatteringPower*>::const_iterator pos=mScatteringPowerRegistry.begin() ;
-            pos!=mScatteringPowerRegistry.end(); ++pos)
-         {
-            if((*pos)->GetClassName().compare("ScatteringPowerAtom")!=0) continue;
-            vold_scattpow.push_back(dynamic_cast<ScatteringPowerAtom*>(*pos));
-         }
-         mScatteringPowerRegistry.DeRegisterAll();
-      }
+   while(mScatteringPowerRegistry.GetNb())
+      RemoveScatteringPower(&mScatteringPowerRegistry.GetObj(mScatteringPowerRegistry.GetNb()-1));
 
    for(unsigned int i=0;i<tagg.GetNbAttribute();i++)
    {
@@ -1149,10 +1117,10 @@ void Crystal::XMLInput(istream &is,const XMLCrystTag &tagg)
       if("Atom"==tag.GetName())
       {
          VFN_DEBUG_ENTRY("Crystal::XMLInput():reading an Atom",5)
-         Atom *at=new Atom;
+         auto at=make_ref<Atom>();
          at->SetCrystal(*this);
          at->XMLInput(is,tag);
-         this->AddScatterer(at);
+         this->AddScatterer(at.get());
          VFN_DEBUG_EXIT("Crystal::XMLInput():reading an Atom",5)
          continue;
       }
@@ -1160,36 +1128,9 @@ void Crystal::XMLInput(istream &is,const XMLCrystTag &tagg)
       {
          VFN_DEBUG_ENTRY("Crystal::XMLInput():reading a ScatteringPowerAtom",5)
          VFN_DEBUG_MESSAGE("Crystal::XMLInput():reading a ScatteringPowerAtom",5)
-         ScatteringPowerAtom *sc=new ScatteringPowerAtom;
+         auto sc=make_ref<ScatteringPowerAtom>();
          sc->XMLInput(is,tag);
-         if(!mDeleteSubObjInDestructor)
-         {
-            // Can we re-use a previous scattering power since we did not delete them ?
-            for(std::list<ScatteringPowerAtom*>::iterator pos= vold_scattpow.begin();
-                pos!=vold_scattpow.end();++pos)
-            {
-               if((*pos)->GetSymbol() != sc->GetSymbol()) continue;
-               if((*pos)->GetName() != sc->GetName()) continue;
-               if((*pos)->GetFormalCharge() != sc->GetFormalCharge()) continue;
-               if((*pos)->GetMaximumLikelihoodNbGhostAtom() != sc->GetMaximumLikelihoodNbGhostAtom()) continue;
-               if((*pos)->GetMaximumLikelihoodPositionError() != sc->GetMaximumLikelihoodPositionError()) continue;
-               if((*pos)->IsIsotropic() != sc->IsIsotropic()) continue;
-               if(fabs((*pos)->GetBiso() - sc->GetBiso()) > 1e-4f) continue;
-               if(!(*pos)->IsIsotropic())
-               {
-                  if(fabs((*pos)->GetBij(0) - sc->GetBij(0)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(1) - sc->GetBij(1)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(2) - sc->GetBij(2)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(3) - sc->GetBij(3)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(4) - sc->GetBij(4)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(5) - sc->GetBij(5)) > 1e-4f) continue;
-               }
-               VFN_DEBUG_MESSAGE("Crystal::XMLInput(): reusing scattering power: "<<sc->GetName(),5);
-               delete sc;
-               sc = *pos;
-            }
-         }
-         this->AddScatteringPower(sc);
+         this->AddScatteringPower(sc.get());
          VFN_DEBUG_EXIT("Crystal::XMLInput():reading a ScatteringPowerAtom",5)
          continue;
       }
@@ -1197,9 +1138,9 @@ void Crystal::XMLInput(istream &is,const XMLCrystTag &tagg)
       {
          VFN_DEBUG_ENTRY("Crystal::XMLInput():reading a ScatteringPowerSphere",5)
          VFN_DEBUG_MESSAGE("Crystal::XMLInput():reading a ScatteringPowerSphere",5)
-         ScatteringPowerSphere *sc=new ScatteringPowerSphere;
+         auto sc=make_ref<ScatteringPowerSphere>();
          sc->XMLInput(is,tag);
-         this->AddScatteringPower(sc);
+         this->AddScatteringPower(sc.get());
          VFN_DEBUG_EXIT("Crystal::XMLInput():reading a ScatteringPowerSphere",5)
          continue;
       }
@@ -1207,9 +1148,9 @@ void Crystal::XMLInput(istream &is,const XMLCrystTag &tagg)
       {
          VFN_DEBUG_ENTRY("Crystal::XMLInput():reading a ZScatterer",5)
          VFN_DEBUG_MESSAGE("Crystal::XMLInput():reading a ZScatterer",5)
-         ZScatterer *z=new ZScatterer("",*this);
+         auto z=make_ref<ZScatterer>("",*this);
          z->XMLInput(is,tag);
-         this->AddScatterer(z);
+         this->AddScatterer(z.get());
          VFN_DEBUG_EXIT("Crystal::XMLInput():reading a ZScatterer",5)
          continue;
       }
@@ -1217,9 +1158,9 @@ void Crystal::XMLInput(istream &is,const XMLCrystTag &tagg)
       {
          VFN_DEBUG_ENTRY("Crystal::XMLInput():reading a Molecule",5)
          VFN_DEBUG_MESSAGE("Crystal::XMLInput():reading a Molecule",5)
-         Molecule *z=new Molecule(*this,"");
+         auto z=make_ref<Molecule>(*this,"");
          z->XMLInput(is,tag);
-         this->AddScatterer(z);
+         this->AddScatterer(z.get());
          VFN_DEBUG_EXIT("Crystal::XMLInput():reading a Molecule",5)
          continue;
       }

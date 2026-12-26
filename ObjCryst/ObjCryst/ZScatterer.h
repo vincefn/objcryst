@@ -71,7 +71,7 @@ class GlobalScatteringPower:virtual public ScatteringPower
    protected:
       virtual void InitRefParList();
       /// a copy of the ZScatterer associated to this object
-      ZScatterer *mpZScatterer;
+      ref<ZScatterer> mpZScatterer;
    private:
       // Avoid compiler warnings.  Explicitly hide the base-class method.
       void Init();
@@ -83,7 +83,7 @@ class GlobalScatteringPower:virtual public ScatteringPower
 ///  for any other purpose...
 //######################################################################
 
-class ZAtom
+class ZAtom : public IntrusiveBase
 {
    public:
       ZAtom(ZScatterer &scatt,const ScatteringPower *pow,
@@ -99,6 +99,9 @@ class ZAtom
       const ZScatterer& GetZScatterer()const;
       /// Get the ZScatterer associated to this ZAtom
       ZScatterer& GetZScatterer();
+      /// True if the ZScatterer associated to this ZAtom still exists.
+      /// Otherwise GetZScatterer() throws an exception.
+      bool HasZScatterer() const noexcept;
 
       /// Index of the 1st atom used to define the atom in the Z-Matrix (the one from
       /// which the bondlength is calculated)
@@ -135,7 +138,7 @@ class ZAtom
       void XMLInput(istream &is,const XMLCrystTag &tag);
    private:
       /// The ScatteringPower corresponding to this atom.
-      const ScatteringPower *mpScattPow;
+      ref<const ScatteringPower> mpScattPow;
       /// The index (in the ZScatterer) of the atoms which are used to define the
       /// position of this atom.
       long mAtomBond,mAtomAngle,mAtomDihed;
@@ -143,8 +146,10 @@ class ZAtom
       REAL mBondLength,mAngle,mDihed,mOccupancy;
       /// Name for this atom
       string mName;
-      /// the ZScatterer in which this atom is included.
-      ZScatterer *mpScatt;
+      /// the ZScatterer in which this atom is included, null if it was deleted.
+      weak_ref<ZScatterer> mZScatterer;
+      /// Tell the ZScatterer, if it still exists, that this atom has changed.
+      void ClickParentClock();
 
       friend class ZScatterer; //So that RefinablePar can be declared in ZScatterer
 
@@ -206,6 +211,9 @@ class ZScatterer: public Scatterer
       */
       ZScatterer(const ZScatterer &old);
      ~ZScatterer();
+      /// Weak reference to this ZScatterer, which becomes null when it is deleted.
+      /// This is used by its atoms, see ZAtom::GetZScatterer().
+      weak_ref<ZScatterer> GetWeakRef();
       /// \internal so-called Virtual copy constructor, needed to make copies
       /// of arrays of Scatterers
       virtual ZScatterer* CreateCopy() const;
@@ -438,7 +446,11 @@ class ZScatterer: public Scatterer
       REAL mPhi,mChi,mPsi;
 
       /// Registry for ZAtoms in this Scatterer.
-      ObjRegistry<ZAtom> mZAtomRegistry;
+      OwningObjRegistry<ZAtom> mZAtomRegistry;
+   private:
+      /// See GetWeakRef()
+      WeakRefSource mWeakRefSource;
+   protected:
       /// Index of the atom used as a pivot (the scatterer is rotated around this atom).
       /// This should more or less be at the center of the Scatterer.
       long mCenterAtomIndex;
@@ -452,7 +464,7 @@ class ZScatterer: public Scatterer
 
       /// the global scattering power used, if mUseGlobalScattPow=true
       /// \warning EXPERIMENTAL.
-      GlobalScatteringPower* mpGlobalScattPow;
+      ref<GlobalScatteringPower> mpGlobalScattPow;
 
       /// Storage for Cartesian coordinates. The (0,0,0) is on the central atom. This
       /// includes Dummy atoms.

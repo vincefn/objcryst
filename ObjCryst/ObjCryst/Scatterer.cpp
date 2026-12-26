@@ -66,7 +66,7 @@ long NiftyStaticGlobalObjectsInitializer_Scatterer::mCount=0;
 ////////////////////////////////////////////////////////////////////////
 ObjRegistry<Scatterer> gScattererRegistry("Global Scatterer Registry");
 
-Scatterer::Scatterer():mXYZ(3),mOccupancy(1.0),mColourName("White"),mpCryst(0)
+Scatterer::Scatterer():mXYZ(3),mOccupancy(1.0),mColourName("White")
 {
    VFN_DEBUG_MESSAGE("Scatterer::Scatterer()",5)
    mXYZ=0;
@@ -79,7 +79,7 @@ Scatterer::Scatterer(const Scatterer &old):
 //RefinableObj(),
 mXYZ(old.mXYZ),
 mOccupancy(old.mOccupancy),
-mColourName(old.mColourName),mpCryst(old.mpCryst)
+mColourName(old.mColourName),mCrystal(old.mCrystal)
 {
    VFN_DEBUG_MESSAGE("Scatterer::Scatterer(&old)",5)
    mName=old.GetName();
@@ -133,9 +133,31 @@ const float* Scatterer::GetColourRGB()const{ return mColourRGB;}
 const RefinableObjClock& Scatterer::GetClockScatterer()const {return mClockScatterer;}
 RefinableObjClock& Scatterer::GetClockScatterer() {return mClockScatterer;}
 
-void Scatterer::SetCrystal(Crystal &cryst){mpCryst=&cryst;}
-const Crystal& Scatterer::GetCrystal()const{return *mpCryst;}
-Crystal& Scatterer::GetCrystal(){return *mpCryst;}
+void Scatterer::SetCrystal(Crystal &cryst)
+{
+   if(this->IsInCrystal() && mCrystal.get()!=&cryst)
+      throw ObjCrystException("Scatterer is already attached to another Crystal");
+   mCrystal=cryst.GetWeakRef();
+}
+bool Scatterer::HasCrystal() const noexcept
+{
+   return bool(mCrystal);
+}
+bool Scatterer::IsInCrystal() const
+{
+   const Crystal *pCryst=mCrystal.get();
+   return pCryst!=nullptr && pCryst->GetScattererRegistry().Find(*this)>=0;
+}
+const Crystal& Scatterer::GetCrystal() const
+{
+   const Crystal *pCryst=mCrystal.get();
+   if(pCryst==nullptr) throw ObjCrystException("Scatterer has no live Crystal context");
+   return *pCryst;
+}
+Crystal& Scatterer::GetCrystal()
+{
+   return const_cast<Crystal&>(static_cast<const Scatterer&>(*this).GetCrystal());
+}
 
 void Scatterer::InitRGBColour()
 {

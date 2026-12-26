@@ -1948,7 +1948,7 @@ mDeleteSubObjInDestructor(1), mBaseRotationAmplitude(M_PI*0.02), mIsSelfOptimizi
 mpCenterAtom(0), mMDMoveFreq(0.0), mMDMoveEnergy(40.), mLogLikelihoodScale(1.0)
 {
    VFN_DEBUG_MESSAGE("Molecule::Molecule()",5)
-   mpCryst=&cryst;
+   this->SetCrystal(cryst);
    {
       RefinablePar tmp(name+"_x",&mXYZ(0),0.,1.,
                         gpRefParTypeScattTranslX,
@@ -2035,8 +2035,7 @@ Molecule::Molecule(const Molecule &old):
 mDeleteSubObjInDestructor(old.mDeleteSubObjInDestructor), mIsSelfOptimizing(false), mpCenterAtom(0)
 {
    VFN_DEBUG_ENTRY("Molecule::Molecule(old&)",5)
-   // a hack, but const-correct
-   mpCryst=&(gCrystalRegistry.GetObj(gCrystalRegistry.Find(old.GetCrystal())));
+   if(old.HasCrystal()) this->SetCrystal(const_cast<Crystal&>(old.GetCrystal()));
    {
       RefinablePar tmp(this->GetName()+"_x",&mXYZ(0),0.,1.,
                         gpRefParTypeScattTranslX,
