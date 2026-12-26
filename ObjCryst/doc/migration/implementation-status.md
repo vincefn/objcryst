@@ -19,7 +19,7 @@ Suggested effort, for any agent family:
 | Phase | Branch | PR | Status |
 | --- | --- | --- | --- |
 | Counter and native/nanobind proof | ownership/01-counter | #121 | `6c56bad`; working foundation; deterministic concurrency and wrapper handoff tests. 36 unit tests abort on macOS and Windows until #124. |
-| Heap-allocated embedded objects | ownership/02-embedded | #124 | 86 unit, 6 integration, 1 regression pass, ordinary and strict ASan/UBSan |
+| Heap-allocated embedded objects | ownership/02-embedded | #124 | `f697d0b`, documented before review; 86 unit, 6 integration, 1 regression pass, ordinary and strict ASan/UBSan |
 | Crystal, Atom, ZScatterer | ownership/03-crystal | #126 | Combined tests included in later checkpoints. |
 | Molecule children and restraints | ownership/04-molecule | #127 | 91 unit, 6 integration, 1 regression, Fox-nogui build, ordinary and strict ASan/UBSan. |
 | Parameter descriptors and shared value validity | ownership/05-parameters | #128 | 96 unit, 6 integration, 1 regression, ordinary and strict ASan/UBSan. Early derived teardown and stable Radiation wavelength slot added at remote `029a7a3`. Fox-nogui build passed at prior checkpoint. |
@@ -48,7 +48,7 @@ Suggested effort, for any agent family:
 | Fast access to parameter values | ownership/23-parameter-access-speed | #147 | `9b87801`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; 259 pyobjcryst tests pass. |
 | Access to the references of the optimizers | ownership/24-refined-obj-owner | #149 | `c91fc97`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Optimizers visible to the garbage collector | intrusive/06-optimizer-cycles, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#8](https://github.com/vincefn/pyobjcryst/pull/8) | `c229255`, with ObjCryst `0315684` (#150); 271 tests pass ordinary and ASan/UBSan. |
-| Merge of master `1ad697b` | ownership/25-sync-master | #150 | `7a8489d`, with the review of #121; 148 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
+| Merge of master `1ad697b` | ownership/25-sync-master | #150 | `9cb44d7`, with the review of #121 and the documentation of #124; 148 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Merge of pyobjcryst `main` `d7def92` | intrusive/07-sync-main, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#9](https://github.com/vincefn/pyobjcryst/pull/9) | `803981f`, with ObjCryst `0315684` (#150), the registry fix of diffpy/pyobjcryst#140 and diffpy/pyobjcryst#142; 283 tests pass ordinary and ASan/UBSan. |
 
 From master, included in the stack by #150: #148 fixes the crash of `DiffractionDataSingleCrystal::FitScaleFactorForRw()`, `FitScaleFactorForR()`, `GetRw()` and `GetR()` before the intensities are calculated.
@@ -316,9 +316,11 @@ After the validation, and not before the maintainer decides it:
 2. Merge `refactor/intrusive-ownership` in master with a single PR. The intermediate steps are not fit for master: Fox does not compile in #127 and #128, and 36 unit tests abort in #121 on macOS and Windows (the CI stops at the first one, `crystallography_workflow`). The destructor of `RefinableObj` uses embedded sub-objects which are already deleted, also in master where it goes unnoticed; #124 fixes this.
 3. Merge the pyobjcryst drafts of the fork (vincefn/pyobjcryst#4, vincefn/pyobjcryst#5, vincefn/pyobjcryst#7, vincefn/pyobjcryst#8, vincefn/pyobjcryst#9), move the submodule to the final commit of master, and open one PR upstream.
 
-Rehearsed locally with #121 at `6c56bad`, #142 at `7ad2877` and #150 at `7a8489d`: 26 merges without conflict, the same code as #150, and no conflict with master `1ad697b`.
+Rehearsed locally with #121 at `6c56bad`, #124 at `f697d0b`, #142 at `7ad2877` and #150 at `9cb44d7`: 26 merges without conflict, the same code as #150, and no conflict with master `1ad697b`.
 
 Changes requested in the review of a PR go in the branch of this PR, as new commits, without a rebase. They are then merged once in the top branch (#150), which is tested. The branches in between are not changed, unless the rehearsal finds a conflict. #151 was closed for this reason, and its change moved to #121.
+
+The stack still adds undocumented functions and members in the PRs after #124. Each PR is documented in the same way just before its review. To list them, run doxygen with `WARN_IF_UNDOCUMENTED = YES` on a PR and on the previous one.
 
 ## Next checkpoint: 21, full validation
 
