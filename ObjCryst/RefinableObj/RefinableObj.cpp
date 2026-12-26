@@ -32,9 +32,6 @@
 #include <algorithm>
 #include <type_traits>
 
-// Compiled here exactly once, including for the legacy project files.
-#include "ObjCryst/RefinableObj/IntrusiveCounter.inl"
-
 #define POSSIBLY_UNUSED(expr) (void)(expr)
 
 namespace ObjCryst
