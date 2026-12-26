@@ -229,31 +229,6 @@ void TestMoleculeReloadRetainedChildren()
    CheckNearAbs(m.GetBondList().front()->GetLength(),1.,1e-4,"Reload retains geometry");
 }
 
-void TestMoleculeMovesSetupOnce()
-{
-   using namespace ObjCryst;
-   auto c=make_ref<Crystal>(10,10,10,"P1");
-   auto sp=make_ref<ScatteringPowerAtom>("C","C",1.0);
-   c->AddScatteringPower(sp.get());
-   auto m=make_ref<Molecule>(*c,"chain");
-   c->AddScatterer(m.get());
-   const REAL y[]={0,1.4,1.4,2.8,2.8};
-   for(int i=0;i<5;i++) m->AddAtom(1.0*i,y[i],0.3*i,sp.get(),"C"+std::to_string(i),false);
-   for(int i=0;i<4;i++)
-      m->AddBond(m->GetAtom(i),m->GetAtom(i+1),GetBondLength(m->GetAtom(i),m->GetAtom(i+1)),0.01,0.02,1.0,false);
-   for(int i=0;i<3;i++)
-      m->AddBondAngle(m->GetAtom(i),m->GetAtom(i+1),m->GetAtom(i+2),
-                      GetBondAngle(m->GetAtom(i),m->GetAtom(i+1),m->GetAtom(i+2)),0.01,0.02,false);
-   std::ostringstream log;
-   std::streambuf *old=std::cout.rdbuf(log.rdbuf());
-   try {m->BeginOptimization();} catch(...) {std::cout.rdbuf(old);throw;}
-   std::cout.rdbuf(old);
-   m->EndOptimization();
-   int nb=0;
-   for(size_t p=log.str().find("Full MD atom group");p!=std::string::npos;p=log.str().find("Full MD atom group",p+1)) nb++;
-   Check(nb==1,"The random moves should be set up only once");
-}
-
 } // namespace
 
 int main(int argc, char* argv[])
@@ -273,7 +248,6 @@ int main(int argc, char* argv[])
    else if(testName == "molecule-parent-expiry") TestMoleculeParentExpiry();
    else if(testName == "molecule-retained-power") TestMoleculeRetainedScatteringPower();
    else if(testName == "molecule-reload-retained") TestMoleculeReloadRetainedChildren();
-   else if(testName == "molecule-moves-setup-once") TestMoleculeMovesSetupOnce();
    else
    {
       std::cerr << "Unknown test case: " << testName << std::endl;

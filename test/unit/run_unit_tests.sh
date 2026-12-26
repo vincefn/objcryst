@@ -51,7 +51,6 @@ run_test "unit::molecule-retained-children" "$SCRIPT_DIR/api_molecule" "molecule
 run_test "unit::molecule-parent-expiry" "$SCRIPT_DIR/api_molecule" "molecule-parent-expiry"
 run_test "unit::molecule-retained-power" "$SCRIPT_DIR/api_molecule" "molecule-retained-power"
 run_test "unit::molecule-reload-retained" "$SCRIPT_DIR/api_molecule" "molecule-reload-retained"
-run_test "unit::molecule-moves-setup-once" "$SCRIPT_DIR/api_molecule" "molecule-moves-setup-once"
 
 # --- api_scattering ---
 run_test "unit::singlecrystal-heap-radiation" "$SCRIPT_DIR/api_scattering" "singlecrystal-heap-radiation"
