@@ -1,6 +1,8 @@
 // Extended unit tests for the ObjCryst::Molecule class.
+#include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <set>
 #include <string>
 #include <sstream>
 
@@ -284,19 +286,27 @@ void TestMoleculeMovesAfterChange()
       Quiet(std::streambuf *p):mpOld(std::cout.rdbuf(p)){}
       ~Quiet(){std::cout.rdbuf(mpOld);}
    } quiet(log.rdbuf());
-   auto uses=[&m](const MolAtom *atom)
+   // Without a ring, each bond has a mode, with the atoms of this bond
+   auto isUpToDate=[&m]()
    {
-      for(const auto &mode:m->GetStretchModeBondLengthList()) if(mode.mpAtom0==atom || mode.mpAtom1==atom) return true;
-      return false;
+      std::set<const MolBond*> modes;
+      for(const auto &mode:m->GetStretchModeBondLengthList())
+      {
+         const auto pos=std::find(m->GetBondList().begin(),m->GetBondList().end(),mode.mpBond);
+         if(pos==m->GetBondList().end()) return false;
+         if(m->FindBond(*mode.mpAtom0,*mode.mpAtom1)!=pos) return false;
+         modes.insert(mode.mpBond);
+      }
+      return modes.size()==m->GetBondList().size();
    };
    RandomMoves(*m);
-   Check(m->GetStretchModeBondLengthList().size()==4,"One mode for each bond");
+   Check(isUpToDate(),"One mode for each bond");
 
    m->AddAtom(5.,4.2,1.5,&m->GetAtom(0).GetScatteringPower(),"C5",false);
    m->AddBond(m->GetAtom(4),m->GetAtom(5),1.5,0.01,0.02,1.0,false);
    m->GetConnectivityTable();
    RandomMoves(*m);
-   Check(m->GetStretchModeBondLengthList().size()==5 && uses(&m->GetAtom(5)),"Moves with the new atom");
+   Check(isUpToDate(),"Moves with the new atom");
 
    bool refused=false;
    m->BeginOptimization(true);
@@ -309,16 +319,16 @@ void TestMoleculeMovesAfterChange()
    m->GetConnectivityTable();
    m->OptimizeConformation(100);
    m->RandomizeConfiguration();
-   Check(m->GetStretchModeBondLengthList().size()==4,"RandomizeConfiguration() builds the moves");
+   Check(isUpToDate(),"RandomizeConfiguration() builds the moves");
    m->RemoveBond(*m->GetBondList().back());
    m->RandomizeConfiguration();
    RandomMoves(*m);
-   Check(m->GetStretchModeBondLengthList().size()==3 && !uses(&m->GetAtom(4)),"Moves without the removed bond");
+   Check(isUpToDate(),"Moves without the removed bond");
 
    m->GetBondList().back()->SetAtom2(m->GetAtom(4));
    m->GetConnectivityTable();
    RandomMoves(*m);
-   Check(uses(&m->GetAtom(4)) && !uses(&m->GetAtom(3)),"Moves with the new atom of a bond");
+   Check(isUpToDate(),"Moves with the new atom of a bond");
 
    m->AddBond(m->GetAtom(2),m->GetAtom(0),1.5,0.01,0.02,1.0,false);
    m->BuildRingList();
