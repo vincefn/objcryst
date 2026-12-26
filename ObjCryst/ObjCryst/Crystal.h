@@ -561,6 +561,8 @@ class Crystal:public UnitCell
               const REAL beta, const REAL gamma, const string &SpaceGroupId);
       friend LoadedObjects XMLCrystFileLoadOwnedObjects(
          std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots);
+      friend LoadedObjects CreateOwnedSingleCrystalDataFromCIF(
+         CIF &cif, const std::vector<ref<RefinableObj>> &approvedRoots);
       friend LoadedObjects CreateOwnedCrystalsFromCIF(
          CIF &cif, const bool verbose, const bool checkSymAsXYZ,
          const bool oneScatteringPowerPerElement, const bool connectAtoms,

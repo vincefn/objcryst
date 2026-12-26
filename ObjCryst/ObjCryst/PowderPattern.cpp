@@ -4373,30 +4373,32 @@ void PowderPattern::ImportPowderPatternCIF(const CIF &cif)
 {
    VFN_DEBUG_ENTRY("PowderPattern::ImportPowderPatternCIF():file:",5)
    for(map<string,CIFData>::const_iterator pos=cif.mvData.begin();pos!=cif.mvData.end();++pos)
-      if(pos->second.mPowderPatternObs.size()>10)
-      {
-         mNbPoint=pos->second.mPowderPatternObs.size();
-         mX.resize(mNbPoint);
-         mPowderPatternObs.resize(mNbPoint);
-         mPowderPatternObsSigma.resize(mNbPoint);
-         mPowderPatternWeight.resize(mNbPoint);
-         if(pos->second.mDataType==WAVELENGTH_TOF)
-         {
-            this->SetRadiationType(RAD_NEUTRON);
-            this->GetRadiation().SetWavelengthType(WAVELENGTH_TOF);
-            mClockPowderPatternPar.Click();
-         }
-         else this->GetRadiation().SetWavelength(pos->second.mWavelength);
-         for(unsigned long i=0;i<mNbPoint;++i)
-         {
-            mPowderPatternObs(i)=pos->second.mPowderPatternObs[i];
-            mX(i)=pos->second.mPowderPatternX[i];
-            mPowderPatternObsSigma(i)=pos->second.mPowderPatternSigma[i];
-         }
-         this->SetWeightToInvSigmaSq();
-         this->SetPowderPatternX(mX);
-      }
+      if(pos->second.mPowderPatternObs.size()>10) this->ImportPowderPatternCIFBlock(pos->second);
    VFN_DEBUG_EXIT("PowderPattern::ImportPowderPatternCIF():file:",5)
+}
+
+void PowderPattern::ImportPowderPatternCIFBlock(const CIFData &data)
+{
+   mNbPoint=data.mPowderPatternObs.size();
+   mX.resize(mNbPoint);
+   mPowderPatternObs.resize(mNbPoint);
+   mPowderPatternObsSigma.resize(mNbPoint);
+   mPowderPatternWeight.resize(mNbPoint);
+   if(data.mDataType==WAVELENGTH_TOF)
+   {
+      this->SetRadiationType(RAD_NEUTRON);
+      this->GetRadiation().SetWavelengthType(WAVELENGTH_TOF);
+      mClockPowderPatternPar.Click();
+   }
+   else this->GetRadiation().SetWavelength(data.mWavelength);
+   for(unsigned long i=0;i<mNbPoint;++i)
+   {
+      mPowderPatternObs(i)=data.mPowderPatternObs[i];
+      mX(i)=data.mPowderPatternX[i];
+      mPowderPatternObsSigma(i)=data.mPowderPatternSigma[i];
+   }
+   this->SetWeightToInvSigmaSq();
+   this->SetPowderPatternX(mX);
 }
 
 

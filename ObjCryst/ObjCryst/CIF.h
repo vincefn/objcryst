@@ -13,6 +13,7 @@
 namespace ObjCryst
 {// Forward declaration
    class CIF;
+   class CIFData;
 }
 #include "ObjCryst/ObjCryst/PowderPattern.h" // For CreatePowderPatternFromCIF only.
 #include "ObjCryst/ObjCryst/DiffractionDataSingleCrystal.h" // For CreateSingleCrystalDataFromCIF only.
@@ -250,11 +251,29 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsX
 /// No components (background, crystal data) are created.
 PowderPattern* CreatePowderPatternFromCIF(CIF &cif);
 
+/** Import all the powder patterns of a CIF, in the order of the data blocks, without any
+* component. As for CreateOwnedCrystalsFromCIF(), the result owns the new objects, which are not
+* in the global project registries, and is empty if the CIF has no powder pattern.
+*/
+[[nodiscard]] LoadedObjects CreateOwnedPowderPatternsFromCIF(CIF &cif);
+
 /// Create DiffractionDataSingleCrystal object(s) from a CIF, if possible.
 /// Returns a null pointer if no data could be extracted.
 /// A Crystal object must be supplied - if none is given, the last Crystal
 /// object will be used. If no Cyrstal data exists, a new one will be created.
 DiffractionDataSingleCrystal* CreateSingleCrystalDataFromCIF(CIF &cif, Crystal *pryst=0);
+
+/** Import all the single crystal data of a CIF, in the order of the data blocks. As for
+* CreateOwnedCrystalsFromCIF(), the result owns the new objects, which are not in the global
+* project registries, and is empty if the CIF has no single crystal data.
+*
+* \param approvedRoots: the last Crystal in this list is used for all the data, e.g. with the
+* roots returned by CreateOwnedCrystalsFromCIF(). The result also keeps this Crystal alive, but
+* does not list it. If there is none, a new Crystal is created, and is the first root listed.
+* The global registries are not used.
+*/
+[[nodiscard]] LoadedObjects CreateOwnedSingleCrystalDataFromCIF(
+   CIF &cif, const std::vector<ref<RefinableObj>> &approvedRoots={});
 
 }
 

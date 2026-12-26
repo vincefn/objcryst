@@ -1412,11 +1412,25 @@ PowderPattern* CreatePowderPatternFromCIF(CIF &cif)
       if(pos->second.mPowderPatternObs.size()>10)
       {
          pPow=new PowderPattern();
-         pPow->ImportPowderPatternCIF(cif);
+         pPow->ImportPowderPatternCIFBlock(pos->second);
          (*fpObjCrystInformUser)((boost::format("CIF: Imported POWDER PATTERN, with %d points") % pPow->GetNbPoint()).str());
       }
    }
    return pPow;
+}
+
+LoadedObjects CreateOwnedPowderPatternsFromCIF(CIF &cif)
+{
+   LoadedObjects result;
+   for(const auto &block : cif.mvData)
+   {
+      if(block.second.mPowderPatternObs.size()<=10) continue;
+      ref<PowderPattern> pattern(new PowderPattern(detail::StagedRoot{}));
+      pattern->ImportPowderPatternCIFBlock(block.second);
+      (*fpObjCrystInformUser)((boost::format("CIF: Imported POWDER PATTERN, with %d points") % pattern->GetNbPoint()).str());
+      result.mRefinableRoots.push_back(std::move(pattern));
+   }
+   return result;
 }
 
 DiffractionDataSingleCrystal* CreateSingleCrystalDataFromCIF(CIF &cif, Crystal *pcryst)
@@ -1450,6 +1464,42 @@ DiffractionDataSingleCrystal* CreateSingleCrystalDataFromCIF(CIF &cif, Crystal *
       }
    }
    return pData;
+}
+
+LoadedObjects CreateOwnedSingleCrystalDataFromCIF(CIF &cif, const std::vector<ref<RefinableObj>> &approvedRoots)
+{
+   LoadedObjects result;
+   ref<Crystal> crystal;
+   std::string name;
+   for(const auto &block : cif.mvData)
+   {
+      const CIFData &data=block.second;
+      if(data.mH.numElements()==0) continue;
+      (*fpObjCrystInformUser)("CIF: Importing SINGLE CRYSTAL DIFFRACTION data");
+      if(!crystal)
+      {
+         for(const auto &root : approvedRoots)
+            if(auto *approved=dynamic_cast<Crystal*>(root.get())) crystal=approved;
+         if(crystal)
+         {
+            result.mApprovedRoots.push_back(crystal);
+            name=crystal->GetName();
+         }
+         else
+         {
+            crystal=ref<Crystal>(new Crystal(detail::StagedRoot{}));
+            crystal->SetName("Crystal data for Single Crystal Diffraction data imported from CIF");
+            result.mRefinableRoots.push_back(crystal);
+         }
+         (*fpObjCrystInformUser)("CIF: Importing SINGLE CRYSTAL DIFFRACTION data: using Crystal structure ["+crystal->GetName()+"]");
+      }
+      const auto single=make_ref<DiffractionDataSingleCrystal>(*crystal,false);
+      single->SetHklIobs(data.mH,data.mK,data.mL,data.mIobs,data.mSigma);
+      if(single->GetName()=="") single->SetName(name);
+      (*fpObjCrystInformUser)((boost::format("CIF: Imported SINGLE CRYSTAL DIFFRACTION data, with %d reflections") % single->GetNbRefl()).str());
+      result.mRefinableRoots.push_back(single);
+   }
+   return result;
 }
 
 }//namespace
