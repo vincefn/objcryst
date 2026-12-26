@@ -157,8 +157,19 @@ void TestCrystalRetainedScatterer()
    catch(const ObjCrystException&) { rejected=true; }
    Check(rejected, "Cannot attach a scatterer to two crystals");
    c->RemoveScatterer(o3.get(),false); // legacy flag now has no ownership semantics
-   Check(o3->ref_count()==1 && !o3->HasCrystal(), "Remove detaches and releases just one ref");
+   Check(o3->ref_count()==1 && !o3->IsInCrystal(), "Remove releases just one ref");
+   Check(&o3->GetCrystal()==c.get(), "A removed scatterer still knows its crystal");
+   other.AddScatterer(o3.get());
+   Check(o3->IsInCrystal() && &o3->GetCrystal()==&other, "A removed scatterer can be added to another crystal");
+   other.RemoveScatterer(o3.get());
+   c->AddScatterer(o3.get());
+   auto copy=make_ref<Atom>(*o3);
+   Check(o3->IsInCrystal() && !copy->IsInCrystal() && copy->HasCrystal(), "A copy knows the crystal but is not in it");
+   other.AddScatterer(copy.get());
+   Check(copy->IsInCrystal() && c->GetNbScatterer()==5, "A copy can be added to another crystal");
+   c->RemoveScatterer(o3.get());
    c.reset();
+   Check(!o3->HasCrystal() && !o3->IsInCrystal(), "The crystal was deleted");
    Check(o3->GetName()=="O3" && power->GetName()=="O", "Detached atom and power remain alive");
    Check(&o3->GetScatteringPower()==power.get(), "Atom retains its own dependency");
    o3->SetX(.22);
@@ -166,7 +177,7 @@ void TestCrystalRetainedScatterer()
    rejected=false;
    try { o3->GetCrystal(); }
    catch(const ObjCrystException&) { rejected=true; }
-   Check(rejected, "Parent-dependent access fails safely after detachment");
+   Check(rejected, "GetCrystal() throws once the crystal is deleted");
    power.reset(); // the atom now owns the last reference
    Check(o3->GetScatteringPower().GetSymbol()=="O", "Atom keeps power after external ref release");
 }
@@ -190,8 +201,12 @@ void TestCrystalConnectAtomsRetained()
    CheckNearAbs(mol->GetBondAngleList().front()->GetAngle(),M_PI/2,1e-4,
                 "ConnectAtoms preserves the right angle");
    for(auto& a:atoms)
-      Check(a->ref_count()==1 && !a->HasCrystal() && a->GetName().size()==2,
-            "External atom survives ConnectAtoms, detached");
+      Check(a->ref_count()==1 && !a->IsInCrystal() && a->GetName().size()==2,
+            "External atom survives ConnectAtoms, but is not in the crystal");
+   // A removed molecule can still be used as long as the crystal exists
+   const ObjCryst::ref<Scatterer> keptMol(mol);
+   c->RemoveScatterer(mol);
+   Check(!mol->IsInCrystal() && mol->GetScatteringComponentList().GetNbComponent()==3,"Removed molecule is still usable");
    c.reset();
    for(auto& a:atoms)
       Check(&a->GetScatteringPower()==spC.get(),"Detached atom retains dependency");
@@ -213,7 +228,7 @@ void TestCrystalXMLInputRetained()
    ObjCryst::ref<const ScatteringPower> power(&old->GetScatteringPower());
    reload();
    Check(restored->GetNbScatterer()==5,"Reload restores five atoms");
-   Check(&restored->GetScatt("O3")!=old.get() && !old->HasCrystal(),"Old atom safely detached");
+   Check(&restored->GetScatt("O3")!=old.get() && !old->IsInCrystal(),"Old atom was removed");
    Check(old->GetScatteringPower().GetSymbol()=="O","Old power retained by old atom");
    // Everything must be read from the XML, even if the previous scattering power is equivalent
    ObjCryst::ref<ScatteringPower> previous(&restored->GetScatteringPower("O"));

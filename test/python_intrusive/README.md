@@ -3,8 +3,8 @@
 This standalone test verifies the **production** ObjCryst intrusive counter
 and `ref<T>` handle against nanobind before the full pyobjcryst migration. It
 is not part of the default native test suite and does not change the main
-ObjCryst build dependencies. It compiles the same counter implementation as
-`RefinableObj.cpp` into a separate C++14 static library with no Python headers.
+ObjCryst build dependencies. It compiles `IntrusiveRef.cpp` into a separate
+C++14 static library with no Python headers.
 
 The fixture probes native-only lifetime, C++-first and Python-first ownership,
 object identity and Python subclasses, ownership removal while another owner
