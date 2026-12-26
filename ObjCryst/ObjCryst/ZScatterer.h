@@ -99,6 +99,8 @@ class ZAtom : public IntrusiveBase
       const ZScatterer& GetZScatterer()const;
       /// Get the ZScatterer associated to this ZAtom
       ZScatterer& GetZScatterer();
+      /// True if the ZScatterer associated to this ZAtom still exists.
+      /// Otherwise GetZScatterer() throws an exception.
       bool HasZScatterer() const noexcept;
 
       /// Index of the 1st atom used to define the atom in the Z-Matrix (the one from
@@ -144,9 +146,11 @@ class ZAtom : public IntrusiveBase
       REAL mBondLength,mAngle,mDihed,mOccupancy;
       /// Name for this atom
       string mName;
-      /// the ZScatterer in which this atom is included.
+      /// the ZScatterer in which this atom is included. Use GetZScatterer() to access it safely.
       ZScatterer *mpScatt;
+      /// Expires when the ZScatterer is deleted, so that mpScatt is not used after that.
       std::weak_ptr<const int> mParentLifetime;
+      /// Tell the ZScatterer, if it still exists, that this atom has changed.
       void ClickParentClock();
 
       friend class ZScatterer; //So that RefinablePar can be declared in ZScatterer
@@ -441,11 +445,12 @@ class ZScatterer: public Scatterer
       REAL mPhi,mChi,mPsi;
 
       /// Registry for ZAtoms in this Scatterer.
-      ObjRegistry<ZAtom> mZAtomRegistry;
+      OwningObjRegistry<ZAtom> mZAtomRegistry;
    private:
       friend class ZAtom;
+      /// Lets the ZAtoms know when this ZScatterer is deleted, see ZAtom::mParentLifetime.
+      /// This is not a reference to the ZScatterer.
       std::shared_ptr<const int> mAtomParentLifetime = std::make_shared<const int>(0);
-      std::vector<ref<ZAtom>> mOwnedZAtoms;
    protected:
       /// Index of the atom used as a pivot (the scatterer is rotated around this atom).
       /// This should more or less be at the center of the Scatterer.

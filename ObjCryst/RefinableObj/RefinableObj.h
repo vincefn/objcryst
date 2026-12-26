@@ -749,7 +749,7 @@ template<class T> class ObjRegistry
 {
    public:
       ObjRegistry();
-      ObjRegistry(const string &name, bool ownerManaged=false);
+      ObjRegistry(const string &name);
       ~ObjRegistry();
       /// Register a new object. Already registered objects are skipped.
       void Register(T &obj);
@@ -845,13 +845,22 @@ template<class T> class ObjRegistry
        * This iterator should remain valid even if an object is removed.
        */
       typename std::list<T*>::const_iterator list_end() const;
-   private:
-      // Owner-managed registries expose the objects without granting structural membership changes.
-      friend class Crystal;
-      friend class PowderPattern;
+   protected:
+      /** Constructor for a registry managed by its owner, see OwningObjRegistry.
+      *
+      * \param name: the name of the registry
+      * \param ownerManaged: if true, Register(), DeRegister() and DeRegisterAll()
+      * throw an exception.
+      */
+      ObjRegistry(const string &name, bool ownerManaged);
+      /// Same as Register(), also for a registry managed by its owner.
       void RegisterManaged(T &obj);
+      /// Same as DeRegister(), also for a registry managed by its owner.
       void DeRegisterManaged(T &obj);
+   private:
+      /// Throw an exception if only the owner of the registry can change the list.
       void CheckMembershipMutation() const;
+      /// True if only the owner of the registry can change the list.
       const bool mOwnerManaged;
       /// The registry of objects
       vector<T*> mvpRegistry;
@@ -878,6 +887,43 @@ template<class T> class ObjRegistry
    private:
       WXRegistry<T> * mpWXRegistry;
    #endif
+};
+
+/** Object registry which also keeps its objects alive, e.g. for the scatterers of a Crystal.
+*
+* This is a member of the object which owns the registered objects. That owner should only give
+* access to it as an ObjRegistry: the list can then be read, but Register(), DeRegister()
+* and DeRegisterAll() throw an exception. The owner has other things to update when the
+* list changes, so it provides its own functions, e.g. Crystal::AddScatterer().
+*/
+template<class T> class OwningObjRegistry : public ObjRegistry<T>
+{
+   public:
+      /// Constructor, with the name of the registry
+      explicit OwningObjRegistry(const string &name);
+      /// The objects are released, and deleted if nothing else uses them.
+      ~OwningObjRegistry();
+      /// An object has only one owner, so the registry cannot be copied
+      OwningObjRegistry(const OwningObjRegistry&) = delete;
+      /// An object has only one owner, so the registry cannot be copied
+      OwningObjRegistry& operator=(const OwningObjRegistry&) = delete;
+      /** Add an object, and keep it alive as long as it is in the registry.
+      *
+      * \param obj: the object, which must be allocated on the heap.
+      * \return false if the object was already in the registry
+      */
+      bool Add(T &obj);
+      /** Remove an object.
+      *
+      * \return the reference which was in the registry, so that the object can still be used by
+      * the caller. This is null if the object was not in the registry.
+      */
+      ref<T> Remove(T &obj);
+      /// Remove all the objects.
+      void Clear();
+   private:
+      /// The references which keep the objects alive
+      std::vector<ref<T>> mvOwned;
 };
 
 /** \brief Generic Refinable Object
