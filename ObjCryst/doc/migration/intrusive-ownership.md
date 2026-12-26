@@ -233,6 +233,8 @@ If the destructor of your class deletes other objects which can use its paramete
 
 A `RefinablePar` can be copied, but no longer assigned to another one with `=`.
 
+A parameter can also have its own value, which exists as long as the parameter or one of its copies: use the constructor with a `REAL` instead of a `REAL*`, e.g. `make_ref<RefinablePar>("x", 0.5, 0., 1., gpRefParTypeObjCryst)`.
+
 **Members which are themselves counted objects.** If a member can be used from outside, make it a `ref` created with `make_ref`, as for `PowderPattern::mRadiation`. A member stored by value is never kept by an optimizer, and cannot be used from Python.
 
 Other rules:
