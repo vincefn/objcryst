@@ -1870,7 +1870,7 @@ void Crystal::ConnectAtoms(const REAL min_relat_dist, const REAL max_relat_dist,
       // :TODO: combined with the check already made, this is not fullproof, for atoms where the coordination number is not so well-defined,
       // e.g. Li and Na is defined as 1, but there could be more linked atoms...
       // If we still find a too great coordination number, remove excess ones but still keep those that are very close (5%) of the cutoff distance.
-      for(vector<MolAtom*>::iterator pos=pmol->GetAtomList().begin();pos!=pmol->GetAtomList().end();)
+      for(vector<MolAtom*>::const_iterator pos=pmol->GetAtomList().begin();pos!=pmol->GetAtomList().end();)
       {
          pmol->BuildConnectivityTable();
          map<MolAtom *,set<MolAtom *> >::const_iterator p=pmol->GetConnectivityTable().find(*pos);
@@ -2042,7 +2042,7 @@ void Crystal::MergeEqualScatteringPowers(const bool oneScatteringPowerPerElement
             else if (p->GetClassName()=="Molecule")
             {
                Molecule *pmol=dynamic_cast<Molecule*>(p);
-               for(std::vector<MolAtom*>::iterator pat=pmol->GetAtomList().begin();pat!=pmol->GetAtomList().end();++pat)
+               for(std::vector<MolAtom*>::const_iterator pat=pmol->GetAtomList().begin();pat!=pmol->GetAtomList().end();++pat)
                {
                   if(!(*pat)->IsDummy() && &((*pat)->GetScatteringPower()) ==  (*pos2))
                      (*pat)->SetScatteringPower(*(pos->first));

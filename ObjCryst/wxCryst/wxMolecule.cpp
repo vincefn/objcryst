@@ -1230,7 +1230,7 @@ void WXMolecule::OnMenuRemoveBond(wxCommandEvent & WXUNUSED(event))
       {
          const MolAtom *pAtom1= &((*pos)->GetAtom1());
          const MolAtom *pAtom2= &((*pos)->GetAtom2());
-         for(vector<MolBondAngle*>::iterator posb=mpMolecule->GetBondAngleList().begin();
+         for(vector<MolBondAngle*>::const_iterator posb=mpMolecule->GetBondAngleList().begin();
              posb!=mpMolecule->GetBondAngleList().end();)
          {
             if(  ( (pAtom1==&((*posb)->GetAtom1())) && (pAtom2==&((*posb)->GetAtom2())) )
@@ -1240,7 +1240,7 @@ void WXMolecule::OnMenuRemoveBond(wxCommandEvent & WXUNUSED(event))
                posb=mpMolecule->RemoveBondAngle(**posb);
             else ++posb;
          }
-         for(vector<MolDihedralAngle*>::iterator posb=mpMolecule->GetDihedralAngleList().begin();
+         for(vector<MolDihedralAngle*>::const_iterator posb=mpMolecule->GetDihedralAngleList().begin();
              posb!=mpMolecule->GetDihedralAngleList().end();)
          {
             if(  ( (pAtom1==&((*posb)->GetAtom1())) && (pAtom2==&((*posb)->GetAtom2())) )
@@ -1453,7 +1453,7 @@ void WXMolecule::OnEditGridBondLength(wxGridEvent &e)
    if(c==0)
    {
       wxString s=mpBondWin->GetCellValue(r,c);
-      vector<MolAtom*>::reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
+      vector<MolAtom*>::const_reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
       if(at!=mpMolecule->GetAtomList().rend())
       {
          if(*at!=&(mpMolecule->GetBondList()[r]->GetAtom2()))
@@ -1467,7 +1467,7 @@ void WXMolecule::OnEditGridBondLength(wxGridEvent &e)
    if(c==1)
    {
       wxString s=mpBondWin->GetCellValue(r,c);
-      vector<MolAtom*>::reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
+      vector<MolAtom*>::const_reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
       if(at!=mpMolecule->GetAtomList().rend())
       {
          if(*at!=&(mpMolecule->GetBondList()[r]->GetAtom1()))
@@ -1522,7 +1522,7 @@ void WXMolecule::OnEditGridBondAngle(wxGridEvent &e)
    if(c==0)
    {
       wxString s=mpAngleWin->GetCellValue(r,c);
-      vector<MolAtom*>::reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
+      vector<MolAtom*>::const_reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
       if(at!=mpMolecule->GetAtomList().rend())
       {
          if(  (*at!=&(mpMolecule->GetBondAngleList()[r]->GetAtom2()))
@@ -1537,7 +1537,7 @@ void WXMolecule::OnEditGridBondAngle(wxGridEvent &e)
    if(c==1)
    {
       wxString s=mpAngleWin->GetCellValue(r,c);
-      vector<MolAtom*>::reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
+      vector<MolAtom*>::const_reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
       if(at!=mpMolecule->GetAtomList().rend())
       {
          if(  (*at!=&(mpMolecule->GetBondAngleList()[r]->GetAtom1()))
@@ -1552,7 +1552,7 @@ void WXMolecule::OnEditGridBondAngle(wxGridEvent &e)
    if(c==2)
    {
       wxString s=mpAngleWin->GetCellValue(r,c);
-      vector<MolAtom*>::reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
+      vector<MolAtom*>::const_reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
       if(at!=mpMolecule->GetAtomList().rend())
       {
          if(  (*at!=&(mpMolecule->GetBondAngleList()[r]->GetAtom1()))
@@ -1608,7 +1608,7 @@ void WXMolecule::OnEditGridDihedralAngle(wxGridEvent &e)
    if(c==0)
    {
       wxString s=mpDihedralAngleWin->GetCellValue(r,c);
-      vector<MolAtom*>::reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
+      vector<MolAtom*>::const_reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
       if(at!=mpMolecule->GetAtomList().rend())
       {
          if(  (*at!=&(mpMolecule->GetDihedralAngleList()[r]->GetAtom2()))
@@ -1623,7 +1623,7 @@ void WXMolecule::OnEditGridDihedralAngle(wxGridEvent &e)
    if(c==1)
    {
       wxString s=mpDihedralAngleWin->GetCellValue(r,c);
-      vector<MolAtom*>::reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
+      vector<MolAtom*>::const_reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
       if(at!=mpMolecule->GetAtomList().rend())
       {
          if(  (*at!=&(mpMolecule->GetDihedralAngleList()[r]->GetAtom1()))
@@ -1638,7 +1638,7 @@ void WXMolecule::OnEditGridDihedralAngle(wxGridEvent &e)
    if(c==2)
    {
       wxString s=mpDihedralAngleWin->GetCellValue(r,c);
-      vector<MolAtom*>::reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
+      vector<MolAtom*>::const_reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
       if(at!=mpMolecule->GetAtomList().rend())
       {
          if(  (*at!=&(mpMolecule->GetDihedralAngleList()[r]->GetAtom1()))
@@ -1653,7 +1653,7 @@ void WXMolecule::OnEditGridDihedralAngle(wxGridEvent &e)
    if(c==3)
    {
       wxString s=mpDihedralAngleWin->GetCellValue(r,c);
-      vector<MolAtom*>::reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
+      vector<MolAtom*>::const_reverse_iterator at=mpMolecule->FindAtom(string(s.ToAscii()));
       if(at!=mpMolecule->GetAtomList().rend())
       {
          if(  (*at!=&(mpMolecule->GetDihedralAngleList()[r]->GetAtom1()))
@@ -1712,18 +1712,12 @@ void WXMolecule::OnEditGridRigidGroup(wxGridEvent &e)
    RigidGroup rg;
    for(list<string>::const_iterator pos=l.begin();pos!=l.end();++pos)
    {
-      vector<MolAtom*>::reverse_iterator rpos=mpMolecule->FindAtom(*pos);
+      vector<MolAtom*>::const_reverse_iterator rpos=mpMolecule->FindAtom(*pos);
       if(rpos!=mpMolecule->GetAtomList().rend()) rg.insert(*rpos);
       else   cout<<*pos<<" : NOT FOUND"<<endl;;
    }
-   set<MolAtom *> *pold=(set<MolAtom *>*)  mpMolecule->GetRigidGroupList()[r];
-   set<MolAtom *> *pnew=(set<MolAtom *>*) &rg;
-
-   if( *pold != *pnew)
-   {
-      *pold = *pnew;
-      mpMolecule->GetRigidGroupClock().Click();
-   }
+   RigidGroup* pold=mpMolecule->GetRigidGroupList()[r];
+   *pold=rg;
    this->CrystUpdate(true);
    VFN_DEBUG_EXIT("WXMolecule::OnEditGridRigidGroup():"<<e.GetRow()<<","<<e.GetCol(),10)
 }
@@ -2907,19 +2901,19 @@ void WXMolecule::OnMenuSetDeltaSigma(wxCommandEvent &event)
       }
       dialog.GetValue().ToDouble(&sigma);
    }
-   for(vector<MolBond*>::iterator pos=mpMolecule->GetBondList().begin();
+   for(vector<MolBond*>::const_iterator pos=mpMolecule->GetBondList().begin();
        pos != mpMolecule->GetBondList().end();++pos)
    {
       (*pos)->SetLengthDelta(delta);
       (*pos)->SetLengthSigma(sigma);
    }
-   for(vector<MolBondAngle*>::iterator pos=mpMolecule->GetBondAngleList().begin();
+   for(vector<MolBondAngle*>::const_iterator pos=mpMolecule->GetBondAngleList().begin();
        pos != mpMolecule->GetBondAngleList().end();++pos)
    {
       (*pos)->SetAngleDelta(delta*DEG2RAD);
       (*pos)->SetAngleSigma(sigma*DEG2RAD);
    }
-   for(vector<MolDihedralAngle*>::iterator pos=mpMolecule->GetDihedralAngleList().begin();
+   for(vector<MolDihedralAngle*>::const_iterator pos=mpMolecule->GetDihedralAngleList().begin();
        pos != mpMolecule->GetDihedralAngleList().end();++pos)
    {
       //(*pos)->AngleDelta()=delta;
