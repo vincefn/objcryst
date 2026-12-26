@@ -225,7 +225,6 @@ class Restraint : public IntrusiveBase
 /** Generic class for parameters of refinable objects.
 * These must be continuous.
 *
-* \todo: define parameters using equations between parameters.
 * \todo: for complex objects with lots of parameters, give the
 * possibility to define vectors of parameters, all with the same
 * properties, to reduce memory usage.
@@ -272,26 +271,29 @@ class RefinablePar:public Restraint
                      const bool isPeriodic=false,
                      const REAL humanScale=1.,
                      REAL period=1.);
+      /** Constructor for a parameter with its own value, instead of using one stored elsewhere.
+       *
+       * The arguments are the same as above, except that the initial value replaces its address.
+       * The value exists as long as this parameter, or one of its copies or proxies.
+       */
+      RefinablePar(  const string &name,
+                     const REAL value,
+                     const REAL min,
+                     const REAL max,
+                     const RefParType *type,
+                     RefParDerivStepModel derivMode=REFPAR_DERIV_STEP_RELATIVE,
+                     const bool hasLimits=true,
+                     const bool isFixed=false,
+                     const bool isUsed=true,
+                     const bool isPeriodic=false,
+                     const REAL humanScale=1.,
+                     REAL period=1.);
       /** Copy Constructor
       */
       RefinablePar(const RefinablePar &ref);
       virtual ~RefinablePar();
       /// Parameters cannot be assigned: use a copy, or change the value with SetValue().
       RefinablePar& operator=(const RefinablePar&)=delete;
-      /** Same as Init(), but the parameter has its own value instead of using one stored elsewhere.
-       *
-       * The value exists as long as this parameter, or one of its copies or proxies.
-       *
-       * \param name,min,max,type,derivMode,hasLimits,isFixed,isUsed,isPeriodic,humanScale,period:
-       * see Init()
-       * \param value: the initial value
-       */
-      void InitOwnedValue(const string &name, REAL value,
-                     const REAL min, const REAL max, const RefParType *type,
-                     RefParDerivStepModel derivMode=REFPAR_DERIV_STEP_RELATIVE,
-                     const bool hasLimits=true, const bool isFixed=false,
-                     const bool isUsed=true, const bool isPeriodic=false,
-                     const REAL humanScale=1., REAL period=1.);
       /** Tell this parameter, its copies and proxies that the value cannot be used any more.
        *
        * This must be called before the value is deleted or moved in memory (e.g. in an array which is
@@ -300,7 +302,11 @@ class RefinablePar:public Restraint
        * Reading or changing the value then throws an exception. All the rest (name, limits..) can be used.
        */
       void InvalidateValue() noexcept;
-      /** \brief Constructor
+      /** \brief Set the value and all the properties of this parameter, as the constructor does
+      *
+      * This also forgets the clock. If the parameter was already added to an object, the new value
+      * must belong to the same object. The copies made before still use the previous value.
+      *
       *\par name: the name of the parameter
       *\par refPar: the address of the refined parameter
       *\par min,max: the minimum & maximum value for this parameter. Only used
@@ -375,14 +381,12 @@ class RefinablePar:public Restraint
          * If limit is hit, set to limit.
          * If the limit is hit \e and the parameter is periodic, shift by period to bring
          * back to allowed values.
-         *\warning Will throw an exception if the parameter is defined by an equation.
          */
          virtual void Mutate(const REAL mutateValue);
          /**Change the current value to the given one.
          *
          * If the limit is hit, then set to the limit (unless the pameter is periodic,
          * then shift by the period amount back to allowed values).
-         *\warning Will throw an exception if the parameter is defined by an equation.
          */
          virtual void MutateTo(const REAL newValue);
 
@@ -463,22 +467,6 @@ class RefinablePar:public Restraint
       //@}
 
 
-      #if 0
-      /// \name Equations-In development ! ->do not use or even look.
-      //@{
-         void SetUseEquation(const bool useItOrNot,const REAL c0=0.);
-         void SetUseEquation(const bool useItOrNot,const REAL c0,
-                             const REAL c1, const RefinablePar &refpar1);
-
-         void SetUseEquation(const bool useItOrNot,const REAL c0,
-                             const REAL c1, const RefinablePar &refpar1,
-                             const REAL c2, const RefinablePar &refpar2);
-         void SetUseEquation(const bool useItOrNot,const REAL c0,
-                             const REAL c1, const RefinablePar &refpar1,
-                             const REAL c2, const RefinablePar &refpar2,
-                             const REAL c3, const RefinablePar &refpar3);
-      //@}
-      #endif
       /// \name Parameter's Clock
       //@{
       /// \internal
@@ -587,19 +575,6 @@ class RefinablePar:public Restraint
       /// stores values in radians, whil the user only understands degrees. So a scale
       /// factor of 180/pi is necessary.
       REAL mHumanScale;
-      #if 0
-      // Parameter defined by equations ? :TODO:
-         ///Is this parameter deined by an equation ? eg: mValue= c0 +c1*par1.Value+...
-         bool mUseEquation;
-         /// Max number of other ref. parameters involved in the equation evaluation
-         static const int mEquationMaxRefPar=10;
-         /// number of other ref. parameters involved in the equation evaluation
-         int mEquationNbRefPar;
-         /// Coefficient Ci used in equation: Value= C0 + C1 * RefPar1 + C2 * RefPar2 +...
-         CrystVector_REAL mEquationCoeff;
-         /// Array of pointers to the RefinablePar used in the equation
-         const RefinablePar *mEquationRefPar[10];
-      #endif
       /// Is there a clock associated with this parameter ? If yes, then it must Click() it
       /// each time it is modified
          weak_ref<RefinableObjClock> mClock;
@@ -1445,8 +1420,6 @@ class RefinableObj : public IntrusiveBase
       void AddSubRefObj(RefinableObj &);
       /// \internal Remove an object in the registry of used objects.
       void RemoveSubRefObj(RefinableObj &);
-      /// \internal The value of a new parameter belongs to this object, see AddPar().
-      void SetParObj(RefinablePar &par);
 
       /// \internal Add an option for this parameter
       void AddOption(RefObjOpt *opt);
