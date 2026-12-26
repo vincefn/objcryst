@@ -50,11 +50,14 @@ namespace detail
 */
 template<class T> class MoleculePointerList
 {
+   /// Type of the list of pointers
    using Vector = std::vector<T*>;
    /// The objects, each with one reference held by this list
    Vector mPointers;
 public:
+   /// Read-only iterator
    using const_iterator = typename Vector::const_iterator;
+   /// Read-only iterator, from the end
    using const_reverse_iterator = typename Vector::const_reverse_iterator;
 
    /// Empty list
@@ -88,17 +91,22 @@ public:
       mPointers[i]=p;
       ObjCryst::dec_ref(old);
    }
-   /** \name Read access, same as for a std::vector */
-   //@{
+   /// The object at position i
    T* operator[](std::size_t i) const { return mPointers[i]; }
+   /// The last object
    T* back() const { return mPointers.back(); }
+   /// Number of objects
    std::size_t size() const { return mPointers.size(); }
+   /// True if there is no object
    bool empty() const { return mPointers.empty(); }
+   /// First position
    const_iterator begin() const { return mPointers.begin(); }
+   /// Position after the last object
    const_iterator end() const { return mPointers.end(); }
+   /// Last position, to read the list from the end
    const_reverse_iterator rbegin() const { return mPointers.rbegin(); }
+   /// Position before the first object, to read the list from the end
    const_reverse_iterator rend() const { return mPointers.rend(); }
-   //@}
    /// The list as a vector. It does not keep the objects alive.
    operator const Vector&() const { return mPointers; }
 };
@@ -623,7 +631,9 @@ class RigidGroup:public IntrusiveBase, public MoleculePart
    public:
       /// The type of the list of atoms
       using AtomSet=std::set<MolAtom*>;
+      /// Read-only iterator, atoms can only be changed with the functions below
       using iterator=AtomSet::const_iterator;
+      /// Read-only iterator
       using const_iterator=AtomSet::const_iterator;
       /// Empty group
       RigidGroup();
@@ -635,15 +645,18 @@ class RigidGroup:public IntrusiveBase, public MoleculePart
       RigidGroup& operator=(const RigidGroup&);
       /// Destructor. Releases the atoms.
       ~RigidGroup() override;
-      /** \name Read access to the atoms, same as for a std::set */
-      //@{
+      /// First atom
       const_iterator begin() const {return mAtoms.begin();}
+      /// Position after the last atom
       const_iterator end() const {return mAtoms.end();}
+      /// Position of an atom, or end() if it is not in this group
       const_iterator find(MolAtom* p) const {return mAtoms.find(p);}
+      /// 1 if the atom is in this group, else 0
       std::size_t count(MolAtom* p) const {return mAtoms.count(p);}
+      /// Number of atoms
       std::size_t size() const {return mAtoms.size();}
+      /// True if there is no atom
       bool empty() const {return mAtoms.empty();}
-      //@}
       /// The list of atoms
       const AtomSet& GetAtoms() const {return mAtoms;}
       /// True if both groups have the same atoms
@@ -1040,6 +1053,7 @@ class Molecule: public Scatterer
       /** Remove a rigid group of atoms. See Molecule::mvRigidGroup
       *
       * It is deleted if nothing else uses it.
+      * \param group: the rigid group
       * \param updateDisplay: if false, the display is not updated (Fox only).
       * \throws ObjCrystException during an optimization. Nothing is done if it is not in this molecule.
       */
@@ -1093,33 +1107,32 @@ class Molecule: public Scatterer
                                    const std::vector<MolBond*> &vb,const std::vector<MolBondAngle*> &va,
                                    const std::vector<MolDihedralAngle*> &vd,
                                    std::map<RigidGroup*,std::pair<XYZ,XYZ> > &vr, REAL nrj0=0);
-      /** \name Lists of the atoms and restraints
-      *
-      * These can only be changed with the Add and Remove functions, after which iterators are
-      * no longer valid. Use a ref<MolAtom> to keep an atom which may be removed.
-      */
-      //@{
+      /// List of atoms. It can only be changed with the Add and Remove functions, after which
+      /// iterators are no longer valid. Use a ref<MolAtom> to keep an atom which may be removed.
       const std::vector<MolAtom*>& GetAtomList()const;
+      /// List of bonds, see GetAtomList()
       const std::vector<MolBond*>& GetBondList()const;
+      /// List of bond angles, see GetAtomList()
       const std::vector<MolBondAngle*>& GetBondAngleList()const;
+      /// List of dihedral angles, see GetAtomList()
       const std::vector<MolDihedralAngle*>& GetDihedralAngleList()const;
-      //@}
 
-      /** \name Change of the atoms of a restraint or a rigid group
+      /** Called by a bond before one of its atoms changes.
       *
-      * Called by a bond, an angle, a dihedral angle or a rigid group before its atoms change.
       * Nothing is done if it is not in this molecule, e.g. if it was removed. Otherwise
       * this resets what was computed from the former atoms.
-      * \param part: the restraint or rigid group
-      * \param pAtom: the atom which will be added to it, null if there is none
+      * \param part: the bond
+      * \param pAtom: the new atom
       * \throws ObjCrystException during an optimization, or if the atom is not in this molecule.
       */
-      //@{
       void BeforeAtomChange(const MolBond &part,const MolAtom *pAtom);
+      /// Same as BeforeAtomChange(const MolBond&,const MolAtom*), for an angle
       void BeforeAtomChange(const MolBondAngle &part,const MolAtom *pAtom);
+      /// Same as BeforeAtomChange(const MolBond&,const MolAtom*), for a dihedral angle
       void BeforeAtomChange(const MolDihedralAngle &part,const MolAtom *pAtom);
+      /// Same as BeforeAtomChange(const MolBond&,const MolAtom*), for a rigid group. The atom is
+      /// null when atoms are only removed.
       void BeforeAtomChange(const RigidGroup &part,const MolAtom *pAtom);
-      //@}
 
       std::list<StretchModeBondLength>& GetStretchModeBondLengthList();
       std::list<StretchModeBondAngle>& GetStretchModeBondAngleList();
