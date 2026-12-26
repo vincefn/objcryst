@@ -161,6 +161,7 @@ class MolAtom : public IntrusiveBase, public MoleculePart
       virtual ~MolAtom();
       /// Copy an atom. The copy knows the same molecule, but is not in its list of atoms.
       MolAtom(const MolAtom&);
+      /// Not assignable, this is not needed
       MolAtom& operator=(const MolAtom&) = delete;
       void SetName(const string &name);
       const string& GetName()const;
