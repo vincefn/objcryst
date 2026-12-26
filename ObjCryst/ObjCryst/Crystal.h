@@ -131,7 +131,12 @@ class Crystal:public UnitCell
       *
       */
       void AddScatterer(Scatterer *scatt);
-      /// Detach the scatterer and release our reference. The legacy del flag is ignored.
+      /** Remove a scatterer, which is deleted if nothing else uses it.
+      *
+      * If it still exists, it can be added again to this or another crystal. Until then
+      * Scatterer::GetCrystal() still gives this crystal, as long as it exists.
+      * \param del: ignored, kept for compatibility.
+      */
       void RemoveScatterer(Scatterer *scatt, const bool del=true);
 
       /// Number of scatterers in the crystal
