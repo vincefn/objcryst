@@ -171,12 +171,11 @@ void TestCrystalRetainedScatterer()
    Check(o3->GetScatteringPower().GetSymbol()=="O", "Atom keeps power after external ref release");
 }
 
-void TestCrystalConnectAtomsRetained(bool legacyFlag)
+void TestCrystalConnectAtomsRetained()
 {
    using namespace ObjCryst;
    auto spC=make_ref<ScatteringPowerAtom>("C","C");
    auto c=make_ref<Crystal>(10,10,10,"P1");
-   c->SetDeleteSubObjInDestructor(legacyFlag);
    c->AddScatteringPower(spC.get());
    ObjCryst::ref<Atom> atoms[] = {make_ref<Atom>(0.10,0.10,0.10,"C1",spC.get()),
                         make_ref<Atom>(0.25,0.10,0.10,"C2",spC.get()),
@@ -216,12 +215,54 @@ void TestCrystalXMLInputRetained()
    Check(restored->GetNbScatterer()==5,"Reload restores five atoms");
    Check(&restored->GetScatt("O3")!=old.get() && !old->HasCrystal(),"Old atom safely detached");
    Check(old->GetScatteringPower().GetSymbol()=="O","Old power retained by old atom");
-   ObjCryst::ref<ScatteringPower> reused(&restored->GetScatteringPower("O"));
-   restored->SetDeleteSubObjInDestructor(false);
+   // Everything must be read from the XML, even if the previous scattering power is equivalent
+   ObjCryst::ref<ScatteringPower> previous(&restored->GetScatteringPower("O"));
+   const float red=previous->GetColourRGB()[0];
+   const bool fixed=previous->GetPar("Biso").IsFixed();
+   previous->SetColour(red>0.5f ? 0.f : 1.f,0.f,0.f);
+   previous->GetPar("Biso").SetIsFixed(!fixed);
    reload();
-   Check(&restored->GetScatteringPower("O")==reused.get(),"Legacy reuse switch preserves equivalent power identity");
+   const ScatteringPower &reloaded=restored->GetScatteringPower("O");
+   Check(&reloaded!=previous.get(),"Reload replaces the scattering powers");
+   CheckNearAbs(reloaded.GetColourRGB()[0],red,1e-3,"Reload restores the colour");
+   Check(reloaded.GetPar("Biso").IsFixed()==fixed,"Reload restores the fixed flag");
    restored.reset();
-   Check(old->GetScatteringPower().GetSymbol()=="O" && reused->GetSymbol()=="O","Both old and reused powers survive root deletion");
+   Check(old->GetScatteringPower().GetSymbol()=="O" && previous->GetSymbol()=="O","Previous scattering powers survive root deletion");
+}
+
+void TestWeakRef()
+{
+   using namespace ObjCryst;
+   weak_ref<Crystal> none;
+   Check(!none && none.get()==nullptr,"A default weak reference is null");
+   auto c=make_ref<Crystal>(10,10,10,"P1");
+   weak_ref<Crystal> w=c->GetWeakRef(), w2=w;
+   Check(w && w.get()==c.get() && w2.get()==c.get(),"A weak reference gives the object");
+   Check(c->ref_count()==1,"A weak reference does not keep the object alive");
+   w2.reset();
+   Check(!w2 && w,"reset() only changes one weak reference");
+   {
+      const Crystal copy(*c);
+      Check(w.get()==c.get(),"A copy of the object does not change the weak reference");
+   }
+   Check(w.get()==c.get(),"The deletion of a copy does not change the weak reference");
+   c.reset();
+   Check(!w && w.get()==nullptr,"A weak reference is null after the deletion");
+   {
+      Crystal local;
+      w=local.GetWeakRef();
+      Check(w.get()==&local,"Weak reference to a Crystal on the stack");
+   }
+   Check(!w,"The weak reference to a Crystal on the stack expires");
+   WeakRefSource source;
+   int value=1;
+   weak_ref<int> i(value,source);
+   WeakRefSource copy(source);
+   copy=source;
+   copy.Expire();
+   Check(i.get()==&value,"The copy of a source is independent");
+   source.Expire();
+   Check(!i && !weak_ref<int>(value,source),"Expire() makes all weak references null");
 }
 
 void TestCrystalContext()
@@ -335,9 +376,9 @@ int main(int argc, char* argv[])
    else if(testName == "crystal-scatterer-management") TestCrystalScattererManagement();
    else if(testName == "unitcell-geometry") TestUnitCellGeometry();
    else if(testName == "owning-registry") TestOwningObjRegistry();
+   else if(testName == "weak-ref") TestWeakRef();
    else if(testName == "crystal-retained-scatterer") TestCrystalRetainedScatterer();
-   else if(testName == "crystal-connectatoms-retained") TestCrystalConnectAtomsRetained(true);
-   else if(testName == "crystal-connectatoms-legacy-flag") TestCrystalConnectAtomsRetained(false);
+   else if(testName == "crystal-connectatoms-retained") TestCrystalConnectAtomsRetained();
    else if(testName == "crystal-xmlinput-retained") TestCrystalXMLInputRetained();
    else if(testName == "crystal-context") TestCrystalContext();
    else if(testName == "crystal-parameter-teardown") TestCrystalParameterTeardown();

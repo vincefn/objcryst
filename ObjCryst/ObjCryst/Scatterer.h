@@ -19,7 +19,6 @@
 #ifndef _OBJCRYST_SCATTERER_H_
 #define _OBJCRYST_SCATTERER_H_
 
-#include <memory>
 
 #include "ObjCryst/CrystVector/CrystVector.h"
 
@@ -306,15 +305,13 @@ class Scatterer:virtual public RefinableObj
       mutable RefinableObjClock mClockScattCompList;
    private:
       friend class Crystal;
-      /// The crystal in which the Scatterer is. Use GetCrystal() to access it safely.
+      /// The crystal in which the Scatterer is, null if there is none or if it was deleted.
       /// This is needed so that we can know which scattering powers are available
       /// in the crystal, and also to convert fractionnal to orthonormal
       /// coordinates (for some scatterers only).
       /// It cannot be const since some scatterers may want to modify
       /// the list of scattering powers of the crystal...
-      Crystal *mpCryst;
-      /// Expires when the crystal is deleted, so that mpCryst is not used after that.
-      std::weak_ptr<const int> mCrystalLifetime;
+      weak_ref<Crystal> mCrystal;
       /// True if this was added to the crystal (Crystal::AddScatterer()), false if the crystal
       /// was only given for reference, e.g. in the constructor or by a copy.
       bool mAttachedToCrystal = false;
