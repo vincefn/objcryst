@@ -1,12 +1,17 @@
 // Extended unit tests for OptimizationObj / MonteCarloObj and LSQNumObj,
 // including their RefinablePar/RefinableObj foundations.
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "ObjCryst/ObjCryst/Atom.h"
+#include "ObjCryst/ObjCryst/Indexing.h"
+#include "ObjCryst/ObjCryst/Molecule.h"
 #include "ObjCryst/ObjCryst/PowderPattern.h"
+#include "ObjCryst/ObjCryst/ZScatterer.h"
 #include "ObjCryst/RefinableObj/GlobalOptimObj.h"
 #include "ObjCryst/RefinableObj/LSQNumObj.h"
 #include "ObjCryst/RefinableObj/RefinableObj.h"
@@ -183,8 +188,9 @@ void TestRefinableObj()
 void TestOptimizationObj()
 {
    using namespace ObjCryst;
-   RefinableObj obj;
    REAL a = 0.1;
+   const auto objOwner = make_ref<RefinableObj>();
+   RefinableObj& obj = *objOwner;
    obj.AddPar(new RefinablePar("a", &a, -1, 1, gpRefParTypeObjCryst));
    MonteCarloObj mc;
    mc.AddRefinableObj(obj);
@@ -197,8 +203,9 @@ void TestOptimizationObj()
 void TestOptimizationObjLimitsAndOptions()
 {
    using namespace ObjCryst;
-   RefinableObj obj;
    REAL a = 0.1;
+   const auto objOwner = make_ref<RefinableObj>();
+   RefinableObj& obj = *objOwner;
    obj.AddPar(new RefinablePar("a", &a, -1, 1, gpRefParTypeObjCryst));
    MonteCarloObj mc;
    mc.AddRefinableObj(obj);
@@ -212,7 +219,8 @@ void TestOptimizationObjLimitsAndOptions()
 void TestLsqNumObj()
 {
    using namespace ObjCryst;
-   PowderPattern p;
+   const auto pOwner = make_ref<PowderPattern>();
+   PowderPattern& p = *pOwner;
    p.SetRadiationType(RAD_XRAY);
    p.SetWavelength("CuA1");
    p.SetPowderPatternPar(5 * DEG2RAD, 0.05 * DEG2RAD, 1000);
@@ -238,7 +246,8 @@ void TestLsqNumObj()
 void TestLsqNumObjResidualStatistics()
 {
    using namespace ObjCryst;
-   PowderPattern p;
+   const auto pOwner = make_ref<PowderPattern>();
+   PowderPattern& p = *pOwner;
    p.SetRadiationType(RAD_XRAY);
    p.SetWavelength("CuA1");
    p.SetPowderPatternPar(5 * DEG2RAD, 0.05 * DEG2RAD, 200);
@@ -281,7 +290,8 @@ void TestLsqNumObjThresholdMagnitude()
 {
    using namespace ObjCryst;
 
-   OvershootingLsqModel chiSqModel;
+   const auto chiSqModelOwner = make_ref<OvershootingLsqModel>();
+   OvershootingLsqModel& chiSqModel = *chiSqModelOwner;
    LSQNumObj chiSqLsq("lsq-chi-square-threshold-test");
    chiSqLsq.SetRefinedObj(chiSqModel, 0, true, false);
    chiSqLsq.Refine(-2, false, true, true, 0.01, -1);
@@ -292,7 +302,8 @@ void TestLsqNumObjThresholdMagnitude()
    Check(chiSqHistory.size() == 2,
          "A large Chi^2 increase must not satisfy the small-change threshold");
 
-   OvershootingLsqModel rwpModel;
+   const auto rwpModelOwner = make_ref<OvershootingLsqModel>();
+   OvershootingLsqModel& rwpModel = *rwpModelOwner;
    LSQNumObj rwpLsq("lsq-rwp-threshold-test");
    rwpLsq.SetRefinedObj(rwpModel, 0, true, false);
    rwpLsq.Refine(-2, false, true, true, -1, 0.1);
@@ -312,7 +323,8 @@ void TestLsqNumObjStartsWithinLimits()
    // and the parameter gets fixed automatically.
    using namespace ObjCryst;
 
-   LinearLsqModel model;
+   const auto modelOwner = make_ref<LinearLsqModel>();
+   LinearLsqModel& model = *modelOwner;
    RefinablePar &x = model.GetPar("x");
    x.SetIsFixed(false);
    // SetValue clamps to the limits, so set the value while they are disabled
@@ -335,7 +347,8 @@ void TestLsqNumObjFixSingularMiddlePar()
    // parameter q) must keep their own derivatives.
    using namespace ObjCryst;
 
-   SingularMiddleParLsqModel model;
+   const auto modelOwner = make_ref<SingularMiddleParLsqModel>();
+   SingularMiddleParLsqModel& model = *modelOwner;
    model.UnFixAllPar();
 
    LSQNumObj lsq("lsq-fix-singular-middle-par");
@@ -353,7 +366,8 @@ void TestLsqNumObjFixSingularParOneLeft()
    // parameter must still be refined.
    using namespace ObjCryst;
 
-   SingularMiddleParLsqModel model;
+   const auto modelOwner = make_ref<SingularMiddleParLsqModel>();
+   SingularMiddleParLsqModel& model = *modelOwner;
    model.UnFixAllPar();
    model.GetPar("q").SetIsFixed(true);
 
@@ -422,7 +436,8 @@ void TestLsqNumObjPreservesOriginalParameterNames()
    c2.AddScatteringPower(sr);
    c2.AddScatterer(new Atom(0., 0., 0., "Sr1", sr, 1.));
 
-   PowderPattern p;
+   const auto pOwner = make_ref<PowderPattern>();
+   PowderPattern& p = *pOwner;
    p.SetRadiationType(RAD_XRAY);
    p.SetWavelength("CuA1");
    p.SetPowderPatternPar(5 * DEG2RAD, 0.05 * DEG2RAD, 400);
@@ -473,6 +488,231 @@ void TestLsqNumObjPreservesOriginalParameterNames()
             "Crystal2 parameter name changed after LSQ SetRefinedObj/PrepareRefParList");
 }
 
+/// PbSO4 pattern with a background and a crystalline phase, which holds the only reference to its Crystal
+ObjCryst::ref<ObjCryst::PowderPattern> MakePbso4Pattern()
+{
+   using namespace ObjCryst;
+   const auto pattern = make_ref<PowderPattern>();
+   pattern->SetRadiationType(RAD_XRAY);
+   pattern->SetWavelength("CuA1");
+   pattern->SetPowderPatternPar(10 * DEG2RAD, 0.1 * DEG2RAD, 500);
+   CrystVector_REAL obs(500);
+   for(long i = 0; i < 500; ++i) obs(i) = 100 + (i * 37) % 50;
+   pattern->SetPowderPatternObs(obs);
+   pattern->SetSigmaToSqrtIobs();
+   pattern->SetWeightToInvSigmaSq();
+   auto* background = new PowderPatternBackground;
+   pattern->AddPowderPatternComponent(*background);
+   CrystVector_REAL x(3), y(3);
+   for(long i = 0; i < 3; ++i) {x(i) = (10 + 25 * i) * DEG2RAD; y(i) = 100;}
+   background->SetInterpPoints(x, y);
+   auto* phase = new PowderPatternDiffraction;
+   pattern->AddPowderPatternComponent(*phase);
+   phase->SetCrystal(*MakePbso4Crystal());
+   pattern->SetMaxSinThetaOvLambda(0.2);
+   pattern->Prepare();
+   return pattern;
+}
+
+template<class F> bool Rejects(F function)
+{
+   try { function(); }
+   catch(const ObjCryst::ObjCrystException&) { return true; }
+   return false;
+}
+
+void TestOptimizationObjKeepsObjects()
+{
+   using namespace ObjCryst;
+   const long nbObj = gRefinableObjRegistry.GetNb();
+   {
+      MonteCarloObj mc;
+      {
+         const auto pattern = MakePbso4Pattern();
+         auto& crystal = dynamic_cast<PowderPatternDiffraction&>(pattern->GetPowderPatternComponent(1)).GetCrystal();
+         mc.AddRefinableObj(*pattern);
+         mc.AddRefinableObj(crystal);
+         mc.AddRefinableObj(*pattern);
+         Check(mc.GetRefinedObjList().GetNb() == 2, "Adding an object twice should do nothing");
+      }
+      // The optimizer has the only references left
+      const MonteCarloObj copy(mc);
+      Check(copy.GetRefinedObjList().GetNb() == 2, "A copy should refine the same objects");
+      Check(&copy.GetRefinedObjList().GetObj(0) == &mc.GetRefinedObjList().GetObj(0), "A copy should not duplicate objects");
+      mc.FixAllPar();
+      mc.SetParIsFixed(gpRefParTypeScattTransl, false);
+      mc.GetOption("Automatic Least Squares Refinement").SetChoice(1);
+      long nbTrial = 200;
+      mc.Optimize(nbTrial, true, 0);
+      Check(std::isfinite(mc.GetLogLikelihood()), "Optimizer should be usable once the owner is gone");
+      Check(mc.GetNbParamSet() > 0, "Optimization should save its best configuration");
+      mc.RestoreParamSet(0);
+      Check(gRefinableObjRegistry.GetNb() > nbObj, "Optimizer should keep its objects alive");
+   }
+   Check(gRefinableObjRegistry.GetNb() == nbObj, "Objects should be released with the last optimizer");
+}
+
+void TestOptimizationObjRemovedSubObject()
+{
+   using namespace ObjCryst;
+   const auto pattern = MakePbso4Pattern();
+   const auto crystal = MakePbso4Crystal();
+   MonteCarloObj mc;
+   mc.AddRefinableObj(*pattern);
+   mc.AddRefinableObj(*crystal);
+   mc.GetFullRefinableObj(true);
+   mc.GetLogLikelihood();
+   const long nbObj = gRefinableObjRegistry.GetNb();
+   const long nbPar = mc.GetFullRefinableObj().GetNbPar();
+
+   crystal->RemoveScatterer(&crystal->GetScatt("O3"));
+   Check(gRefinableObjRegistry.GetNb() == nbObj, "Optimizer should keep a removed atom until its next use");
+   Check(std::isfinite(mc.GetLogLikelihood()), "Removing an atom should not break the optimizer");
+   Check(gRefinableObjRegistry.GetNb() == nbObj - 1, "Removed atom should be released by the next use");
+   Check(mc.GetMainTracker().GetTrackerList().empty(), "Trackers of removed objects should be deleted");
+   Check(mc.GetFullRefinableObj().GetNbPar() < nbPar, "Parameters of a removed atom should be forgotten");
+   Check(!mc.GetMainTracker().GetTrackerList().empty(), "Trackers should be created again");
+
+   // The phase has the last reference to its Crystal
+   const long nbBefore = gRefinableObjRegistry.GetNb();
+   pattern->RemovePowderPatternComponent(1);
+   mc.SetParIsFixed(gpRefParTypeScattTransl, true);
+   Check(gRefinableObjRegistry.GetNb() < nbBefore - 5, "Removed phase and its Crystal should be released");
+   mc.UnFixAllPar();
+   long nbTrial = 100;
+   mc.Optimize(nbTrial, true, 0);
+   Check(std::isfinite(mc.GetLogLikelihood()), "Optimization should run without the removed objects");
+}
+
+void TestOptimizersRejectUnownedObjects()
+{
+   using namespace ObjCryst;
+   LinearLsqModel local;
+   MonteCarloObj mc;
+   LSQNumObj lsq;
+   Check(Rejects([&]{mc.AddRefinableObj(local);}), "Optimizer should reject an object on the stack");
+   Check(Rejects([&]{lsq.SetRefinedObj(local);}), "Least squares should reject an object on the stack");
+   Check(mc.GetRefinedObjList().GetNb() == 0 && lsq.GetRefinedObjMap().empty(), "Rejected objects should not be listed");
+   Check(local.ref_count() == 0, "Rejected objects should not be retained");
+
+   // A failure must not change the current list
+   const auto model = make_ref<LinearLsqModel>();
+   lsq.SetRefinedObj(*model);
+   Check(Rejects([&]{lsq.SetRefinedObj(local);}), "Least squares should reject an object on the stack");
+   Check(lsq.GetRefinedObjMap().count(model.get()) == 1, "A rejected object should not replace the current one");
+}
+
+void TestLsqNumObjKeepsObjects()
+{
+   using namespace ObjCryst;
+   static_assert(!std::is_copy_constructible<LSQNumObj>::value, "Two LSQNumObj cannot share a compiled list");
+   const long nbObj = gRefinableObjRegistry.GetNb();
+   {
+      LSQNumObj lsq;
+      const long nbEmpty = gRefinableObjRegistry.GetNb();
+      lsq.SetRefinedObj(*MakePbso4Pattern(), 0, true, true);
+      // Least squares have the only reference left
+      Check(gRefinableObjRegistry.GetNb() > nbEmpty + 5, "Least squares should keep the objects alive");
+      lsq.PrepareRefParList(false);
+      lsq.SetParIsFixed(gpRefParTypeObjCryst, true);
+      lsq.SetParIsFixed(gpRefParTypeScattDataBackground, false);
+      lsq.Refine(2, true, true);
+      Check(!lsq.GetVarianceCovarianceMap().empty(), "Refinement should give the covariances");
+      for(const auto& pos : lsq.GetVarianceCovarianceMap()) Check(!pos.first.first->GetName().empty(), "Covariance of a deleted parameter");
+
+      // A sub-object removed from its parent is still refined
+      PowderPattern* pattern = nullptr;
+      RefinableObj* phase = nullptr;
+      for(const auto& pos : lsq.GetRefinedObjMap())
+      {
+         if(pos.first->GetClassName() == "PowderPattern") pattern = dynamic_cast<PowderPattern*>(pos.first);
+         if(pos.first->GetClassName() == "PowderPatternDiffraction") phase = pos.first;
+      }
+      Check(pattern != nullptr && phase != nullptr, "Sub-objects should be listed");
+      lsq.SetLSQFuncIndex(*pattern, 1);
+      Check(lsq.GetRefinedObjMap().at(pattern) == 1, "LSQ function was not changed");
+      pattern->RemovePowderPatternComponent(1);
+      lsq.PrepareRefParList(true);
+      Check(lsq.GetVarianceCovarianceMap().empty(), "Covariances should not outlive their parameters");
+      Check(phase->GetClassName() == "PowderPatternDiffraction", "Listed object should stay alive");
+      Check(Rejects([&]{lsq.Refine(1, true, true);}), "Refining a phase without its pattern should give an exception");
+
+      const auto model = make_ref<LinearLsqModel>();
+      model->UnFixAllPar();
+      Check(Rejects([&]{lsq.SetLSQFuncIndex(*model, 1);}), "LSQ function of an object which is not refined");
+      lsq.SetRefinedObj(*model);
+      Check(gRefinableObjRegistry.GetNb() == nbEmpty + 1, "Replaced objects should be released");
+      Check(model->ref_count() == 2, "Least squares should share the ownership of the new object");
+      // The compiled list must not use the parameters of the previous objects
+      lsq.Refine(3, false, true);
+      CheckNearAbs(model->GetPar("x").GetValue(), 0.5, 1e-4, "New object should be refined");
+   }
+   Check(gRefinableObjRegistry.GetNb() == nbObj, "Objects should be released with the LSQNumObj");
+}
+
+void TestSelfRefinedObjects()
+{
+   // These refine themselves or a local object: this must not keep them alive
+   using namespace ObjCryst;
+   const long nbObj = gRefinableObjRegistry.GetNb();
+   {
+      const auto crystal = make_ref<Crystal>(10, 10, 10, "P1");
+      auto* power = new ScatteringPowerAtom("C", "C");
+      crystal->AddScatteringPower(power);
+
+      auto* molecule = new Molecule(*crystal, "molecule");
+      crystal->AddScatterer(molecule);
+      for(int i = 0; i < 4; ++i) molecule->AddAtom(1.4 * i, i % 2, 0, power, "C" + std::to_string(i));
+      for(int i = 0; i < 3; ++i) molecule->AddBond(molecule->GetAtom(i), molecule->GetAtom(i + 1), 1.4, 0.01, 0.02);
+      const auto nbMolecule = molecule->ref_count();
+      molecule->OptimizeConformation(500, 0);
+      Check(molecule->ref_count() == nbMolecule, "Molecule should not be retained by its own optimization");
+
+      auto* z = new ZScatterer("Z", *crystal);
+      crystal->AddScatterer(z);
+      for(int i = 0; i < 12; ++i)
+         z->AddAtom("Z" + std::to_string(i), power, i > 0 ? i - 1 : 0, 1.4, i > 1 ? i - 2 : 0, 1.9, i > 2 ? i - 3 : 0, 1., 1);
+      z->UnFixAllPar();
+      const auto nbZ = z->ref_count();
+      // 2% of these use the optimizer of the ZScatterer, for 10 atoms or more
+      z->BeginOptimization();
+      for(int i = 0; i < 1000; ++i)
+      {
+         z->BeginGlobalOptRandomMove();
+         z->GlobalOptRandomMove(1, gpRefParTypeScattConform);
+      }
+      z->EndOptimization();
+      {
+         MonteCarloObj mc;
+         mc.AddRefinableObj(*crystal);
+         long nbTrial = 200;
+         mc.Optimize(nbTrial, true, 0);
+         Check(z->ref_count() > nbZ, "ZScatterer should be retained by the optimizer of its Crystal");
+      }
+      Check(z->ref_count() == nbZ, "ZScatterer should not be retained by its own optimizer");
+
+      const auto pattern = MakePbso4Pattern();
+      auto& background = dynamic_cast<PowderPatternBackground&>(pattern->GetPowderPatternComponent(0));
+      background.UnFixAllPar();
+      const auto nbBackground = background.ref_count();
+      background.OptimizeBayesianBackground();
+      Check(background.ref_count() == nbBackground, "Background should not be retained by its own optimization");
+   }
+   {
+      std::srand(1);// Optimizers use the time as a seed, and the simulated peak widths are random
+      PeakList peaks;
+      const float volume = peaks.Simulate(0, 7, 7, 10, 90, 90, 90, true, 20, 0, 1e-3f, 0, false, true);
+      const auto explorer = make_ref<CellExplorer>(peaks, TETRAGONAL, 0);
+      explorer->SetD2Error(0);
+      explorer->SetLengthMinMax(5, 12);
+      explorer->SetVolumeMinMax(volume * 0.7f, volume * 1.3f);
+      explorer->DicVol(10, 3, 50, 3);
+      Check(!explorer->GetSolutions().empty(), "CellExplorer should find and refine a solution");
+      Check(explorer->ref_count() == 1, "CellExplorer should not be retained by its own least squares");
+   }
+   Check(gRefinableObjRegistry.GetNb() == nbObj, "An object which refines itself was not released");
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -489,6 +729,11 @@ int main(int argc, char* argv[])
    else if(testName == "refinableobj") TestRefinableObj();
    else if(testName == "optimizationobj") TestOptimizationObj();
    else if(testName == "optimizationobj-limits-options") TestOptimizationObjLimitsAndOptions();
+   else if(testName == "optimizationobj-keeps-objects") TestOptimizationObjKeepsObjects();
+   else if(testName == "optimizationobj-removed-subobject") TestOptimizationObjRemovedSubObject();
+   else if(testName == "optimizers-reject-unowned") TestOptimizersRejectUnownedObjects();
+   else if(testName == "lsqnumobj-keeps-objects") TestLsqNumObjKeepsObjects();
+   else if(testName == "self-refined-objects") TestSelfRefinedObjects();
    else if(testName == "lsqnumobj") TestLsqNumObj();
    else if(testName == "lsqnumobj-residual-statistics") TestLsqNumObjResidualStatistics();
    else if(testName == "lsqnumobj-threshold-magnitude") TestLsqNumObjThresholdMagnitude();

@@ -842,14 +842,43 @@ void RecursiveMapFunc(RefinableObj &obj,map<RefinableObj*,unsigned int> &themap,
 }
 
 void LSQNumObj::SetRefinedObj(RefinableObj &obj, const unsigned int LSQFuncIndex, const bool init, const bool recursive)
-
 {
-   if(init)
-   {
-      mvRefinedObjMap.clear();
+   if(!obj.has_owner())
+      throw ObjCrystException("LSQNumObj::SetRefinedObj(): the "+obj.GetClassName()
+                              +" must be owned by a ref, e.g. use make_ref<"+obj.GetClassName()+">()");
+   this->ListRefinedObj(obj,LSQFuncIndex,init,recursive,false);
+}
+
+void LSQNumObj::BorrowRefinedObj(RefinableObj &obj, const unsigned int LSQFuncIndex, const bool init, const bool recursive)
+{
+   this->ListRefinedObj(obj,LSQFuncIndex,init,recursive,true);
+}
+
+void LSQNumObj::ListRefinedObj(RefinableObj &obj, const unsigned int LSQFuncIndex, const bool init,
+                               const bool recursive, const bool borrow)
+{
+   map<RefinableObj*,unsigned int> refined;
+   if(init) mvBorrowedObj.clear();
+   else refined=mvRefinedObjMap;
+   if(borrow) mvBorrowedObj.insert(&obj);
+   if(recursive) RecursiveMapFunc(obj,refined,LSQFuncIndex);
+   else refined[&obj]=LSQFuncIndex;
+
+   std::vector<ref<RefinableObj> > owner;
+   for(const auto &pos : refined)
+      if(pos.first->has_owner() && (mvBorrowedObj.count(pos.first)==0)) owner.emplace_back(pos.first);
+
+   bool removed=false;
+   for(const auto &pos : mvRefinedObjMap) removed = removed || (refined.count(pos.first)==0);
+   mvRefinedObjMap.swap(refined);
+   if(removed)
+   {// The compiled list uses parameters of the removed objects
+      mRefParList->ResetParList();
+      mvVarCovar.clear();
+      mLSQ_FullDeriv.clear();
+      mvRefinedObjLSQSize.clear();
    }
-   if(recursive) RecursiveMapFunc(obj,mvRefinedObjMap,LSQFuncIndex);
-   else mvRefinedObjMap[&obj]=LSQFuncIndex;
+   mvRefinedObjOwner.swap(owner);// The previous objects are released last
 }
 
 //ObjRegistry<RefinableObj> &LSQNumObj::GetRefinedObjList(){return mRecursiveRefinedObjList;}
@@ -859,9 +888,12 @@ const map<RefinableObj*,unsigned int>& LSQNumObj::GetRefinedObjMap() const
    return mvRefinedObjMap;
 }
 
-map<RefinableObj*,unsigned int>& LSQNumObj::GetRefinedObjMap()
+void LSQNumObj::SetLSQFuncIndex(const RefinableObj &obj, const unsigned int LSQFuncIndex)
 {
-   return mvRefinedObjMap;
+   const auto pos=mvRefinedObjMap.find(const_cast<RefinableObj*>(&obj));
+   if(pos==mvRefinedObjMap.end())
+      throw ObjCrystException("LSQNumObj::SetLSQFuncIndex(): this object is not refined:"+obj.GetName());
+   pos->second=LSQFuncIndex;
 }
 
 
@@ -938,6 +970,9 @@ void LSQNumObj::PrepareRefParList(const bool copy_param)
 void LSQNumObj::PrepareRefParList(const bool copy_param,const bool verbose)
 {
    mRefParList->ResetParList();
+   // These use the previous parameters
+   mvVarCovar.clear();
+   mLSQ_FullDeriv.clear();
    for(map<RefinableObj*,unsigned int>::iterator pos=mvRefinedObjMap.begin();pos!=mvRefinedObjMap.end();++pos)
    {
       VFN_DEBUG_MESSAGE("LSQNumObj::PrepareRefParList():"<<pos->first->GetName(),4);

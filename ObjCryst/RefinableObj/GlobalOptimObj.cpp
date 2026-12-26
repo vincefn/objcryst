@@ -246,6 +246,8 @@ REAL OptimizationObj::GetLogLikelihood() const
 {
    TAU_PROFILE("OptimizationObj::GetLogLikelihood()","void ()",TAU_DEFAULT);
    REAL cost =0.;
+   // The list was prepared before an optimization, and must not change during it
+   if(!mIsOptimizing) this->BuildRecursiveRefObjList();
    for(int i=0;i<mRecursiveRefinedObjList.GetNb();i++)
    {
       const REAL tmp=mRecursiveRefinedObjList.GetObj(i).GetLogLikelihood();
@@ -282,11 +284,30 @@ void OptimizationObj::DisplayReport()
 void OptimizationObj::AddRefinableObj(RefinableObj &obj)
 {
    VFN_DEBUG_MESSAGE("OptimizationObj::AddRefinableObj():"<<obj.GetName(),5)
+   if(!obj.has_owner())
+      throw ObjCrystException("OptimizationObj::AddRefinableObj(): the "+obj.GetClassName()
+                              +" must be owned by a ref, e.g. use make_ref<"+obj.GetClassName()+">()");
+   this->RegisterRefinedObj(obj);
+}
+
+void OptimizationObj::BorrowRefinableObj(RefinableObj &obj)
+{
+   if(mRefinedObjList.Find(obj)>=0) return;
+   mvBorrowedObj.insert(&obj);
+   this->RegisterRefinedObj(obj);
+}
+
+bool OptimizationObj::IsBorrowed(const RefinableObj &obj) const {return mvBorrowedObj.count(&obj)>0;}
+
+void OptimizationObj::RegisterRefinedObj(RefinableObj &obj)
+{
+   if(mRefinedObjList.Find(obj)>=0) return;
    //in case some object has been modified, to avoid rebuilding the entire list
       this->BuildRecursiveRefObjList();
 
    mRefinedObjList.Register(obj);
    RefObjRegisterRecursive(obj,mRecursiveRefinedObjList);
+   this->HoldRefinedObj();
    #ifdef __WX__CRYST__
    if(0!=this->WXGet()) this->WXGet()->AddRefinedObject(obj);
    #endif
@@ -521,6 +542,17 @@ void OptimizationObj::InitOptions()
    VFN_DEBUG_MESSAGE("OptimizationObj::InitOptions():End",5)
 }
 
+namespace
+{
+/// Remove the entries of objects which are no longer refined
+template<class T> void EraseRemovedObj(map<const RefinableObj*,T> &m, const ObjRegistry<RefinableObj> &reg)
+{
+   for(auto pos=m.begin();pos!=m.end();)
+      if(reg.Find(pos->first)<0) pos=m.erase(pos);
+      else ++pos;
+}
+}
+
 void OptimizationObj::UpdateDisplay() const
 {
    Chronometer chrono;
@@ -529,7 +561,7 @@ void OptimizationObj::UpdateDisplay() const
    mMainTracker.UpdateDisplay();
 }
 
-void OptimizationObj::BuildRecursiveRefObjList()
+void OptimizationObj::BuildRecursiveRefObjList() const
 {
    // First check if anything has changed (ie if a sub-object has been
    // added or removed in the recursive refinable object list)
@@ -541,8 +573,24 @@ void OptimizationObj::BuildRecursiveRefObjList()
       mRecursiveRefinedObjList.DeRegisterAll();
       for(int i=0;i<mRefinedObjList.GetNb();i++)
          RefObjRegisterRecursive(mRefinedObjList.GetObj(i),mRecursiveRefinedObjList);
+      // These use the previous objects. The trackers are added again by PrepareRefParList()
+      mMainTracker.ClearTrackers();
+      EraseRemovedObj(mvObjWeight,mRecursiveRefinedObjList);
+      for(auto &context : mvContextObjStats) EraseRemovedObj(context.second,mRecursiveRefinedObjList);
+      this->HoldRefinedObj();
       VFN_DEBUG_EXIT("OptimizationObj::BuildRecursiveRefObjList()",5)
    }
+}
+
+void OptimizationObj::HoldRefinedObj() const
+{
+   std::vector<ref<RefinableObj> > owner;
+   for(int i=0;i<mRecursiveRefinedObjList.GetNb();i++)
+   {
+      RefinableObj &obj=mRecursiveRefinedObjList.GetObj(i);
+      if(obj.has_owner() && !this->IsBorrowed(obj)) owner.emplace_back(&obj);
+   }
+   mvRefinedObjOwner.swap(owner);// The previous objects are released last
 }
 
 void OptimizationObj::AddOption(RefObjOpt *opt)
@@ -2312,14 +2360,18 @@ void MonteCarloObj::InitOptions()
 
 void MonteCarloObj::InitLSQ(const bool useFullPowderPatternProfile)
 {
-   mLSQ.SetRefinedObj(mRecursiveRefinedObjList.GetObj(0),0,true,true);
-   for(unsigned int i=1;i<mRefinedObjList.GetNb();++i)
-      mLSQ.SetRefinedObj(mRefinedObjList.GetObj(i),0,false,true);
+   if(mRefinedObjList.GetNb()==0) throw ObjCrystException("MonteCarloObj::InitLSQ(): no object to refine");
+   for(int i=0;i<mRefinedObjList.GetNb();++i)
+   {
+      RefinableObj &obj=mRefinedObjList.GetObj(i);
+      if(this->IsBorrowed(obj)) mLSQ.BorrowRefinedObj(obj,0,i==0,true);
+      else mLSQ.SetRefinedObj(obj,0,i==0,true);
+   }
 
    if(!useFullPowderPatternProfile)
    {// Use LSQ function #1 for powder patterns (integrated patterns - faster !)
-      for(map<RefinableObj*,unsigned int>::iterator pos=mLSQ.GetRefinedObjMap().begin();pos!=mLSQ.GetRefinedObjMap().end();++pos)
-         if(pos->first->GetClassName()=="PowderPattern") pos->second=1;
+      for(const auto &refined : mLSQ.GetRefinedObjMap())
+         if(refined.first->GetClassName()=="PowderPattern") mLSQ.SetLSQFuncIndex(*refined.first,1);
    }
    // Only refine structural parameters (excepting parameters already fixed) and scale factor
    mLSQ.PrepareRefParList(true);

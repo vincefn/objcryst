@@ -28,9 +28,15 @@
 #include <string>
 #include <map>
 #include <list>
+#include <set>
+#include <vector>
 
 namespace ObjCryst
 {
+class CellExplorer;
+class MonteCarloObj;
+class PowderPatternBackground;
+
 /** \brief (Quick & dirty) Least-Squares Refinement Object with Numerical derivatives
 *
 * This is still highly experimental !
@@ -40,6 +46,8 @@ class LSQNumObj
    public:
       LSQNumObj(std::string objName="Unnamed LSQ object");
       ~LSQNumObj();
+      LSQNumObj(const LSQNumObj&) = delete;
+      LSQNumObj& operator=(const LSQNumObj&) = delete;
       /// Fix one parameter.
       ///
       /// LSQNumObj::PrepareRefParList() must be called first!
@@ -140,6 +148,10 @@ class LSQNumObj
       * the new object (and its sub-objects) is just added to the list.
       *
       * \param recursive: if false, only the supplied object is added, and not its sub-objects
+      *
+      * The listed objects are kept alive until they are replaced or the LSQNumObj is destroyed, so
+      * obj must be owned by a ref (see make_ref): an exception is thrown for an object on the stack.
+      * The list does not follow later changes: call this again after adding or removing sub-objects.
       */
       void SetRefinedObj(RefinableObj &obj, const unsigned int LSQFuncIndex=0, const bool init=true, const bool recursive=false);
       // Access to the full list of refined objects. The list is initially built
@@ -152,11 +164,8 @@ class LSQNumObj
       * object and the value is the LSQ function index for that object.
       */
       const std::map<RefinableObj*,unsigned int>& GetRefinedObjMap() const;
-      /** Get the map of refined objects - this is a recursive list of all the objects
-      * that are taken into account for the refinement. The key is a pointer to the
-      * object and the value is the LSQ function index for that object.
-      */
-      std::map<RefinableObj*,unsigned int>& GetRefinedObjMap();
+      /// Change the LSQ function used for one of the refined objects (or sub-objects)
+      void SetLSQFuncIndex(const RefinableObj &obj, const unsigned int LSQFuncIndex);
       /** Access to the RefinableObj which is the compilation of all parameters
       * from the object supplied for optimization and its sub-objects.
       *
@@ -221,9 +230,16 @@ class LSQNumObj
       void EndOptimization();
    protected:
    private:
-      // Refined object
-         /// The recursive list of all refined sub-objects
-         ObjRegistry<RefinableObj> mRecursiveRefinedObjList;
+      friend class CellExplorer;
+      friend class MonteCarloObj;
+      friend class PowderPatternBackground;
+      /** \internal Same as SetRefinedObj(), without keeping obj alive. This is only for an object
+      * which refines itself, or a local object: it must outlive this LSQNumObj.
+      */
+      void BorrowRefinedObj(RefinableObj &obj, const unsigned int LSQFuncIndex=0, const bool init=true, const bool recursive=false);
+      /// Change the list of refined objects
+      void ListRefinedObj(RefinableObj &obj, const unsigned int LSQFuncIndex, const bool init,
+                          const bool recursive, const bool borrow);
       /** The refinable par list used during refinement. It is only a compilation
       * of the parameters in RefinableObj and its sub-objects
       *
@@ -265,9 +281,14 @@ class LSQNumObj
       /** Map of the recursive list of the objects to be refined. The key is the pointer
       * to the object and the value the LSQ function index
       *
-      * Individual LSQ functions can be changed using GetRefinedObjMap().
+      * Individual LSQ functions can be changed using SetLSQFuncIndex().
       */
       std::map<RefinableObj*,unsigned int> mvRefinedObjMap;
+      /// Objects from BorrowRefinedObj()
+      std::set<const RefinableObj*> mvBorrowedObj;
+      /// Owns the objects of mvRefinedObjMap, except those borrowed, and those embedded in another
+      /// object of the map.
+      std::vector<ref<RefinableObj> > mvRefinedObjOwner;
       /// Size of each object LSQ data. This is initialized in LSQNumObj::GetLSQObs()
       mutable std::map<RefinableObj*,unsigned int> mvRefinedObjLSQSize;
 

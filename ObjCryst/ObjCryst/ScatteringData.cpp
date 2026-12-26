@@ -645,7 +645,7 @@ void ScatteringData::SetCrystal(Crystal &crystal)
    VFN_DEBUG_MESSAGE("ScatteringData::SetCrystal()",5)
    if(mpCrystal!=&crystal)
    {
-      if((crystal.ref_count()==0)&&(crystal.self_py()==nullptr))
+      if(!crystal.has_owner())
          throw ObjCrystException("ScatteringData::SetCrystal(): the Crystal must be owned by a ref, e.g. use make_ref<Crystal>()");
       ref<Crystal> next(&crystal);
       try

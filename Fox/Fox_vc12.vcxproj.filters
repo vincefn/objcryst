@@ -111,6 +111,9 @@
     <ClCompile Include="..\ObjCryst\RefinableObj\RefinableObj.cpp">
       <Filter>Source Files\RefinableObj</Filter>
     </ClCompile>
+    <ClCompile Include="..\ObjCryst\RefinableObj\IntrusiveRef.cpp">
+      <Filter>Source Files\RefinableObj</Filter>
+    </ClCompile>
     <ClCompile Include="..\ObjCryst\RefinableObj\Simplex.cpp">
       <Filter>Source Files\RefinableObj</Filter>
     </ClCompile>

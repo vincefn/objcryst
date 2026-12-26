@@ -50,7 +50,7 @@ SpeedTestReport SpeedTest(const unsigned int nbAtom, const int nbAtomType,const 
    }
    cryst.SetUseDynPopCorr(false);
 
-   RefinableObj *pData = NULL;
+   ref<RefinableObj> pData;
    switch(dataType)
    {
       case 0:
@@ -170,7 +170,6 @@ SpeedTestReport SpeedTest(const unsigned int nbAtom, const int nbAtomType,const 
                              *(50000000-nbTrial)/pGlobalOptObj->GetLastOptimElapsedTime()/1e6;
    report.mBogoSPS=(50000000-nbTrial)/pGlobalOptObj->GetLastOptimElapsedTime();
    delete pGlobalOptObj;
-   delete pData;
    return report;
 }
 }

@@ -4156,11 +4156,20 @@ void WXGLCrystalCanvas::OnUpdate(wxCommandEvent & WXUNUSED(event))
    VFN_DEBUG_EXIT("WXGLCrystalCanvas::OnUpdate()",4)
 }
 
+/// Get the diffraction data from a client of a Crystal, or null if it cannot be used for a Fourier map.
+/// A phase removed from its powder pattern can be kept alive, e.g. by an optimizer.
+static ScatteringData* GetFourierMapData(RefinableObj &client)
+{
+   const auto *phase=dynamic_cast<const PowderPatternDiffraction*>(&client);
+   if((phase!=nullptr) && !phase->HasParentPowderPattern()) return nullptr;
+   return dynamic_cast<ScatteringData*>(&client);
+}
+
 /// Is this one of the live diffraction data of the crystal ? The data may already be deleted, so it is not used.
 static bool IsClient(const Crystal &crystal, const ScatteringData *data)
 {
    for(auto *client : crystal.GetClientRegistry())
-      if(dynamic_cast<const ScatteringData*>(client)==data) return data!=nullptr;
+      if(GetFourierMapData(*client)==data) return data!=nullptr;
    return false;
 }
 
@@ -4228,7 +4237,7 @@ void WXGLCrystalCanvas::CrystUpdate()
    if(mpWXCrystal->GetCrystal().GetScatteringComponentList().GetNbComponent()>0)
       for(int i=0;i<mpWXCrystal->GetCrystal().GetClientRegistry().GetNb();++i)
       {
-         ScatteringData* data=dynamic_cast<ScatteringData *>(&(mpWXCrystal->GetCrystal().GetClientRegistry().GetObj(i)));
+         ScatteringData* data=GetFourierMapData(mpWXCrystal->GetCrystal().GetClientRegistry().GetObj(i));
 
          if(data!=0)
          {

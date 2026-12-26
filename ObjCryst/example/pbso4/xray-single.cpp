@@ -96,7 +96,8 @@ void testPbSO4()
 
 
    //Create Diffraction data object
-   DiffractionDataSingleCrystal data;
+   const auto dataOwner = make_ref<DiffractionDataSingleCrystal>();
+   DiffractionDataSingleCrystal& data = *dataOwner;
       data.SetWavelength("CuA1");
       cout << "Creating PBSO4 crystal..."<<endl;
       data.SetCrystal(cryst);

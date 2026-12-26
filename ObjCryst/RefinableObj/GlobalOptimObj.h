@@ -24,6 +24,8 @@
 #define _GLOBALOPTIMOBJ_H
 
 #include <map>
+#include <set>
+#include <vector>
 #include "ObjCryst/ObjCryst/General.h"
 
 namespace ObjCryst
@@ -32,6 +34,9 @@ class LoadedObjects;
 namespace detail { struct StagedRoot; }
    class OptimizationObj;
    class MonteCarloObj;
+   class Molecule;
+   class PowderPatternBackground;
+   class ZMoveMinimizer;
 }
 
 #include "ObjCryst/RefinableObj/RefinableObj.h"
@@ -172,7 +177,12 @@ class OptimizationObj
       /// Show report to the user during refinement. Used for GUI update.
       virtual void DisplayReport();
 
-      /// Add a refined object. All sub-objects are also added
+      /** Add a refined object. All sub-objects are also added.
+      *
+      * The optimizer keeps the object and its sub-objects alive, so the object must be owned by a
+      * ref (see make_ref): an exception is thrown for an object on the stack. A sub-object which
+      * is removed from its parent is released at the latest when the next optimization starts.
+      */
       void AddRefinableObj(RefinableObj &);
       /// Get the RefinableObj with all the parameters from all refined objects.
       /// If rebuild=true, prepare again the list of objects/parameters.
@@ -270,7 +280,7 @@ class OptimizationObj
       /// (Re)build OptimizationObj::mRecursiveRefinedObjList, if an
       /// object has been added or modified. If no object has been
       /// added and no sub-object has been added/removed, then nothing is done.
-      void BuildRecursiveRefObjList();
+      void BuildRecursiveRefObjList() const;
       /// \internal Add an option for this parameter
       void AddOption(RefObjOpt *opt);
       /// The refinable par list used during refinement. Only a condensed version
@@ -334,9 +344,8 @@ class OptimizationObj
       bool mStopAfterCycle;
 
       // Refined objects
-         /// The refined objects. This is mutable to allow a copy constructor for
-         /// the OptimizationObj, and because the objects are not owned
-         /// but rather referenced here.
+         /// The refined objects, which are kept alive by mvRefinedObjOwner.
+         /// This is mutable to allow a copy constructor for the OptimizationObj.
          mutable ObjRegistry<RefinableObj> mRefinedObjList;
          /// The refined objects, recursively including all sub-objects.
          /// This is mutable, since it is a function of mRefinedObjList only.
@@ -349,12 +358,31 @@ class OptimizationObj
          REAL mLastOptimTime;
       /// MainTracker object to track the evolution of cost functions, likelihood,
       /// and individual parameters.
-      MainTracker mMainTracker;
+      /// This is mutable, since the trackers are those of mRecursiveRefinedObjList.
+      mutable MainTracker mMainTracker;
       /// List of options for this object. Note that these are just references,
       /// to options allocated by the object, to have a simple global access to
       /// all options
       ObjRegistry<RefObjOpt> mOptionRegistry;
+      /// True if this object is refined without being kept alive, see BorrowRefinableObj()
+      bool IsBorrowed(const RefinableObj &obj) const;
    private:
+      friend class Molecule;
+      friend class PowderPatternBackground;
+      friend class ZMoveMinimizer;
+      /** \internal Same as AddRefinableObj(), without keeping the object alive. This is only for an
+      * object which optimizes itself, or a local object: it must outlive this optimizer.
+      */
+      void BorrowRefinableObj(RefinableObj &);
+      /// Add an object to the lists
+      void RegisterRefinedObj(RefinableObj &);
+      /// Keep alive all objects of mRecursiveRefinedObjList, and forget the previous ones
+      void HoldRefinedObj() const;
+      /// Objects from BorrowRefinableObj()
+      std::set<const RefinableObj*> mvBorrowedObj;
+      /// Owns the objects of mRecursiveRefinedObjList, except those borrowed, and those embedded
+      /// in another object of the list.
+      mutable std::vector<ref<RefinableObj> > mvRefinedObjOwner;
    #ifdef __WX__CRYST__
    public:
       /// Create a WXCrystObj for this object.
