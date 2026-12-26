@@ -570,8 +570,6 @@ class Crystal:public UnitCell
          CIF &cif, const bool verbose, const bool checkSymAsXYZ,
          const bool oneScatteringPowerPerElement, const bool connectAtoms,
          const std::vector<ref<RefinableObj>> &approvedRoots);
-      /// See GetWeakRef()
-      WeakRefSource mWeakRefSource;
    protected:
 
       /// Anti-bump parameters map

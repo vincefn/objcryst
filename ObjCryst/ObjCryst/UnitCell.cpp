@@ -80,7 +80,6 @@ mBMatrix(3,3),mOrthMatrix(3,3),mOrthMatrixInvert(3,3)
 UnitCell::~UnitCell()
 {
    mProfileContext.reset();
-   InvalidateOwnedParValues();
    VFN_DEBUG_ENTRY("UnitCell::~UnitCell()",5)
    VFN_DEBUG_EXIT("UnitCell::~UnitCell()",5)
 }

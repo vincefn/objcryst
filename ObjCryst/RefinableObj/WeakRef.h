@@ -71,6 +71,8 @@ template<class T> class weak_ref
        * The pointer should be used immediately and not stored, as it does not keep the object alive.
        */
       T* get() const noexcept {return mToken.expired() ? nullptr : mpObj;}
+      /// True if this is a reference to an object which was deleted. False for a null reference.
+      bool expired() const noexcept {return mpObj!=nullptr && mToken.expired();}
       /// True if the object still exists
       explicit operator bool() const noexcept {return this->get()!=nullptr;}
       /// Forget the object

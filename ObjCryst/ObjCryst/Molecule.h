@@ -27,7 +27,6 @@
 #include <map>
 #include <set>
 #include <list>
-#include <initializer_list>
 
 #include "ObjCryst/ObjCryst/General.h"
 #include "ObjCryst/ObjCryst/ScatteringPower.h"
@@ -622,9 +621,8 @@ class Quaternion
 * this will use the rotation and translation parameters
 * to generate the final atomic coordinates, and reset mQuat,mX,mY and mZ.
 *
-* This is used like a std::set<MolAtom*> which keeps its atoms alive. A group which is in a
-* Molecule can only have atoms of this molecule, and cannot be changed during an optimization:
-* the functions which change the list of atoms then throw an ObjCrystException.
+* This is used like a std::set<MolAtom*> which keeps its atoms alive. If it is in a
+* Molecule, all its atoms should be in this molecule. It should not be changed during an optimization.
 */
 class RigidGroup:public IntrusiveBase, public MoleculePart
 {
@@ -672,9 +670,6 @@ class RigidGroup:public IntrusiveBase, public MoleculePart
       /// Remove all atoms
       void clear();
    private:
-      /// Called before any change of the list of atoms
-      /// \param pAtom: the atom which will be added, null if there is none
-      void BeforeAtomChange(const MolAtom *pAtom=nullptr);
       /// The atoms, each with one reference held by this group
       AtomSet mAtoms;
    public:
@@ -1117,25 +1112,12 @@ class Molecule: public Scatterer
       /// List of dihedral angles, see GetAtomList()
       const std::vector<MolDihedralAngle*>& GetDihedralAngleList()const;
 
-      /** Called by a bond before one of its atoms changes.
-      *
-      * Nothing is done if it is not in this molecule, e.g. if it was removed. Otherwise
-      * this resets what was computed from the former atoms.
-      * \param part: the bond
-      * \param pAtom: the new atom
-      * \throws ObjCrystException during an optimization, or if the atom is not in this molecule.
-      */
-      void BeforeAtomChange(const MolBond &part,const MolAtom *pAtom);
-      /// Same as BeforeAtomChange(const MolBond&,const MolAtom*), for an angle
-      void BeforeAtomChange(const MolBondAngle &part,const MolAtom *pAtom);
-      /// Same as BeforeAtomChange(const MolBond&,const MolAtom*), for a dihedral angle
-      void BeforeAtomChange(const MolDihedralAngle &part,const MolAtom *pAtom);
-      /// Same as BeforeAtomChange(const MolBond&,const MolAtom*), for a rigid group. The atom is
-      /// null when atoms are only removed.
-      void BeforeAtomChange(const RigidGroup &part,const MolAtom *pAtom);
-
+      /// List of bond length modes. The lists of modes are built when an optimization begins: they are
+      /// out of date, and must not be used, once the atoms, restraints or rigid groups are changed.
       std::list<StretchModeBondLength>& GetStretchModeBondLengthList();
+      /// List of bond angle modes, see GetStretchModeBondLengthList()
       std::list<StretchModeBondAngle>& GetStretchModeBondAngleList();
+      /// List of torsion modes, see GetStretchModeBondLengthList()
       std::list<StretchModeTorsion>& GetStretchModeTorsionList();
 
       const std::list<StretchModeBondLength>& GetStretchModeBondLengthList()const;
@@ -1179,6 +1161,10 @@ class Molecule: public Scatterer
       RefinableObjClock& GetBondListClock();
       /// get the clock associated to the list of bonds
       const RefinableObjClock& GetBondListClock()const;
+      /// Get the clock associated to the list of bond angles
+      RefinableObjClock& GetBondAngleListClock();
+      /// Get the clock associated to the list of dihedral angles
+      RefinableObjClock& GetDihedralAngleListClock();
       /// Get the clock associated to the atomic positions
       RefinableObjClock& GetAtomPositionClock();
       /// Get the clock associated to the atomic positions
@@ -1320,17 +1306,19 @@ class Molecule: public Scatterer
       */
       mutable ScatteringComponentList mScattCompList;
    private:
-      /// Lets the parts of this molecule know when it is deleted
-      WeakRefSource mWeakRefSource;
       /// Remove the parameter of an atom or a rigid group.
       /// \param value: the coordinate to which the parameter gives access
       void RemoveChildPar(REAL *value);
-      /// \throws ObjCrystException if an atom is not in this molecule
-      void RequireMember(const MolAtom&) const;
-      /// Check that the atoms, restraints or rigid groups can be changed.
-      /// \param atoms: the atoms used by the new restraint or rigid group, null ones are ignored
-      /// \throws ObjCrystException during an optimization, or if an atom is not in this molecule.
-      void CheckEdit(std::initializer_list<const MolAtom*> atoms={}) const;
+      /// Atoms, restraints and rigid groups cannot be removed during an optimization, since the
+      /// random moves use them.
+      /// \throws ObjCrystException during an optimization
+      void CheckNotRefined() const;
+      /// True if the stretch modes are newer than the last change of the atoms, restraints,
+      /// rigid groups and scattering powers.
+      bool AreMovesUpToDate()const;
+      /// Build all the random moves (flip groups, stretch modes, MD groups), unless they are up to
+      /// date or the molecule is rigid.
+      void BuildMoves();
       /// Remove a bond, an angle or a dihedral angle from its list, and from the list of restraints
       /// \param list: the list, e.g. mvpBond
       /// \param part: the restraint to remove
@@ -1339,12 +1327,6 @@ class Molecule: public Scatterer
       /// \return the next position in the list
       template<class T> typename vector<T*>::const_iterator RemovePart
          (detail::MoleculePointerList<T> &list,const T &part,RefinableObjClock &clock);
-      /// Reset all which was computed from the atoms and bonds: connectivity table, rings, and
-      /// everything in InvalidateMotionCaches().
-      void InvalidateTopologyCaches();
-      /// Reset the possible moves (rotor and flip groups, stretch modes, MD groups) and the
-      /// Z-matrix. Used alone when only an angle, a dihedral angle or a rigid group changes.
-      void InvalidateMotionCaches();
       /** The list of atoms
       *
       */
@@ -1367,11 +1349,6 @@ class Molecule: public Scatterer
       */
       detail::MoleculePointerList<RigidGroup> mvRigidGroup;
    public:
-      /** List of Bonds for each atom.
-      *
-      * This duplicates the information in Molecule::mvBond
-      */
-      map<MolAtom* , std::vector<MolBond*> > mvAtomBond;
       /** The list of rings
       *
       * \note this only reflects the bond list, so it is mutable.
@@ -1393,10 +1370,6 @@ class Molecule: public Scatterer
          RefinableObjClock mClockBondAngleList;
          RefinableObjClock mClockDihedralAngleList;
          RefinableObjClock mClockRigidGroup;
-         /// This clock is the parent of mClockAtomList, mClockBondList, mClockBondAngleList,
-         /// mClockDihedralAngleList and mClockRigidGroup. It can be used to determine if
-         /// either the list of atoms or restraints have changed.
-         RefinableObjClock mClockRestraint;
          RefinableObjClock mClockAtomPosition;
          RefinableObjClock mClockAtomScattPow;
          RefinableObjClock mClockOrientation;

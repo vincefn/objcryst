@@ -447,10 +447,6 @@ class ZScatterer: public Scatterer
 
       /// Registry for ZAtoms in this Scatterer.
       OwningObjRegistry<ZAtom> mZAtomRegistry;
-   private:
-      /// See GetWeakRef()
-      WeakRefSource mWeakRefSource;
-   protected:
       /// Index of the atom used as a pivot (the scatterer is rotated around this atom).
       /// This should more or less be at the center of the Scatterer.
       long mCenterAtomIndex;
