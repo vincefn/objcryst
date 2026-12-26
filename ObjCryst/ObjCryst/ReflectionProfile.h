@@ -27,6 +27,7 @@
 
 namespace ObjCryst
 {
+class PowderPatternDiffraction;
 //######################################################################
 //    basic functions used for profiles
 //######################################################################
@@ -317,11 +318,12 @@ class ReflectionProfileDoubleExponentialPseudoVoigt:public ReflectionProfile
       /** Constructor, without unit cell
       */
       ReflectionProfileDoubleExponentialPseudoVoigt();
-      /** Constructor, with unit cell
+      /** Constructor, borrowing a unit cell. See SetUnitCell().
       */
       ReflectionProfileDoubleExponentialPseudoVoigt(const UnitCell &cell);
       ReflectionProfileDoubleExponentialPseudoVoigt
          (const ReflectionProfileDoubleExponentialPseudoVoigt &old);
+      ReflectionProfileDoubleExponentialPseudoVoigt& operator=(const ReflectionProfileDoubleExponentialPseudoVoigt&) = delete;
       virtual ~ReflectionProfileDoubleExponentialPseudoVoigt();
       virtual ReflectionProfileDoubleExponentialPseudoVoigt* CreateCopy()const;
       virtual const string& GetClassName()const;
@@ -345,8 +347,8 @@ class ReflectionProfileDoubleExponentialPseudoVoigt:public ReflectionProfile
       bool IsAnisotropic()const;
       virtual void XMLOutput(ostream &os,int indent=0)const;
       virtual void XMLInput(istream &is,const XMLCrystTag &tag);
-      /** Set unit cell. This is used to compute d_hkl for reflections.
-      *
+      /** Borrow a live unit cell for computing reflection d_hkl.
+      * Profile calculations throw ObjCrystException if the cell has expired.
       */
       void SetUnitCell(const UnitCell &cell);
    private:
@@ -362,7 +364,12 @@ class ReflectionProfileDoubleExponentialPseudoVoigt:public ReflectionProfile
       REAL mLorentzianGamma0;
       REAL mLorentzianGamma1;
       REAL mLorentzianGamma2;
-      const UnitCell *mpCell;
+      const UnitCell *GetUnitCell() const;
+      const UnitCell *mpCell = nullptr;
+      std::weak_ptr<const int> mCellLifetime;
+      friend class PowderPatternDiffraction;
+      // Cleared by the phase on replacement or teardown.
+      const PowderPatternDiffraction *mpAttachedPhase = nullptr;
 #ifdef __WX__CRYST__
    public:
       virtual WXCrystObjBasic* WXCreate(wxWindow* parent);

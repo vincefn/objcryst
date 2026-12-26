@@ -4149,14 +4149,12 @@ mFreezeLatticePar(false),mFrozenLatticePar(6),mNeedLayout(false)
       mpSizer->Add(pTexEllips);
    // Profile
 
-      if(mpPowderPatternDiffraction->mpReflectionProfile!=0)
+      auto &profile=mpPowderPatternDiffraction->GetProfile();
+      if(!profile.WXGet())
       {
-         VFN_DEBUG_ENTRY("WXPowderPatternDiffraction::WXPowderPatternDiffraction()",6)
-         WXCrystObjBasic* pWXProf=mpPowderPatternDiffraction
-                                    ->mpReflectionProfile->WXCreate(this);
-         mpSizer->Add(pWXProf);
-         mList.Add(pWXProf);
-         VFN_DEBUG_EXIT("WXPowderPatternDiffraction::WXPowderPatternDiffraction()",6)
+         WXCrystObjBasic* widget=profile.WXCreate(this);
+         mpSizer->Add(widget);
+         mList.Add(widget);
       }
 
    this->CrystUpdate(true);
@@ -4235,90 +4233,29 @@ void WXPowderPatternDiffraction::OnChangeProfile(wxCommandEvent & event)
 {
    VFN_DEBUG_ENTRY("WXPowderPatternDiffraction::OnChangeProfile()",6)
    WXCrystValidateAllUserInput();
-   bool add=false;
-   if(event.GetId()==ID_POWDERDIFF_PROFILE_PV)
+   const auto &current=mpPowderPatternDiffraction->GetProfile();
+   const auto &className=current.GetClassName();
+   ref<ReflectionProfile> next;
+   if(event.GetId()==ID_POWDERDIFF_PROFILE_PV && className!="ReflectionProfilePseudoVoigt")
+      next=make_ref<ReflectionProfilePseudoVoigt>();
+   if(event.GetId()==ID_POWDERDIFF_PROFILE_PV_ANISO && className!="ReflectionProfilePseudoVoigtAnisotropic")
+      next=make_ref<ReflectionProfilePseudoVoigtAnisotropic>();
+   if(event.GetId()==ID_POWDERDIFF_PROFILE_DEPV && className!="ReflectionProfileDoubleExponentialPseudoVoigt")
+      next=make_ref<ReflectionProfileDoubleExponentialPseudoVoigt>(mpPowderPatternDiffraction->GetCrystal());
+   if(next)
    {
-      if(mpPowderPatternDiffraction->mpReflectionProfile==0)
+      if((className=="ReflectionProfilePseudoVoigt" && event.GetId()==ID_POWDERDIFF_PROFILE_PV_ANISO)
+         || (className=="ReflectionProfilePseudoVoigtAnisotropic" && event.GetId()==ID_POWDERDIFF_PROFILE_PV))
       {
-         ReflectionProfilePseudoVoigt *p= new ReflectionProfilePseudoVoigt;
-         mpPowderPatternDiffraction->SetProfile(p);
-         add=true;
+         for(const char *name: {"U","V","W","Eta0","Eta1","Asym0","Asym1","Asym2"})
+            next->GetPar(name).SetValue(current.GetPar(name).GetValue());
+         if(event.GetId()==ID_POWDERDIFF_PROFILE_PV_ANISO)
+            next->GetPar("X").SetValue(sqrt(current.GetPar("W").GetValue()));
       }
-      else
-         if(mpPowderPatternDiffraction->mpReflectionProfile->GetClassName()
-            !="ReflectionProfilePseudoVoigt")
-         {
-            ReflectionProfilePseudoVoigt *p= new ReflectionProfilePseudoVoigt;
-            if(mpPowderPatternDiffraction->mpReflectionProfile->GetClassName()=="ReflectionProfilePseudoVoigtAnisotropic")
-            {
-               p->GetPar("U").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("U").GetValue());
-               p->GetPar("V").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("V").GetValue());
-               p->GetPar("W").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("W").GetValue());
-               p->GetPar("Eta0").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("Eta0").GetValue());
-               p->GetPar("Eta1").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("Eta1").GetValue());
-               p->GetPar("Asym0").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("Asym0").GetValue());
-               p->GetPar("Asym1").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("Asym1").GetValue());
-               p->GetPar("Asym2").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("Asym2").GetValue());
-            }
-            mpPowderPatternDiffraction->SetProfile(p);
-            add=true;
-         }
-   }
-   if(event.GetId()==ID_POWDERDIFF_PROFILE_PV_ANISO)
-   {
-      if(mpPowderPatternDiffraction->mpReflectionProfile==0)
-      {
-         ReflectionProfilePseudoVoigtAnisotropic *p= new ReflectionProfilePseudoVoigtAnisotropic;
-         mpPowderPatternDiffraction->SetProfile(p);
-         add=true;
-      }
-      else
-         if(mpPowderPatternDiffraction->mpReflectionProfile->GetClassName()
-            !="ReflectionProfilePseudoVoigtAnisotropic")
-         {
-            ReflectionProfilePseudoVoigtAnisotropic *p= new ReflectionProfilePseudoVoigtAnisotropic;
-            if(mpPowderPatternDiffraction->mpReflectionProfile->GetClassName()=="ReflectionProfilePseudoVoigt")
-            {
-               p->GetPar("U").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("U").GetValue());
-               p->GetPar("V").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("V").GetValue());
-               p->GetPar("W").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("W").GetValue());
-               p->GetPar("Eta0").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("Eta0").GetValue());
-               p->GetPar("Eta1").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("Eta1").GetValue());
-               p->GetPar("Asym0").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("Asym0").GetValue());
-               p->GetPar("Asym1").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("Asym1").GetValue());
-               p->GetPar("Asym2").SetValue(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("Asym2").GetValue());
-               p->GetPar("X").SetValue(sqrt(mpPowderPatternDiffraction->mpReflectionProfile->GetPar("W").GetValue()));
-            }
-            mpPowderPatternDiffraction->SetProfile(p);
-            add=true;
-         }
-   }
-   if(event.GetId()==ID_POWDERDIFF_PROFILE_DEPV)
-   {
-      if(mpPowderPatternDiffraction->mpReflectionProfile==0)
-      {
-         ReflectionProfileDoubleExponentialPseudoVoigt *p=
-            new ReflectionProfileDoubleExponentialPseudoVoigt
-                (mpPowderPatternDiffraction->GetCrystal());
-         mpPowderPatternDiffraction->SetProfile(p);
-         add=true;
-      }
-      else
-         if(mpPowderPatternDiffraction->mpReflectionProfile->GetClassName()
-            !="ReflectionProfileDoubleExponentialPseudoVoigt")
-         {
-            ReflectionProfileDoubleExponentialPseudoVoigt *p=
-               new ReflectionProfileDoubleExponentialPseudoVoigt
-                  (mpPowderPatternDiffraction->GetCrystal());
-            mpPowderPatternDiffraction->SetProfile(p);
-            add=true;
-         }
-   }
-   if(add)
-   {
-      mpPowderPatternDiffraction->mpReflectionProfile->WXCreate(this);
-      mList.Add(mpPowderPatternDiffraction->mpReflectionProfile->WXGet());
-      mpSizer->Add(mpPowderPatternDiffraction->mpReflectionProfile->WXGet());
+      mpPowderPatternDiffraction->SetProfile(next.get());
+      WXCrystObjBasic *widget=next->WXCreate(this);
+      mList.Add(widget);
+      mpSizer->Add(widget);
       wxTheApp->GetTopWindow()->Layout();
       wxTheApp->GetTopWindow()->SendSizeEvent();
       mpPowderPatternDiffraction->GetParentPowderPattern().UpdateDisplay();

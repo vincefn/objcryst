@@ -89,6 +89,7 @@ class UnitCell:public RefinableObj
 
       /// UnitCell copy constructor
       UnitCell(const UnitCell &oldCryst);
+      UnitCell& operator=(const UnitCell&) = delete;
       /// Destructor
       ~UnitCell();
       virtual const string& GetClassName() const;
@@ -190,6 +191,9 @@ class UnitCell:public RefinableObj
       */
       void InitRefParList();
    private:
+      // Profiles can borrow a cell, including one with stack storage.
+      friend class ReflectionProfileDoubleExponentialPseudoVoigt;
+      std::shared_ptr<const int> mProfileContext = std::make_shared<const int>(0);
       /** Init options.
       *
       * Need only be done once per UnitCell.
