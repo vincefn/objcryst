@@ -21,8 +21,6 @@
 
 #include <utility>
 #include <list>
-#include <memory>
-#include <vector>
 #include <string>
 
 #include "ObjCryst/CrystVector/CrystVector.h"
@@ -189,6 +187,12 @@ class PowderPatternComponent : virtual public RefinableObj
 
       /// Scalable ? (crystal phase = scalable, background= not scalable)
       bool mIsScalable;
+      /// The scale factor of this component in its PowderPattern, which uses and changes it.
+      /// It is only used if the component is scalable.
+      ///
+      /// This is mutable because generally we use the 'best' scale factor, but
+      /// it should not be...
+      mutable REAL mScaleFactor=1;
 
       //Clocks
          /// When was the powder pattern last computed ?
@@ -1088,8 +1092,8 @@ class PowderPattern : public RefinableObj
          REAL STOL2Pixel(const REAL stol)const;
       /// Find peaks in the pattern
       PeakList FindPeaks(const float dmin=2.0,const float maxratio=0.01,const unsigned int maxpeak=100);
-      /// Return a snapshot of the scale factors in component order.
-      /// Use SetScaleFactor() to change an individual factor.
+      /// The scale factors of all components, in the same order.
+      /// This is a copy: use SetScaleFactor() to change them.
       CrystVector_REAL GetScaleFactor() const;
       /** Export powder pattern & crystal structure in Fullprof format.
       *
@@ -1220,16 +1224,11 @@ class PowderPattern : public RefinableObj
       friend LoadedObjects CreateOwnedPowderPatternsFromCIF(CIF &cif);
       friend class PowderPatternComponent;
       std::shared_ptr<const int> mComponentContext = std::make_shared<const int>(0);
-      void UnlinkPowderPatternComponent(PowderPatternComponent &comp, int index);
+      void UnlinkPowderPatternComponent(PowderPatternComponent &comp);
    protected:
       // Components of the powder pattern
          /// The components (crystalline phases, background,...) of the powder pattern
          OwningObjRegistry<PowderPatternComponent> mPowderPatternComponentRegistry;
-         /// One stable address per component, in registry order. Each scale
-         /// descriptor borrows its component's independently allocated value.
-         std::vector<std::unique_ptr<REAL>> mScaleFactors;
-         REAL& ScaleFactorValue(const int i) const;
-         void RemoveScaleFactor(const int i);
 
       /// Mu*R parameter for cylinder absorption correction
       REAL mMuR;
