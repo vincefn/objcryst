@@ -554,9 +554,12 @@ class Crystal:public UnitCell
       ObjRegistry<Scatterer> mScattererRegistry;
    private:
       friend class Scatterer;
-      // A token for observing constructor-time context, not an owning Crystal reference.
+      /// Lets the scatterers know when this Crystal is deleted, see Scatterer::mCrystalLifetime.
+      /// This is not a reference to the Crystal.
       std::shared_ptr<const int> mContextLifetime = std::make_shared<const int>(0);
+      /// The references which keep the scatterers alive. mScattererRegistry only lists them.
       std::map<Scatterer*, ref<Scatterer>> mOwnedScatterers;
+      /// The references which keep the scattering powers alive. mScatteringPowerRegistry only lists them.
       std::map<ScatteringPower*, ref<ScatteringPower>> mOwnedScatteringPowers;
    protected:
 
