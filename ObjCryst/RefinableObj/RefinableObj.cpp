@@ -1444,6 +1444,7 @@ mOptimizationDepth(0),mDeleteRefParInDestructor(true)
 */
 RefinableObj::~RefinableObj()
 {
+   assert(ref_count()==0);
    VFN_DEBUG_MESSAGE("RefinableObj::~RefinableObj():"<<this->GetName(),5)
    if(mvpRefPar.size()>0)
    {

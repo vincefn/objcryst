@@ -35,6 +35,7 @@
 #include "ObjCryst/CrystVector/CrystVector.h"
 #include "ObjCryst/ObjCryst/General.h"
 #include "ObjCryst/RefinableObj/IO.h"
+#include "ObjCryst/RefinableObj/IntrusiveRef.h"
 
 #ifdef __WX__CRYST__
    class wxWindow;
@@ -841,7 +842,7 @@ template<class T> class ObjRegistry
 *
 * \todo Define more clearly which operations are recursive (ie also modify sub-objects).
 */
-class RefinableObj
+class RefinableObj : public IntrusiveBase
 {
    public:
       /// Constructor
