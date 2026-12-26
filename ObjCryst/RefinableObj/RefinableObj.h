@@ -751,18 +751,18 @@ template<class T> class ObjRegistry
    public:
       ObjRegistry();
       ObjRegistry(const string &name);
-      ~ObjRegistry();
+      virtual ~ObjRegistry();
       /// Register a new object. Already registered objects are skipped.
-      void Register(T &obj);
+      virtual void Register(T &obj);
       /// De-register an object.
-      void DeRegister(T &obj);
+      virtual void DeRegister(T &obj);
       /// De-register an object from its name.
-      void DeRegister(const string &objName);
+      virtual void DeRegister(const string &objName);
       /// De-register \e all objects from the list.
-      void DeRegisterAll();
+      virtual void DeRegisterAll();
       /// Delete all objects in the registry.. Use with caution !!
       /// Objects derived from RefinableObj are released using ReleaseObj().
-      void DeleteAll();
+      virtual void DeleteAll();
       /** Get object #i in the registry.
       * \internal
       * Use with caution. The order of the objects
@@ -849,23 +849,7 @@ template<class T> class ObjRegistry
        * This iterator should remain valid even if an object is removed.
        */
       typename std::list<T*>::const_iterator list_end() const;
-   protected:
-      /** Constructor for a registry managed by its owner, see OwningObjRegistry.
-      *
-      * \param name: the name of the registry
-      * \param ownerManaged: if true, Register(), DeRegister(), DeRegisterAll() and DeleteAll()
-      * throw an exception.
-      */
-      ObjRegistry(const string &name, bool ownerManaged);
-      /// Same as Register(), also for a registry managed by its owner.
-      void RegisterManaged(T &obj);
-      /// Same as DeRegister(), also for a registry managed by its owner.
-      void DeRegisterManaged(T &obj);
    private:
-      /// Throw an exception if only the owner of the registry can change the list.
-      void CheckMembershipMutation() const;
-      /// True if only the owner of the registry can change the list.
-      const bool mOwnerManaged;
       /// The registry of objects
       vector<T*> mvpRegistry;
       /// Another view of the registry of objects - this time as a std::list, which
@@ -925,6 +909,16 @@ template<class T> class OwningObjRegistry : public ObjRegistry<T>
       ref<T> Remove(T &obj);
       /// Remove all the objects.
       void Clear();
+      /// Throws an exception: the owner must use Add().
+      void Register(T &obj) override;
+      /// Throws an exception: the owner must use Remove().
+      void DeRegister(T &obj) override;
+      /// Throws an exception: the owner must use Remove().
+      void DeRegister(const string &objName) override;
+      /// Throws an exception: the owner must use Clear().
+      void DeRegisterAll() override;
+      /// Throws an exception: the owner must use Clear().
+      void DeleteAll() override;
    private:
       /// The references which keep the objects alive
       std::vector<ref<T>> mvOwned;
