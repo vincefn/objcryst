@@ -177,8 +177,7 @@ A removed object keeps its own data. What it needs from its parent throws an `Ob
 | `ZAtom` | `HasZScatterer()` | `GetZScatterer()` |
 
 - A scatterer or a powder pattern component has one parent. Remove it from the first before adding it to another, otherwise an exception is thrown. The same scattering power can be used by several crystals.
-- A bond, an angle or a rigid group can only use atoms of its own molecule.
-- Atoms and bonds cannot be added or removed while the molecule is being optimized.
+- Atoms, bonds, angles and rigid groups cannot be removed while the molecule is being optimized.
 - The scatterer list of a `Crystal` and the component list of a `PowderPattern` cannot be changed with `Register()` or `DeRegister()`. Use the functions of the parent.
 - `RegisterClient()`, `AddSubRefObj()` and the clocks work as before. They own nothing.
 
