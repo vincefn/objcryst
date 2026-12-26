@@ -935,11 +935,6 @@ void Crystal::XMLInput(istream &is,const XMLCrystTag &tagg)
    while(mScattererRegistry.GetNb())
       RemoveScatterer(&mScattererRegistry.GetObj(mScattererRegistry.GetNb()-1));
 
-   std::list<ref<ScatteringPowerAtom>> vold_scattpow;
-   if(mReuseScatteringPowers)
-      for(auto* power : mScatteringPowerRegistry)
-         if(auto* atom=dynamic_cast<ScatteringPowerAtom*>(power))
-            vold_scattpow.emplace_back(atom);
    while(mScatteringPowerRegistry.GetNb())
       RemoveScatteringPower(&mScatteringPowerRegistry.GetObj(mScatteringPowerRegistry.GetNb()-1));
 
@@ -1135,34 +1130,6 @@ void Crystal::XMLInput(istream &is,const XMLCrystTag &tagg)
          VFN_DEBUG_MESSAGE("Crystal::XMLInput():reading a ScatteringPowerAtom",5)
          auto sc=make_ref<ScatteringPowerAtom>();
          sc->XMLInput(is,tag);
-         if(mReuseScatteringPowers)
-         {
-            // Can we re-use a previous scattering power since we did not delete them ?
-            for(auto pos= vold_scattpow.begin();
-                pos!=vold_scattpow.end();++pos)
-            {
-               if((*pos)->GetSymbol() != sc->GetSymbol()) continue;
-               if((*pos)->GetName() != sc->GetName()) continue;
-               if((*pos)->GetFormalCharge() != sc->GetFormalCharge()) continue;
-               if((*pos)->GetMaximumLikelihoodNbGhostAtom() != sc->GetMaximumLikelihoodNbGhostAtom()) continue;
-               if((*pos)->GetMaximumLikelihoodPositionError() != sc->GetMaximumLikelihoodPositionError()) continue;
-               if((*pos)->IsIsotropic() != sc->IsIsotropic()) continue;
-               if(fabs((*pos)->GetBiso() - sc->GetBiso()) > 1e-4f) continue;
-               if(!(*pos)->IsIsotropic())
-               {
-                  if(fabs((*pos)->GetBij(0) - sc->GetBij(0)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(1) - sc->GetBij(1)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(2) - sc->GetBij(2)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(3) - sc->GetBij(3)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(4) - sc->GetBij(4)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(5) - sc->GetBij(5)) > 1e-4f) continue;
-               }
-               VFN_DEBUG_MESSAGE("Crystal::XMLInput(): reusing scattering power: "<<sc->GetName(),5);
-               sc = *pos;
-               vold_scattpow.erase(pos);
-               break;
-            }
-         }
          this->AddScatteringPower(sc.get());
          VFN_DEBUG_EXIT("Crystal::XMLInput():reading a ScatteringPowerAtom",5)
          continue;
