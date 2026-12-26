@@ -1,0 +1,86 @@
+/*  ObjCryst++ Object-Oriented Crystallographic Library
+    (c) 2026- Vincent Favre-Nicolin vincefn@gmail.com
+
+    This program is free software; you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation; either version 2 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+*/
+#ifndef _OBJCRYST_WEAKREF_H_
+#define _OBJCRYST_WEAKREF_H_
+
+#include <memory>
+
+namespace ObjCryst
+{
+/** Member of an object which can be the target of weak references, see weak_ref.
+ *
+ * It lets the weak references know when the object is deleted. It must be a member of the
+ * object itself, which normally has a function returning a weak_ref, e.g. Crystal::GetWeakRef().
+ */
+class WeakRefSource
+{
+   public:
+      /// Create a source, for an object which nothing refers to yet.
+      WeakRefSource():mpToken(std::make_shared<const int>(0)){}
+      /// The copy of an object is another object: existing weak references are not copied.
+      WeakRefSource(const WeakRefSource&):WeakRefSource(){}
+      /// The object stays the same when it is assigned: its weak references are unchanged.
+      WeakRefSource& operator=(const WeakRefSource&) noexcept {return *this;}
+      /** Make all weak references to the object null. This is automatic when the source is deleted,
+       * but should be called in the destructor of the object, before anything else is deleted.
+       */
+      void Expire() noexcept {mpToken.reset();}
+      /// Used by weak_ref: what expires when the object is deleted. It does not keep the object alive.
+      std::weak_ptr<const int> GetToken() const noexcept {return mpToken;}
+   private:
+      /// Only its existence matters, not its value. Null after Expire().
+      std::shared_ptr<const int> mpToken;
+};
+
+/** Reference to an object which does not keep it alive, and becomes null when it is deleted.
+ *
+ * This is used by the parts of an object to access their parent, e.g. by a Scatterer for its
+ * Crystal: the parent owns its parts with ref<T>, and the parts never own their parent.
+ *
+ * This does not use the intrusive reference counter: it also works for objects which are not
+ * managed by ref<T>, e.g. a Crystal created on the stack.
+ */
+template<class T> class weak_ref
+{
+   public:
+      /// Null reference
+      weak_ref() noexcept = default;
+      /** Reference to an object
+       *
+       * \param obj: the object
+       * \param source: the WeakRefSource which is a member of this object
+       */
+      weak_ref(T &obj,const WeakRefSource &source) noexcept:mpObj(&obj),mToken(source.GetToken()){}
+      /** The object, or a null pointer if it was deleted.
+       *
+       * The pointer should be used immediately and not stored, as it does not keep the object alive.
+       */
+      T* get() const noexcept {return mToken.expired() ? nullptr : mpObj;}
+      /// True if the object still exists
+      explicit operator bool() const noexcept {return this->get()!=nullptr;}
+      /// Forget the object
+      void reset() noexcept {mpObj=nullptr;mToken.reset();}
+   private:
+      /// The object. Only valid as long as mToken has not expired.
+      T *mpObj=nullptr;
+      /// Expires when the object is deleted
+      std::weak_ptr<const int> mToken;
+};
+
+} // namespace ObjCryst
+#endif

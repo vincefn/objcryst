@@ -73,7 +73,7 @@ ZAtom::ZAtom(ZScatterer &scatt,const ScatteringPower *pow,
 mpScattPow(pow),
 mAtomBond(atomBond),mAtomAngle(atomAngle),mAtomDihed(atomDihedral),
 mBondLength(bondLength),mAngle(bondAngle),mDihed(dihedralAngle),
-mOccupancy(popu),mName(name),mpScatt(&scatt),mParentLifetime(scatt.mAtomParentLifetime)
+mOccupancy(popu),mName(name),mZScatterer(scatt.GetWeakRef())
 #ifdef __WX__CRYST__
 ,mpWXCrystObj(nullptr)
 #endif
@@ -93,7 +93,7 @@ const string& ZAtom::GetName()const {return mName;}
 
 bool ZAtom::HasZScatterer() const noexcept
 {
-   return mpScatt && !mParentLifetime.expired();
+   return bool(mZScatterer);
 }
 ZScatterer& ZAtom::GetZScatterer()
 {
@@ -101,12 +101,13 @@ ZScatterer& ZAtom::GetZScatterer()
 }
 const ZScatterer& ZAtom::GetZScatterer() const
 {
-   if(!HasZScatterer()) throw ObjCrystException("ZAtom has no live ZScatterer context");
-   return *mpScatt;
+   const ZScatterer *pScatt=mZScatterer.get();
+   if(pScatt==nullptr) throw ObjCrystException("ZAtom has no live ZScatterer context");
+   return *pScatt;
 }
 void ZAtom::ClickParentClock()
 {
-   if(HasZScatterer()) mpScatt->GetClockScatterer().Click();
+   if(ZScatterer *pScatt=mZScatterer.get()) pScatt->GetClockScatterer().Click();
 }
 
 void ZAtom::SetName(const string& name) {mName=name;}
@@ -318,11 +319,13 @@ mpZMoveMinimizer(0)
 ZScatterer::~ZScatterer()
 {
    VFN_DEBUG_MESSAGE("ZScatterer::~ZScatterer():("<<mName<<")",5)
-   // Expire backlinks before releasing structural ownership.
-   mAtomParentLifetime.reset();
+   // The atoms can no longer access this object.
+   mWeakRefSource.Expire();
    mZAtomRegistry.Clear();
    mpGlobalScattPow.reset();
 }
+
+weak_ref<ZScatterer> ZScatterer::GetWeakRef() {return weak_ref<ZScatterer>(*this,mWeakRefSource);}
 
 ZScatterer* ZScatterer::CreateCopy() const
 {
