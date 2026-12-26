@@ -257,6 +257,7 @@ ZScatterer::ZScatterer(const ZScatterer &old):
 Scatterer(old),m3DDisplayIndex(old.m3DDisplayIndex),
 mNbAtom(0),mNbDummyAtom(0),
 mPhi(old.mPhi),mChi(old.mChi),mPsi(old.mPsi),
+mZAtomRegistry("List of ZAtoms"),
 mCenterAtomIndex(old.mCenterAtomIndex),
 mPhiChiPsiMatrix(old.mPhiChiPsiMatrix),
 mUseGlobalScattPow(false),mpGlobalScattPow(nullptr),
@@ -319,8 +320,7 @@ ZScatterer::~ZScatterer()
    VFN_DEBUG_MESSAGE("ZScatterer::~ZScatterer():("<<mName<<")",5)
    // Expire backlinks before releasing structural ownership.
    mAtomParentLifetime.reset();
-   mZAtomRegistry.DeRegisterAll();
-   mOwnedZAtoms.clear();
+   mZAtomRegistry.Clear();
    mpGlobalScattPow.reset();
 }
 
@@ -403,8 +403,7 @@ You are using the Global ScatteringPower approximation !!");
    //:NOTE: we *must* add it in the registry after declaring the parameters,
    // since it triggers the creation of the WXZAtom, which requires the parameters...
    VFN_DEBUG_MESSAGE("ZScatterer::AddAtom():Registering...",2)
-   mOwnedZAtoms.push_back(zatom);
-   mZAtomRegistry.Register(*zatom);
+   mZAtomRegistry.Add(*zatom);
 
    // Add an entry for this atom in the list of all components. The actual values are
    // written in Update().No entry for a dummy atom

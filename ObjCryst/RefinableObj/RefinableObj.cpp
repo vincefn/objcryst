@@ -1057,6 +1057,10 @@ mOwnerManaged(false),mName(""),mAutoUpdateUI(true)
    VFN_DEBUG_MESSAGE("ObjRegistry::ObjRegistry()",5)
 }
 
+template<class T> ObjRegistry<T>::ObjRegistry(const string &name):
+ObjRegistry(name,false)
+{}
+
 template<class T> ObjRegistry<T>::ObjRegistry(const string &name, bool ownerManaged):
 mOwnerManaged(ownerManaged),mName(name),mAutoUpdateUI(true)
 #ifdef __WX__CRYST__
@@ -1374,6 +1378,55 @@ template<class T> void ObjRegistry<T>::WXNotifyDelete()
    mpWXRegistry=0;
 }
 #endif
+
+//######################################################################
+//    OwningObjRegistry
+//######################################################################
+
+template<class T> OwningObjRegistry<T>::OwningObjRegistry(const string &name):
+ObjRegistry<T>(name,true)
+{}
+
+template<class T> OwningObjRegistry<T>::~OwningObjRegistry()
+{
+   this->Clear();
+}
+
+template<class T> bool OwningObjRegistry<T>::Add(T &obj)
+{
+   if(this->Find(obj)>=0) return false;
+   // Keep the object alive before it is listed and displayed
+   mvOwned.emplace_back(&obj);
+   try
+   {
+      this->RegisterManaged(obj);
+   }
+   catch(...)
+   {
+      this->DeRegisterManaged(obj);
+      mvOwned.pop_back();
+      throw;
+   }
+   return true;
+}
+
+template<class T> ref<T> OwningObjRegistry<T>::Remove(T &obj)
+{
+   for(auto pos=mvOwned.begin();pos!=mvOwned.end();++pos)
+      if(pos->get()==&obj)
+      {
+         ref<T> removed=std::move(*pos);
+         mvOwned.erase(pos);
+         this->DeRegisterManaged(obj);
+         return removed;
+      }
+   return ref<T>();
+}
+
+template<class T> void OwningObjRegistry<T>::Clear()
+{
+   while(!mvOwned.empty()) this->Remove(*mvOwned.back());
+}
 
 //######################################################################
 //    function RefObjRegisterRecursive
@@ -2396,6 +2449,10 @@ template class ObjRegistry<ZAtom>;
 template class ObjRegistry<TexturePhaseMarchDollase>;
 template class ObjRegistry<TextureEllipsoid>;
 template class ObjRegistry<ReflectionProfile>;
+
+template class OwningObjRegistry<Scatterer>;
+template class OwningObjRegistry<ScatteringPower>;
+template class OwningObjRegistry<ZAtom>;
 
 template class RefObjOption<RefinableObj>;
 template class RefObjOption<Crystal>;
