@@ -201,9 +201,9 @@ assert(a->GetName() == "a");
 
 ## Your own classes
 
-A class derived from `RefinableObj` or `Restraint` inherits the counter. There is nothing to add, except in two cases.
+A class derived from `RefinableObj` or `Restraint` inherits the counter, and there is normally nothing to add.
 
-**Parameters stored in the class.** Call `InvalidateOwnedParValues()` first in the destructor. Otherwise, a parameter which is still used elsewhere can read a deleted value while your object is being destroyed.
+**Parameters stored in the class.** Add them with `AddPar()` as before. When the object is deleted, the values of its parameters are no longer available:
 
 ```cpp
 #include "ObjCryst/RefinableObj/RefinableObj.h"
@@ -218,7 +218,6 @@ public:
       AddPar(RefinablePar("slope", &mSlope, -10., 10., gpRefParTypeObjCryst,
                           REFPAR_DERIV_STEP_ABSOLUTE, false));
    }
-   ~Line() override { InvalidateOwnedParValues(); }
 private:
    REAL mSlope = 1;
 };
@@ -228,7 +227,11 @@ LSQNumObj lsq;
 lsq.SetRefinedObj(*line);
 ```
 
-If the memory of a value is replaced during the life of the object, for example when a vector is resized, call `InvalidateOwnedParValue(address)` before.
+If a value is deleted or moved in memory while the object still exists, for example when a vector is resized, call `InvalidateValue()` for its parameter before.
+
+If the destructor of your class deletes other objects which can use its parameters, call `mWeakRefSource.Expire()` first, as in `Crystal`.
+
+A `RefinablePar` can be copied, but no longer assigned to another one with `=`.
 
 **Members which are themselves counted objects.** If a member can be used from outside, make it a `ref` created with `make_ref`, as for `PowderPattern::mRadiation`. A member stored by value is never kept by an optimizer, and cannot be used from Python.
 
