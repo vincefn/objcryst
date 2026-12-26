@@ -71,7 +71,7 @@ mDistTableMaxDistance(1.0),
 mDistTableForInterMolMaxDistance(1.0),
 mDistMaxMultiplier(2),
 mScatteringPowerRegistry("List of Crystal ScatteringPowers"),
-mBondValenceCost(0.0),mBondValenceCostScale(1.0),mReuseScatteringPowers(false),
+mBondValenceCost(0.0),mBondValenceCostScale(1.0),
 mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolDistListNeedsInit(true)
 {
    VFN_DEBUG_MESSAGE("Crystal::Crystal()",10)
@@ -101,7 +101,7 @@ mDistTableMaxDistance(1.0),
 mDistTableForInterMolMaxDistance(1.0),
 mDistMaxMultiplier(2),
 mScatteringPowerRegistry("List of Crystal ScatteringPowers"),
-mBondValenceCost(0.0),mBondValenceCostScale(1.0),mReuseScatteringPowers(false),
+mBondValenceCost(0.0),mBondValenceCostScale(1.0),
 mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolDistListNeedsInit(true)
 {
    VFN_DEBUG_MESSAGE("Crystal::Crystal(a,b,c,alpha,beta,gamma,Sg)",10)
@@ -133,7 +133,7 @@ Crystal::~Crystal()
       RemoveScatterer(&mScattererRegistry.GetObj(mScattererRegistry.GetNb()-1));
    while(mScatteringPowerRegistry.GetNb())
       RemoveScatteringPower(&mScatteringPowerRegistry.GetObj(mScatteringPowerRegistry.GetNb()-1));
-   mContextLifetime.reset();
+   mWeakRefSource.Expire();
    gCrystalRegistry.DeRegister(*this);
    gTopRefinableObjRegistry.DeRegister(*this);
    VFN_DEBUG_EXIT("Crystal::~Crystal()",5)
@@ -2687,9 +2687,7 @@ void Crystal::CalcDistTable(const bool fast) const
    VFN_DEBUG_EXIT("Crystal::CalcDistTable()",4)
 }
 
-void Crystal::SetDeleteSubObjInDestructor(const bool b) {
-    mReuseScatteringPowers=!b;
-}
+weak_ref<Crystal> Crystal::GetWeakRef() {return weak_ref<Crystal>(*this,mWeakRefSource);}
 
 #ifdef __WX__CRYST__
 WXCrystObjBasic* Crystal::WXCreate(wxWindow* parent)
