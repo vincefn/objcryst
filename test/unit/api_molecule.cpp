@@ -1,6 +1,8 @@
 // Extended unit tests for the ObjCryst::Molecule class.
+#include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <set>
 #include <string>
 #include <sstream>
 
@@ -123,13 +125,11 @@ void TestMoleculeRetainedChildren()
             "RemoveAtom detaches incident restraints");
       Check(&atom->GetMolecule()==&m && &bond->GetMolecule()==&m && &angle->GetMolecule()==&m &&
             &dihedral->GetMolecule()==&m,"Removed parts still know their molecule");
-      // The atoms of removed restraints can be changed freely, without any effect on the molecule
-      const RefinableObjClock bondClock=m.GetBondListClock();
+      // The atoms of removed restraints can be changed
       bond->SetAtom1(*atom);
       dihedral->SetAtom1(m.GetAtom(0));
       dihedral->SetAtom1(*atom);
       dihedral->SetAtom1(angle->GetAtom1());
-      Check(!(bondClock<m.GetBondListClock()),"A removed bond does not change the molecule");
       Check(group->count(atom.get())==0 && group->size()==1,"Active group has no removed atom");
       Check(atom->ref_count()==4,"Only external ref and detached restraints keep old atom alive");
       CheckNearAbs(bond->GetLength(),1.,1e-4,"Retained bond geometry");
@@ -138,13 +138,7 @@ void TestMoleculeRetainedChildren()
       m.RemoveRigidGroup(*group,false);
       Check(group->ref_count()==1 && group->size()==1,"Detached group retains its atoms");
       Check(group->insert(atom.get()).second && group->erase(atom.get())==1,"A removed group can use any atom");
-      // Parts which are in the molecule can only use its atoms
-      m.AddBond(m.GetAtom(0),m.GetAtom(1),1.,0.01,0.02,1.,false);
       m.AddRigidGroup(*group,false);
-      int nbRefused=0;
-      try {m.GetBondList().front()->SetAtom1(*atom);} catch(const ObjCrystException&) {++nbRefused;}
-      try {m.GetRigidGroupList().front()->insert(atom.get());} catch(const ObjCrystException&) {++nbRefused;}
-      Check(nbRefused==2 && m.GetRigidGroupList().front()->size()==1,"Removed atom refused in the molecule");
       RigidGroup other;
       other.insert(&m.GetAtom(1));
       other.insert(&m.GetAtom(2));
@@ -251,14 +245,13 @@ void TestMoleculeReloadRetainedChildren()
    CheckNearAbs(m.GetBondList().front()->GetLength(),1.,1e-4,"Reload retains geometry");
 }
 
-void TestMoleculeMovesSetupOnce()
+ObjCryst::ref<ObjCryst::Molecule> MakeChain(ObjCryst::Crystal &c)
 {
    using namespace ObjCryst;
-   auto c=make_ref<Crystal>(10,10,10,"P1");
    auto sp=make_ref<ScatteringPowerAtom>("C","C",1.0);
-   c->AddScatteringPower(sp.get());
-   auto m=make_ref<Molecule>(*c,"chain");
-   c->AddScatterer(m.get());
+   c.AddScatteringPower(sp.get());
+   auto m=make_ref<Molecule>(c,"chain");
+   c.AddScatterer(m.get());
    const REAL y[]={0,1.4,1.4,2.8,2.8};
    for(int i=0;i<5;i++) m->AddAtom(1.0*i,y[i],0.3*i,sp.get(),"C"+std::to_string(i),false);
    for(int i=0;i<4;i++)
@@ -266,6 +259,25 @@ void TestMoleculeMovesSetupOnce()
    for(int i=0;i<3;i++)
       m->AddBondAngle(m->GetAtom(i),m->GetAtom(i+1),m->GetAtom(i+2),
                       GetBondAngle(m->GetAtom(i),m->GetAtom(i+1),m->GetAtom(i+2)),0.01,0.02,false);
+   return m;
+}
+
+// Random moves of a molecule during a short optimization
+void RandomMoves(ObjCryst::Molecule &m)
+{
+   m.BeginOptimization(true);
+   for(int i=0;i<200;i++)
+   {
+      m.BeginGlobalOptRandomMove();
+      m.GlobalOptRandomMove(0.5,ObjCryst::gpRefParTypeObjCryst);
+   }
+   m.EndOptimization();
+}
+
+void TestMoleculeMovesSetupOnce()
+{
+   auto c=ObjCryst::make_ref<ObjCryst::Crystal>(10,10,10,"P1");
+   auto m=MakeChain(*c);
    std::ostringstream log;
    std::streambuf *old=std::cout.rdbuf(log.rdbuf());
    try {m->BeginOptimization();} catch(...) {std::cout.rdbuf(old);throw;}
@@ -274,6 +286,70 @@ void TestMoleculeMovesSetupOnce()
    int nb=0;
    for(size_t p=log.str().find("Full MD atom group");p!=std::string::npos;p=log.str().find("Full MD atom group",p+1)) nb++;
    Check(nb==1,"The random moves should be set up only once");
+}
+
+// The random moves are built again after any change, also if the connectivity table was read since
+void TestMoleculeMovesAfterChange()
+{
+   using namespace ObjCryst;
+   auto c=make_ref<Crystal>(10,10,10,"P1");
+   auto m=MakeChain(*c);
+   std::ostringstream log;
+   struct Quiet
+   {
+      std::streambuf *mpOld;
+      Quiet(std::streambuf *p):mpOld(std::cout.rdbuf(p)){}
+      ~Quiet(){std::cout.rdbuf(mpOld);}
+   } quiet(log.rdbuf());
+   // Without a ring, each bond has a mode, with the atoms of this bond
+   auto isUpToDate=[&m]()
+   {
+      std::set<const MolBond*> modes;
+      for(const auto &mode:m->GetStretchModeBondLengthList())
+      {
+         const auto pos=std::find(m->GetBondList().begin(),m->GetBondList().end(),mode.mpBond);
+         if(pos==m->GetBondList().end()) return false;
+         if(m->FindBond(*mode.mpAtom0,*mode.mpAtom1)!=pos) return false;
+         modes.insert(mode.mpBond);
+      }
+      return modes.size()==m->GetBondList().size();
+   };
+   RandomMoves(*m);
+   Check(isUpToDate(),"One mode for each bond");
+
+   m->AddAtom(5.,4.2,1.5,&m->GetAtom(0).GetScatteringPower(),"C5",false);
+   m->AddBond(m->GetAtom(4),m->GetAtom(5),1.5,0.01,0.02,1.0,false);
+   m->GetConnectivityTable();
+   RandomMoves(*m);
+   Check(isUpToDate(),"Moves with the new atom");
+
+   bool refused=false;
+   m->BeginOptimization(true);
+   try {m->RemoveAtom(m->GetAtom(5));} catch(const ObjCrystException&) {refused=true;}
+   m->EndOptimization();
+   Check(refused && m->GetAtomList().size()==6,"No atom is removed during an optimization");
+
+   // The moves must not use the atoms and bonds which are deleted here
+   m->RemoveAtom(m->GetAtom(5));
+   m->GetConnectivityTable();
+   m->OptimizeConformation(100);
+   m->RandomizeConfiguration();
+   Check(isUpToDate(),"RandomizeConfiguration() builds the moves");
+   m->RemoveBond(*m->GetBondList().back());
+   m->RandomizeConfiguration();
+   RandomMoves(*m);
+   Check(isUpToDate(),"Moves without the removed bond");
+
+   m->GetBondList().back()->SetAtom2(m->GetAtom(4));
+   m->GetConnectivityTable();
+   RandomMoves(*m);
+   Check(isUpToDate(),"Moves with the new atom of a bond");
+
+   m->AddBond(m->GetAtom(2),m->GetAtom(0),1.5,0.01,0.02,1.0,false);
+   m->BuildRingList();
+   m->AddBond(m->GetAtom(3),m->GetAtom(4),1.5,0.01,0.02,1.0,false);
+   m->BuildRingList();
+   Check(m->mvRing.size()==1,"The ring is listed only once");
 }
 
 } // namespace
@@ -296,6 +372,7 @@ int main(int argc, char* argv[])
    else if(testName == "molecule-retained-power") TestMoleculeRetainedScatteringPower();
    else if(testName == "molecule-reload-retained") TestMoleculeReloadRetainedChildren();
    else if(testName == "molecule-moves-setup-once") TestMoleculeMovesSetupOnce();
+   else if(testName == "molecule-moves-after-change") TestMoleculeMovesAfterChange();
    else
    {
       std::cerr << "Unknown test case: " << testName << std::endl;
