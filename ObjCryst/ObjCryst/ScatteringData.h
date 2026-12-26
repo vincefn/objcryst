@@ -267,7 +267,7 @@ class Radiation: public RefinableObj
       RefObjOpt mRadiationType;
       /// monochromatic ? Alpha1 & Alpha2 ? Multi-Wavelength ?
       RefObjOpt mWavelengthType;
-      ///Wavelength of the Experiment, in Angstroems.
+      /// Wavelength in Angstroms. Keep the one-element buffer stable for the Wavelength parameter.
       CrystVector_REAL mWavelength;
       ///Name of the X-Ray tube used, if relevant. ie "Cu", "Fe",etc...
       /// "CuA1" for Cu-alpha1, etc...

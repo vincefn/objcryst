@@ -92,6 +92,10 @@ RefinableObjClock::RefinableObjClock()
    mTick0=0;
    mTick1=0;
 }
+RefinableObjClock::RefinableObjClock(const RefinableObjClock& old):
+mTick0(old.mTick0),mTick1(old.mTick1)
+{}
+
 RefinableObjClock::~RefinableObjClock()
 {
    // first copy & clear sets to avoid possible loops in RemoveChild()
@@ -224,10 +228,10 @@ REAL Restraint::GetLogLikelihood()const{return 0.;}
 
 RefinablePar::RefinablePar():
 Restraint(),
-mName(""),mpValue(0),mMin(0),mMax(0),
+mName(""),mMin(0),mMax(0),
 mHasLimits(false),mIsFixed(true),mIsUsed(true),mIsPeriodic(false),
 mPeriod(0.),mGlobalOptimStep(1.),mDerivStep(1e-5),mRefParDerivStepModel(REFPAR_DERIV_STEP_ABSOLUTE),
-mSigma(0.),mHumanScale(1.),mHasAssignedClock(false),mpClock(0)
+mSigma(0.),mHumanScale(1.)
 #ifdef __WX__CRYST__
 ,mpWXFieldRefPar(0)
 #endif
@@ -245,19 +249,28 @@ RefinablePar::RefinablePar(  const string &name,
                      const bool isPeriodic,
                      const REAL humanScale,
                      REAL period):
-Restraint(type),
-mName(name),mpValue(refPar),mMin(min),mMax(max),
-mHasLimits(hasLimits),mIsFixed(isFixed),mIsUsed(isUsed),mIsPeriodic(isPeriodic),mPeriod(period),
-mGlobalOptimStep((max-min)/100.),mDerivStep(1e-5),mRefParDerivStepModel(derivMode),
-mSigma(0.),mHumanScale(humanScale),
-#if 0
-mUseEquation(false),mEquationNbRefPar(0),mEquationCoeff(0),
-#endif
-mHasAssignedClock(false),mpClock(0)
-#ifdef __WX__CRYST__
-,mpWXFieldRefPar(0)
-#endif
-{}
+RefinablePar()
+{
+   this->Init(name,refPar,min,max,type,derivMode,hasLimits,isFixed,isUsed,isPeriodic,humanScale,period);
+}
+
+RefinablePar::RefinablePar(  const string &name,
+                     const REAL value,
+                     const REAL min,
+                     const REAL max,
+                     const RefParType *type,
+                     RefParDerivStepModel derivMode,
+                     const bool hasLimits,
+                     const bool isFixed,
+                     const bool isUsed,
+                     const bool isPeriodic,
+                     const REAL humanScale,
+                     REAL period):
+RefinablePar()
+{
+   this->Init(name,nullptr,min,max,type,derivMode,hasLimits,isFixed,isUsed,isPeriodic,humanScale,period);
+   mpValueRef=std::make_shared<ValueRef>(value);
+}
 
 RefinablePar::~RefinablePar()
 {
@@ -280,7 +293,11 @@ void RefinablePar::Init(const string &name,
                         REAL period)
 {
    mName=name;
-   mpValue=refPar;
+   // The new value belongs to the same object, if the parameter was already added to one.
+   weak_ref<RefinableObj> obj;
+   if(mpValueRef) obj=mpValueRef->mObj;
+   mpValueRef=std::make_shared<ValueRef>(refPar);
+   mpValueRef->mObj=obj;
    mMin=min;
    mMax=max;
    Restraint::SetType(type);
@@ -294,29 +311,39 @@ void RefinablePar::Init(const string &name,
    mRefParDerivStepModel=derivMode;
    mSigma=0.;
    mHumanScale=humanScale;
-   #if 0
-   mUseEquation=false;
-   mEquationNbRefPar=0;
-   mEquationCoeff=0;
-   #endif
-   mHasAssignedClock=false;
-   mpClock=0;
+   mClock.reset();
 }
+
 RefinablePar::RefinablePar(const RefinablePar &old):
-Restraint(old)
+Restraint(old.GetType()),mpValueRef(old.GetSource().mpValueRef)
 {
-   mpValue=old.mpValue;
    #ifdef __WX__CRYST__
    mpWXFieldRefPar=0;
    #endif
    this->CopyAttributes(old);
-   mHasAssignedClock=old.mHasAssignedClock;
-   mpClock=old.mpClock;
+   mClock=old.mClock;
 }
 
-void RefinablePar::CopyAttributes(const RefinablePar&old)
+const RefinablePar& RefinablePar::GetSource() const noexcept {return *this;}
+
+void RefinablePar::InvalidateValue() noexcept
 {
-   mName=old.mName;
+   const auto &value=this->GetSource().mpValueRef;
+   if(value) value->mpValue=nullptr;
+}
+
+REAL& RefinablePar::Value() const
+{
+   REAL *p= mpValueRef ? mpValueRef->get() : nullptr;
+   if(p==nullptr)
+      throw ObjCrystException("RefinablePar: the value of '"+this->GetName()+"' is no longer available");
+   return *p;
+}
+
+void RefinablePar::CopyAttributes(const RefinablePar& input)
+{
+   const RefinablePar &old=input.GetSource();
+   mName=input.GetName();
    mMin=old.GetMin();
    mMax=old.GetMax();
    mHasLimits=old.mHasLimits;
@@ -329,201 +356,164 @@ void RefinablePar::CopyAttributes(const RefinablePar&old)
    mRefParDerivStepModel=old.mRefParDerivStepModel;
    mSigma=old.mSigma;
    mHumanScale=old.mHumanScale;
-   #if 0
-   mUseEquation=old.mUseEquation;
-   mEquationNbRefPar=old.mEquationNbRefPar;
-   mEquationCoeff=old.mEquationCoeff;
-   #endif
 }
 
 REAL RefinablePar::GetValue()const
 {
-   #if 0
-   if(true==mUseEquation)
-   {
-      VFN_DEBUG_MESSAGE("RefinablePar::Value():Evaluating Equation",0)
-      REAL tmp=mEquationCoeff(0);
-      for(int i=0;i<mEquationNbRefPar;i++)
-         tmp += mEquationCoeff(i+1) * mEquationRefPar[i]->GetValue();
-      *mpValue = tmp;
-   }
-   #endif
-   return *mpValue;
+   REAL &v=this->Value();
+   return v;
 }
 
 const REAL* RefinablePar::GetPointer()const
 {
-   return mpValue;
+   return mpValueRef ? mpValueRef->get() : nullptr;
 }
 
 void RefinablePar::SetValue(const REAL value)
 {
-   if(*mpValue == value) return;
+   REAL &v=this->Value();
+   if(v == value) return;
    this->Click();
    VFN_DEBUG_MESSAGE("RefinablePar::SetValue()",2)
-   #if 0
-   if(true==mUseEquation)
-   {
-      cout << "RefinablePar::SetValue(): this parameter is defined by an equation !!" <<endl;
-      throw 0;
-   }
-   #endif
-   *mpValue = value;
+   v = value;
    /*
    if(this->IsLimited() ==true)
    {
       if(true==this->IsPeriodic())
       {
-         if(*mpValue > this->GetMax()) *mpValue -= this->GetMax()-this->GetMin();
-         if(*mpValue < this->GetMin()) *mpValue += this->GetMax()-this->GetMin();
+         if(v > this->GetMax()) v -= this->GetMax()-this->GetMin();
+         if(v < this->GetMin()) v += this->GetMax()-this->GetMin();
       }
       else
       {
-         if(*mpValue > this->GetMax()) *mpValue=this->GetMax();
-         if(*mpValue < this->GetMin()) *mpValue=this->GetMin();
+         if(v > this->GetMax()) v=this->GetMax();
+         if(v < this->GetMin()) v=this->GetMin();
       }
    }
    */
    if(this->IsLimited() ==true)
    {
-      if(*mpValue > this->GetMax()) *mpValue=this->GetMax();
-      if(*mpValue < this->GetMin()) *mpValue=this->GetMin();
+      if(v > this->GetMax()) v=this->GetMax();
+      if(v < this->GetMin()) v=this->GetMin();
    }
    else if(true==this->IsPeriodic())
    {
-      if(*mpValue > mPeriod) *mpValue -= mPeriod;
-      if(*mpValue < 0) *mpValue += mPeriod;
+      if(v > mPeriod) v -= mPeriod;
+      if(v < 0) v += mPeriod;
    }
 }
 
 const REAL& RefinablePar::GetHumanValue() const
 {
+   REAL &v=this->Value();
    static REAL val;
-   val = *mpValue * mHumanScale;
+   val = v * mHumanScale;
    return val;
 }
 
 void RefinablePar::SetHumanValue(const REAL &value)
 {
-   if(*mpValue == (value/mHumanScale)) return;
+   REAL &v=this->Value();
+   if(v == (value/mHumanScale)) return;
    this->Click();
    VFN_DEBUG_MESSAGE("RefinablePar::SetHumanValue()",2)
-   #if 0
-   if(true==mUseEquation)
-   {
-      cout << "RefinablePar::SetValue(): this parameter is defined by an equation !!" <<endl;
-      throw 0;
-   }
-   #endif
-   *mpValue = value/mHumanScale;
+   v = value/mHumanScale;
    /*
    if(this->IsLimited() ==true)
    {
       if(true==this->IsPeriodic())
       {
-         if(*mpValue > this->GetMax()) *mpValue -= this->GetMax()-this->GetMin();
-         if(*mpValue < this->GetMin()) *mpValue += this->GetMax()-this->GetMin();
+         if(v > this->GetMax()) v -= this->GetMax()-this->GetMin();
+         if(v < this->GetMin()) v += this->GetMax()-this->GetMin();
       }
       else
       {
-         if(*mpValue > this->GetMax()) *mpValue=this->GetMax();
-         if(*mpValue < this->GetMin()) *mpValue=this->GetMin();
+         if(v > this->GetMax()) v=this->GetMax();
+         if(v < this->GetMin()) v=this->GetMin();
       }
    }
    */
    if(this->IsLimited() ==true)
    {
-      if(*mpValue > this->GetMax()) *mpValue=this->GetMax();
-      if(*mpValue < this->GetMin()) *mpValue=this->GetMin();
+      if(v > this->GetMax()) v=this->GetMax();
+      if(v < this->GetMin()) v=this->GetMin();
    }
    else if(true==this->IsPeriodic())
    {
-      if(*mpValue > mPeriod) *mpValue -= mPeriod;
-      if(*mpValue < 0) *mpValue += mPeriod;
+      if(v > mPeriod) v -= mPeriod;
+      if(v < 0) v += mPeriod;
    }
 }
 
 void RefinablePar::Mutate(const REAL mutateValue)
 {
+   REAL &v=this->Value();
    if(0==mutateValue) return;
    VFN_DEBUG_MESSAGE("RefinablePar::Mutate():"<<this->GetName(),1)
    if(true==mIsFixed) return;
    this->Click();
-   #if 0
-   if(true==mUseEquation)
-   {
-      cout << "RefinablePar::Mutate(): this parameter is defined by an equation !!" <<endl;
-      throw 0;
-   }
-   #endif
-   *mpValue += mutateValue;
+   v += mutateValue;
    /*
    if(this->IsLimited() ==true)
    {
       if(true==this->IsPeriodic())
       {
-         if(*mpValue > this->GetMax()) *mpValue -= this->GetMax()-this->GetMin();
-         if(*mpValue < this->GetMin()) *mpValue += this->GetMax()-this->GetMin();
+         if(v > this->GetMax()) v -= this->GetMax()-this->GetMin();
+         if(v < this->GetMin()) v += this->GetMax()-this->GetMin();
       }
       else
       {
-         if(*mpValue > this->GetMax()) *mpValue=this->GetMax();
-         if(*mpValue < this->GetMin()) *mpValue=this->GetMin();
+         if(v > this->GetMax()) v=this->GetMax();
+         if(v < this->GetMin()) v=this->GetMin();
       }
    }
    */
    if(this->IsLimited() ==true)
    {
-      if(*mpValue > this->GetMax()) *mpValue=this->GetMax();
-      if(*mpValue < this->GetMin()) *mpValue=this->GetMin();
+      if(v > this->GetMax()) v=this->GetMax();
+      if(v < this->GetMin()) v=this->GetMin();
    }
    else if(true==this->IsPeriodic())
    {
-      //if(*mpValue > mPeriod) *mpValue -= mPeriod;
-      *mpValue=fmod((REAL)*mpValue,(REAL)mPeriod);
-      if(*mpValue < 0) *mpValue += mPeriod;
+      //if(v > mPeriod) v -= mPeriod;
+      v=fmod((REAL)v,(REAL)mPeriod);
+      if(v < 0) v += mPeriod;
    }
    VFN_DEBUG_MESSAGE("RefinablePar::Mutate():End",0)
 }
 
 void RefinablePar::MutateTo(const REAL mutateValue)
 {
+   REAL &v=this->Value();
    VFN_DEBUG_MESSAGE("RefinablePar::MutateTo()",2)
    if(true==mIsFixed) return;
-   if(*mpValue == mutateValue)return;
+   if(v == mutateValue)return;
    this->Click();
-   #if 0
-   if(true==mUseEquation)
-   {
-      cout << "RefinablePar::Mutate(): this parameter is defined by an equation !!" <<endl;
-      throw 0;
-   }
-   #endif
-   *mpValue = mutateValue;
+   v = mutateValue;
    /*
    if(this->IsLimited() ==true)
    {
       if(true==this->IsPeriodic())
       {
-         if(*mpValue > this->GetMax()) *mpValue -= this->GetMax()-this->GetMin();
-         if(*mpValue < this->GetMin()) *mpValue += this->GetMax()-this->GetMin();
+         if(v > this->GetMax()) v -= this->GetMax()-this->GetMin();
+         if(v < this->GetMin()) v += this->GetMax()-this->GetMin();
       }
       else
       {
-         if(*mpValue > this->GetMax()) *mpValue=this->GetMax();
-         if(*mpValue < this->GetMin()) *mpValue=this->GetMin();
+         if(v > this->GetMax()) v=this->GetMax();
+         if(v < this->GetMin()) v=this->GetMin();
       }
    }
    */
    if(this->IsLimited() ==true)
    {
-      if(*mpValue > this->GetMax()) *mpValue=this->GetMax();
-      if(*mpValue < this->GetMin()) *mpValue=this->GetMin();
+      if(v > this->GetMax()) v=this->GetMax();
+      if(v < this->GetMin()) v=this->GetMin();
    }
    else if(true==this->IsPeriodic())
    {
-      if(*mpValue > mPeriod) *mpValue -= mPeriod;
-      if(*mpValue < 0) *mpValue += mPeriod;
+      if(v > mPeriod) v -= mPeriod;
+      if(v < 0) v += mPeriod;
    }
 }
 
@@ -538,7 +528,7 @@ void RefinablePar::Print() const
            << " Min:" << this->GetHumanMin() << " Max:" << this->GetHumanMax()
            << " Step:" <<GetGlobalOptimStep()
       #ifdef __DEBUG__
-           << ",HasClock=" << mHasAssignedClock << " at " << mpClock
+           << ",HasClock=" << bool(mClock)
       #endif
            <<endl;
 }
@@ -581,7 +571,7 @@ void  RefinablePar::SetPeriod(const REAL period)
 REAL  RefinablePar::GetDerivStep()const
 {
    if(REFPAR_DERIV_STEP_ABSOLUTE==mRefParDerivStepModel) return mDerivStep;
-   REAL d=mDerivStep* (*mpValue);
+   REAL d=mDerivStep*this->Value();
 
    //:KLUDGE: Parameter will probably has a singular value, so it should not matter..
    if(d == 0.) return 1e-8;
@@ -599,81 +589,17 @@ void  RefinablePar::SetGlobalOptimStep(const REAL step) {mGlobalOptimStep=step;}
 
 REAL RefinablePar::GetHumanScale()const {return mHumanScale;}
 void  RefinablePar::SetHumanScale(const REAL scale) {mHumanScale=scale;}
-#if 0
-void RefinablePar::SetUseEquation(const bool useItOrNot,const REAL c0)
-{
-   this->Click();
-   mUseEquation=useItOrNot;
-   if(true==mUseEquation)
-   {
-      mEquationCoeff.resize(mEquationMaxRefPar);
-      mEquationCoeff(0)=c0;
-   }
-}
-
-void RefinablePar::SetUseEquation(const bool useItOrNot,const REAL c0,
-                                  const REAL c1, const RefinablePar &refpar1)
-{
-   this->Click();
-   mUseEquation=useItOrNot;
-   if(true==mUseEquation)
-   {
-      mEquationCoeff.resize(mEquationMaxRefPar);
-      mEquationCoeff(0)=c0;
-      mEquationCoeff(1)=c1;
-      mEquationRefPar[0]=&refpar1;
-   }
-}
-
-void RefinablePar::SetUseEquation(const bool useItOrNot,const REAL c0,
-                                  const REAL c1, const RefinablePar &refpar1,
-                                  const REAL c2, const RefinablePar &refpar2)
-{
-   this->Click();
-   mUseEquation=useItOrNot;
-   if(true==mUseEquation)
-   {
-      mEquationCoeff.resize(mEquationMaxRefPar);
-      mEquationCoeff(0)=c0;
-      mEquationCoeff(1)=c1;
-      mEquationCoeff(2)=c2;
-      mEquationRefPar[0]=&refpar1;
-      mEquationRefPar[1]=&refpar2;
-   }
-}
-
-void RefinablePar::SetUseEquation(const bool useItOrNot,const REAL c0,
-                                  const REAL c1, const RefinablePar &refpar1,
-                                  const REAL c2, const RefinablePar &refpar2,
-                                  const REAL c3, const RefinablePar &refpar3)
-{
-   this->Click();
-   mUseEquation=useItOrNot;
-   if(true==mUseEquation)
-   {
-      mEquationCoeff.resize(mEquationMaxRefPar);
-      mEquationCoeff(0)=c0;
-      mEquationCoeff(1)=c1;
-      mEquationCoeff(2)=c2;
-      mEquationCoeff(3)=c2;
-      mEquationRefPar[0]=&refpar1;
-      mEquationRefPar[1]=&refpar2;
-      mEquationRefPar[2]=&refpar2;
-   }
-}
-#endif
 void RefinablePar::AssignClock(RefinableObjClock &clock)
 {
    VFN_DEBUG_MESSAGE("RefinablePar::AssignClock() for "<<this->GetName()<< "at "<<&clock,4)
-   mpClock=&clock;
-   mHasAssignedClock=true;
+   mClock=weak_ref<RefinableObjClock>(clock,clock.mWeakRefSource);
 }
 void RefinablePar::Click()
 {
-   if(false==mHasAssignedClock) return;
+   RefinableObjClock *clock=mClock.get();
+   if(clock==nullptr) return;
    VFN_DEBUG_MESSAGE("RefinablePar::Click():"<<this->GetName(),1)
-   mpClock->Click();
-   //mpClock->Print();
+   clock->Click();
    //VFN_DEBUG_MESSAGE("RefinablePar::Click():End",2)
 }
 
@@ -738,6 +664,8 @@ RefinablePar(srcPar),mpSrcPar(&srcPar),mProxyName(proxyName)
 
 RefinableParProxy::~RefinableParProxy()
 {}
+
+const RefinablePar& RefinableParProxy::GetSource() const noexcept {return mpSrcPar->GetSource();}
 
 REAL RefinableParProxy::GetValue()const {return mpSrcPar->GetValue();}
 const REAL* RefinableParProxy::GetPointer()const {return mpSrcPar->GetPointer();}
@@ -1444,7 +1372,7 @@ ObjRegistry<RefinableObj> gTopRefinableObjRegistry("Global Top RefinableObj regi
 
 RefinableObj::RefinableObj():
 mName(""),
-mNbRefParNotFixed(-1),mOptimizationDepth(0),mDeleteRefParInDestructor(true)
+mNbRefParNotFixed(-1),mOptimizationDepth(0)
 #ifdef __WX__CRYST__
 ,mpWXCrystObj(0)
 #endif
@@ -1458,7 +1386,7 @@ mNbRefParNotFixed(-1),mOptimizationDepth(0),mDeleteRefParInDestructor(true)
 }
 RefinableObj::RefinableObj(const bool internalUseOnly):
 mName(""),
-mNbRefParNotFixed(-1),mOptimizationDepth(0),mDeleteRefParInDestructor(true)
+mNbRefParNotFixed(-1),mOptimizationDepth(0)
 #ifdef __WX__CRYST__
 ,mpWXCrystObj(0)
 #endif
@@ -1495,14 +1423,8 @@ RefinableObj::~RefinableObj()
 {
    assert(ref_count()==0);
    VFN_DEBUG_MESSAGE("RefinableObj::~RefinableObj():"<<this->GetName(),5)
-   if(mvpRefPar.size()>0)
-   {
-      if(true==mDeleteRefParInDestructor)
-      {
-         vector<RefinablePar*>::iterator pos;
-         for(pos=mvpRefPar.begin();pos!=mvpRefPar.end();pos++) ReleaseObj(*pos);
-      }
-   }
+   mWeakRefSource.Expire();
+   this->ResetParList();
    gRefinableObjRegistry.DeRegister(*this);
    for(int i=0;i<mSubObjRegistry.GetNb();i++)
       mSubObjRegistry.GetObj(i).DeRegisterClient(*this);
@@ -1713,24 +1635,13 @@ const RefinablePar& RefinableObj::GetParNotFixed(const long i) const
 
 void RefinableObj::AddPar(const RefinablePar &newRefPar)
 {
-   VFN_DEBUG_MESSAGE("RefinableObj::AddPar(RefPar&)",2)
-   string name=newRefPar.GetName();
-   long ct=0;
-   if(this->FindPar(name)>=0)
-      while(this->FindPar(name)!=-1)
-      {// KLUDGE ? Extend name if another parameter already exists with the same name
-         VFN_DEBUG_MESSAGE("RefinableObj::AddPar(): need to change name ?! -> "<<name<<","<<this->FindPar(name),10)
-         name += "~";
-         if(++ct==100) break;// KLUDGE, let go and hope for the best...
-      }
-
-   mvpRefPar.push_back(new RefinablePar(newRefPar));
-   mvpRefPar.back()->SetName(name);
-   mRefParListClock.Click();
+   this->AddPar(make_ref<RefinablePar>(newRefPar).get());
 }
 
 void RefinableObj::AddPar(RefinablePar *newRefPar)
 {
+   if(!newRefPar) throw ObjCrystException("RefinableObj::AddPar(): null parameter");
+   ref<RefinablePar> par(newRefPar);
    VFN_DEBUG_MESSAGE("RefinableObj::AddPar(RefPar&)",2)
    string name=newRefPar->GetName();
    long ct=0;
@@ -1741,8 +1652,13 @@ void RefinableObj::AddPar(RefinablePar *newRefPar)
          name += "~";
          if(++ct==100) break;// KLUDGE, let go and hope for the best...
       }
-   mvpRefPar.push_back(newRefPar);
-   mvpRefPar.back()->SetName(name);
+   par->SetName(name);
+   // The value belongs to the first object where the parameter is added, unless it is its own
+   const auto &value=par->GetSource().mpValueRef;
+   if(value && !value->mObj && !value->mObj.expired() && value->mpValue!=&value->mOwnValue)
+      value->mObj=weak_ref<RefinableObj>(*this,mWeakRefSource);
+   mvpRefPar.push_back(std::move(par));
+   mNbRefParNotFixed=-1;
    mRefParListClock.Click();
 }
 
@@ -1755,10 +1671,11 @@ void RefinableObj::AddPar(RefinableObj &newRefParList,const bool copyParam,
                           const bool verbose)
 {
    VFN_DEBUG_MESSAGE("RefinableObj::AddPar(RefParList&)" <<newRefParList.GetNbPar() ,2)
-   RefinablePar *p;
-   for(long i=0;i<newRefParList.GetNbPar();i++)
+   ref<RefinablePar> p;
+   const long n=newRefParList.GetNbPar();
+   for(long i=0;i<n;i++)
    {
-      if(copyParam) p=new RefinablePar(newRefParList.GetPar(i));
+      if(copyParam) p=make_ref<RefinablePar>(newRefParList.GetPar(i));
       else
       {
          RefinablePar &src=newRefParList.GetPar(i);
@@ -1771,22 +1688,29 @@ void RefinableObj::AddPar(RefinableObj &newRefParList,const bool copyParam,
                     << "appending address suffix." << endl;
             name += ":" + to_string(reinterpret_cast<size_t>(&src));
          }
-         p=new RefinableParProxy(src, name);
+         p=make_ref<RefinableParProxy>(src, name);
       }
-      this->AddPar(p);
+      this->AddPar(p.get());
    }
 }
 
-vector<RefinablePar *>::iterator RefinableObj::RemovePar(RefinablePar *refPar)
+vector<ref<RefinablePar>>::iterator RefinableObj::RemovePar(RefinablePar *refPar)
 {
-   VFN_DEBUG_MESSAGE("RefinableObj::RemovePar(RefPar&)",2)
-   vector<RefinablePar *>::iterator pos=find(mvpRefPar.begin(),mvpRefPar.end(),refPar);
+   if(!refPar) throw ObjCrystException("RefinableObj::RemovePar(): null parameter");
+   const auto pos=std::find_if(mvpRefPar.begin(),mvpRefPar.end(),
+                              [refPar](const ref<RefinablePar>& p){return p.get()==refPar;});
    if(pos==mvpRefPar.end())
-   {
       throw ObjCrystException("RefinableObj::RemovePar():"+refPar->GetName()
                               +"is not in this object:"+this->GetName());
-   }
-   return mvpRefPar.erase(pos);
+   // The parameter may be deleted at the end of this function, but not before
+   const ref<RefinablePar> removed=std::move(*pos);
+   const auto next=mvpRefPar.erase(pos);
+   mNbRefParNotFixed=-1;
+   mLSQ_FullDeriv.clear();
+   // The saved values do not correspond to the new list, but the sets can be used to save again
+   for(auto& set:mvpSavedValuesSet) set.second.first.resize(0);
+   mRefParListClock.Click();
+   return next;
 }
 
 void RefinableObj::Print() const
@@ -1807,10 +1731,10 @@ void RefinableObj::Print() const
                  <<this->GetPar(i).GetHumanMax()<<")";
             if(true == this->GetPar(i).IsPeriodic()) cout << ",Periodic" ;
          }
-      VFN_DEBUG_MESSAGE_SHORT(" (at "<<this->GetPar(i).mpValue<<")",5)
-      if(true == this->GetPar(i).mHasAssignedClock)
+      VFN_DEBUG_MESSAGE_SHORT(" (at "<<this->GetPar(i).GetPointer()<<")",5)
+      if(this->GetPar(i).mClock)
       {
-         VFN_DEBUG_MESSAGE_SHORT(" (Clock at "<<this->GetPar(i).mpClock<<")",5)
+         VFN_DEBUG_MESSAGE_SHORT(" (Clock at "<<this->GetPar(i).mClock.get()<<")",5)
       }
       cout << endl;
    }
@@ -1854,6 +1778,8 @@ void RefinableObj::RestoreParamSet(const unsigned long id)
 {
    VFN_DEBUG_MESSAGE("RefinableObj::RestoreRefParSet()",2)
    map<unsigned long,pair<CrystVector_REAL,string> >::iterator pos=this->FindParamSet(id);
+   if(pos->second.first.numElements()!=this->GetNbPar())
+      throw ObjCrystException("RefinableObj::RestoreParamSet(): parameter list changed");
    REAL *p=pos->second.first.data();
    for(long i=0;i<this->GetNbPar();i++)
    {
@@ -2158,17 +2084,10 @@ std::map<RefinablePar*, CrystVector_REAL> & RefinableObj::GetLSQ_FullDeriv(const
 void RefinableObj::ResetParList()
 {
    VFN_DEBUG_MESSAGE("RefinableObj::ResetParList()",3)
-   if(mvpRefPar.size()>0)
-   {
-      // Detach the parameters before releasing them
-      vector<RefinablePar*> vpRefPar;
-      vpRefPar.swap(mvpRefPar);
-      if(true==mDeleteRefParInDestructor)
-      {
-         vector<RefinablePar*>::iterator pos;
-         for(pos=vpRefPar.begin();pos!=vpRefPar.end();pos++) ReleaseObj(*pos);
-      }
-   }
+   // The list must be empty before any parameter is deleted
+   vector<ref<RefinablePar>> old;
+   old.swap(mvpRefPar);
+   mLSQ_FullDeriv.clear();
    mNbRefParNotFixed=-1;
 
    VFN_DEBUG_MESSAGE("RefinableObj::ResetParList():Deleting Saved Sets....",2)
@@ -2233,7 +2152,7 @@ void RefinableObj::GetGeneGroup(const RefinableObj &obj,
       for(long j=0;j<this->GetNbPar();j++)
          if(&(obj.GetPar(i)) == &(this->GetPar(j))) groupIndex(i)= first++;
 }
-void RefinableObj::SetDeleteRefParInDestructor(const bool b) {mDeleteRefParInDestructor=b;}
+void RefinableObj::SetDeleteRefParInDestructor(const bool) {}
 
 const RefinableObjClock& RefinableObj::GetRefParListClock()const{return mRefParListClock;}
 
@@ -2305,7 +2224,7 @@ long RefinableObj::FindPar(const REAL *p) const
    long index=-1;
    bool warning=false;
    for(long i=this->GetNbPar()-1;i>=0;i--)
-      if( p == mvpRefPar[i]->mpValue ) //&(this->GetPar(i).GetValue())
+      if( p && p == mvpRefPar[i]->GetPointer() )
       {
          if(-1 != index) warning=true ;else index=i;
       }

@@ -424,16 +424,19 @@ void TextureMarchDollase::DeletePhase(const unsigned int i)
    if(i>=this->GetNbPhase())
       throw ObjCrystException("TextureMarchDollase::DeletePhase(): invalid phase index");
    TexturePhaseMarchDollase *phase=&(mPhaseRegistry.GetObj(i));
-   RefinablePar *pars[5]={&(this->GetPar(&(phase->mFraction))),
-                          &(this->GetPar(&(phase->mMarchCoeff))),
-                          &(this->GetPar(&(phase->mH))),
-                          &(this->GetPar(&(phase->mK))),
-                          &(this->GetPar(&(phase->mL)))};
-   for(unsigned int j=0;j<5;j++) this->RemovePar(pars[j]);
+   ref<RefinablePar> pars[5]={ref<RefinablePar>(&GetPar(&phase->mFraction)),
+                             ref<RefinablePar>(&GetPar(&phase->mMarchCoeff)),
+                             ref<RefinablePar>(&GetPar(&phase->mH)),
+                             ref<RefinablePar>(&GetPar(&phase->mK)),
+                             ref<RefinablePar>(&GetPar(&phase->mL))};
+   for(auto& par:pars)
+   {
+      par->InvalidateValue();
+      RemovePar(par.get());
+   }
    // Delete the phase (and its widgets) before its parameters
    mPhaseRegistry.DeRegister(*phase);
    delete phase;
-   for(unsigned int j=0;j<5;j++) ReleaseObj(pars[j]);
    // Rename the parameters of the following phases so that their
    // suffix keeps matching their index
    for(unsigned int k=i;k<this->GetNbPhase();k++)

@@ -31,6 +31,7 @@ run_test "unit::crystal-retained-scatterer" "$SCRIPT_DIR/api_crystal" "crystal-r
 run_test "unit::crystal-connectatoms-retained" "$SCRIPT_DIR/api_crystal" "crystal-connectatoms-retained"
 run_test "unit::crystal-xmlinput-retained" "$SCRIPT_DIR/api_crystal" "crystal-xmlinput-retained"
 run_test "unit::crystal-context" "$SCRIPT_DIR/api_crystal" "crystal-context"
+run_test "unit::crystal-parameter-teardown" "$SCRIPT_DIR/api_crystal" "crystal-parameter-teardown"
 run_test "unit::zscatterer-retained" "$SCRIPT_DIR/api_crystal" "zscatterer-retained"
 
 # --- api_molecule ---
@@ -46,6 +47,7 @@ run_test "unit::molecule-moves-after-change" "$SCRIPT_DIR/api_molecule" "molecul
 
 # --- api_scattering ---
 run_test "unit::singlecrystal-heap-radiation" "$SCRIPT_DIR/api_scattering" "singlecrystal-heap-radiation"
+run_test "unit::radiation-parameter-lifetime" "$SCRIPT_DIR/api_scattering" "radiation-parameter-lifetime"
 run_test "unit::scatteringdata-singlecrystal" "$SCRIPT_DIR/api_scattering" "scatteringdata-singlecrystal"
 run_test "unit::scatteringdata-radiation-types" "$SCRIPT_DIR/api_scattering" "scatteringdata-radiation-types"
 run_test "unit::diffractiondata-observed" "$SCRIPT_DIR/api_scattering" "diffractiondata-observed"
@@ -67,6 +69,9 @@ run_test "unit::refinableobj-proxy-two-parent-prefix" "$SCRIPT_DIR/api_refinable
 run_test "unit::refinableobj-proxy-delegation" "$SCRIPT_DIR/api_refinableobj" "proxy-delegation"
 run_test "unit::refinableobj-proxy-deep-hierarchy" "$SCRIPT_DIR/api_refinableobj" "proxy-deep-hierarchy"
 run_test "unit::refinableobj-proxy-collision-fallback" "$SCRIPT_DIR/api_refinableobj" "proxy-collision-fallback"
+run_test "unit::borrowed-parameter-lifetime" "$SCRIPT_DIR/api_refinableobj" "borrowed-parameter-lifetime"
+run_test "unit::parameter-init-after-addpar" "$SCRIPT_DIR/api_refinableobj" "parameter-init-after-addpar"
+run_test "unit::owned-parameter-lifetime" "$SCRIPT_DIR/api_refinableobj" "owned-parameter-lifetime"
 run_test "unit::refinableobj-lsq-deriv-at-limit" "$SCRIPT_DIR/api_refinableobj" "lsq-deriv-at-limit"
 
 # --- api_optimization ---
@@ -94,6 +99,7 @@ run_test "unit::cellexplorer-dicvol-monoclinic" "$SCRIPT_DIR/api_indexing" "cell
 # --- api_powderpattern ---
 run_test "unit::heap-backed-radiation-textures" "$SCRIPT_DIR/api_powderpattern" "heap-backed-radiation-textures"
 run_test "unit::powderpattern-background" "$SCRIPT_DIR/api_powderpattern" "powderpattern-background"
+run_test "unit::background-parameter-lifetime" "$SCRIPT_DIR/api_powderpattern" "background-parameter-lifetime"
 run_test "unit::powderpattern-background-hist" "$SCRIPT_DIR/api_powderpattern" "powderpattern-background-hist"
 run_test "unit::powderpattern-background-hist-xml" "$SCRIPT_DIR/api_powderpattern" "powderpattern-background-hist-xml"
 run_test "unit::powderpattern-obs-initialized" "$SCRIPT_DIR/api_powderpattern" "powderpattern-obs-initialized"

@@ -31,6 +31,7 @@
 #include <list>
 #include <map>
 #include <set>
+#include <memory>
 
 #include "ObjCryst/CrystVector/CrystVector.h"
 #include "ObjCryst/ObjCryst/General.h"
@@ -52,6 +53,7 @@ namespace ObjCryst
 
 namespace ObjCryst
 {
+class RefinableObj;
 /// How do we compute steps h for numerical derivative calculation : d=f(x+h)-f(x-h)/h/2
 /// either h is fixed (absolute), or relative h=x*derivFactor
 enum  RefParDerivStepModel
@@ -142,6 +144,8 @@ class RefinableObjClock
 {
    public:
       RefinableObjClock();
+      /// Copy constructor: same time, but the parent and child clocks are not copied.
+      RefinableObjClock(const RefinableObjClock &old);
       ~RefinableObjClock();
       bool operator< (const RefinableObjClock &rhs)const;
       bool operator<=(const RefinableObjClock &rhs)const;
@@ -180,6 +184,9 @@ class RefinableObjClock
       /// is a mutable list since reporting to parent clocks does not change
       /// the vlaue of the clock.
       mutable std::set<RefinableObjClock*> mvParent;
+      /// For the parameters which use this clock, see RefinablePar::AssignClock()
+      WeakRefSource mWeakRefSource;
+      friend class RefinablePar;
 };
 
 /** Restraint: generic class for a restraint of a given model. This
@@ -218,7 +225,6 @@ class Restraint : public IntrusiveBase
 /** Generic class for parameters of refinable objects.
 * These must be continuous.
 *
-* \todo: define parameters using equations between parameters.
 * \todo: for complex objects with lots of parameters, give the
 * possibility to define vectors of parameters, all with the same
 * properties, to reduce memory usage.
@@ -265,11 +271,42 @@ class RefinablePar:public Restraint
                      const bool isPeriodic=false,
                      const REAL humanScale=1.,
                      REAL period=1.);
+      /** Constructor for a parameter with its own value, instead of using one stored elsewhere.
+       *
+       * The arguments are the same as above, except that the initial value replaces its address.
+       * The value exists as long as this parameter, or one of its copies or proxies.
+       */
+      RefinablePar(  const string &name,
+                     const REAL value,
+                     const REAL min,
+                     const REAL max,
+                     const RefParType *type,
+                     RefParDerivStepModel derivMode=REFPAR_DERIV_STEP_RELATIVE,
+                     const bool hasLimits=true,
+                     const bool isFixed=false,
+                     const bool isUsed=true,
+                     const bool isPeriodic=false,
+                     const REAL humanScale=1.,
+                     REAL period=1.);
       /** Copy Constructor
       */
       RefinablePar(const RefinablePar &ref);
       virtual ~RefinablePar();
-      /** \brief Constructor
+      /// Parameters cannot be assigned: use a copy, or change the value with SetValue().
+      RefinablePar& operator=(const RefinablePar&)=delete;
+      /** Tell this parameter, its copies and proxies that the value cannot be used any more.
+       *
+       * This must be called before the value is deleted or moved in memory (e.g. in an array which is
+       * resized) while the object it belongs to still exists. When this object is deleted this is automatic.
+       *
+       * Reading or changing the value then throws an exception. All the rest (name, limits..) can be used.
+       */
+      void InvalidateValue() noexcept;
+      /** \brief Set the value and all the properties of this parameter, as the constructor does
+      *
+      * This also forgets the clock. If the parameter was already added to an object, the new value
+      * must belong to the same object. The copies made before still use the previous value.
+      *
       *\par name: the name of the parameter
       *\par refPar: the address of the refined parameter
       *\par min,max: the minimum & maximum value for this parameter. Only used
@@ -319,7 +356,8 @@ class RefinablePar:public Restraint
 
          /** Access to a const pointer to the refined value
          *
-         * This can be used to identify the parameter
+         * This can be used to identify the parameter. This is a null pointer if the
+         * value does not exist any more, see InvalidateValue().
          */
          virtual const REAL* GetPointer()const;
 
@@ -343,14 +381,12 @@ class RefinablePar:public Restraint
          * If limit is hit, set to limit.
          * If the limit is hit \e and the parameter is periodic, shift by period to bring
          * back to allowed values.
-         *\warning Will throw an exception if the parameter is defined by an equation.
          */
          virtual void Mutate(const REAL mutateValue);
          /**Change the current value to the given one.
          *
          * If the limit is hit, then set to the limit (unless the pameter is periodic,
          * then shift by the period amount back to allowed values).
-         *\warning Will throw an exception if the parameter is defined by an equation.
          */
          virtual void MutateTo(const REAL newValue);
 
@@ -431,22 +467,6 @@ class RefinablePar:public Restraint
       //@}
 
 
-      #if 0
-      /// \name Equations-In development ! ->do not use or even look.
-      //@{
-         void SetUseEquation(const bool useItOrNot,const REAL c0=0.);
-         void SetUseEquation(const bool useItOrNot,const REAL c0,
-                             const REAL c1, const RefinablePar &refpar1);
-
-         void SetUseEquation(const bool useItOrNot,const REAL c0,
-                             const REAL c1, const RefinablePar &refpar1,
-                             const REAL c2, const RefinablePar &refpar2);
-         void SetUseEquation(const bool useItOrNot,const REAL c0,
-                             const REAL c1, const RefinablePar &refpar1,
-                             const REAL c2, const RefinablePar &refpar2,
-                             const REAL c3, const RefinablePar &refpar3);
-      //@}
-      #endif
       /// \name Parameter's Clock
       //@{
       /// \internal
@@ -490,8 +510,29 @@ class RefinablePar:public Restraint
    private:
       ///name of the refinable parameter
       string mName;
-      /// Pointer to the refinable value
-      REAL *mpValue;
+      /// Where the value of a parameter is stored
+      struct ValueRef
+      {
+         /// Use a value stored elsewhere
+         explicit ValueRef(REAL *p):mpValue(p){}
+         /// Use its own value
+         explicit ValueRef(const REAL v):mpValue(&mOwnValue),mOwnValue(v){}
+         /// The address of the value, or a null pointer if it does not exist any more.
+         REAL* get() const noexcept {return mObj.expired() ? nullptr : mpValue;}
+         /// The value. This is null after RefinablePar::InvalidateValue()
+         REAL *mpValue;
+         /// The value, if it is not stored elsewhere
+         REAL mOwnValue=0;
+         /// The object with the value: the first one where the parameter was added, see
+         /// RefinableObj::AddPar(). Null if the parameter has its own value, or was not added yet.
+         weak_ref<RefinableObj> mObj;
+      };
+      /// The value, shared by all the copies of a parameter. Null for a default parameter.
+      std::shared_ptr<ValueRef> mpValueRef;
+      /// The parameter with the value and the attributes: this one, except for a RefinableParProxy.
+      virtual const RefinablePar& GetSource() const noexcept;
+      /// The value. Throws an exception if it does not exist any more.
+      REAL& Value() const;
       /// Hard lower and upper limits.
       REAL mMin,mMax;
       /// Does the refinable parameter need limits (min and max) ?
@@ -518,23 +559,9 @@ class RefinablePar:public Restraint
       /// stores values in radians, whil the user only understands degrees. So a scale
       /// factor of 180/pi is necessary.
       REAL mHumanScale;
-      #if 0
-      // Parameter defined by equations ? :TODO:
-         ///Is this parameter deined by an equation ? eg: mValue= c0 +c1*par1.Value+...
-         bool mUseEquation;
-         /// Max number of other ref. parameters involved in the equation evaluation
-         static const int mEquationMaxRefPar=10;
-         /// number of other ref. parameters involved in the equation evaluation
-         int mEquationNbRefPar;
-         /// Coefficient Ci used in equation: Value= C0 + C1 * RefPar1 + C2 * RefPar2 +...
-         CrystVector_REAL mEquationCoeff;
-         /// Array of pointers to the RefinablePar used in the equation
-         const RefinablePar *mEquationRefPar[10];
-      #endif
       /// Is there a clock associated with this parameter ? If yes, then it must Click() it
       /// each time it is modified
-         bool mHasAssignedClock;
-         RefinableObjClock* mpClock;
+         weak_ref<RefinableObjClock> mClock;
 
    #ifdef __WX__CRYST__
    public:
@@ -547,6 +574,7 @@ class RefinablePar:public Restraint
       WXFieldRefPar * mpWXFieldRefPar;
    #endif
    friend class RefinableObj;
+   friend class RefinableParProxy;
 };
 
 /** A refinable parameter alias with a local name and delegated attributes/value.
@@ -557,6 +585,12 @@ class RefinablePar:public Restraint
 class RefinableParProxy: public RefinablePar
 {
    public:
+      /** Constructor
+       *
+       * \param srcPar: the parameter used by this proxy, which keeps it alive. It must have been
+       * created with new or make_ref, and not on the stack.
+       * \param proxyName: the name of the proxy
+       */
       RefinableParProxy(RefinablePar &srcPar, const string &proxyName);
       ~RefinableParProxy();
 
@@ -604,7 +638,10 @@ class RefinableParProxy: public RefinablePar
       void SetLimitsRelative(const REAL min, const REAL max);
       void SetLimitsProportional(const REAL min, const REAL max);
    private:
-      RefinablePar *mpSrcPar;
+      const RefinablePar& GetSource() const noexcept override;
+      /// The parameter used by this proxy
+      ref<RefinablePar> mpSrcPar;
+      /// The name of this proxy
       string mProxyName;
 };
 /** Base class for options
@@ -981,17 +1018,19 @@ class RefinableObj : public IntrusiveBase
       /// Access all parameters in the order they were inputed,
       /// skipping fixed parameters. Must call PrepareForRefinement() before !
       const RefinablePar& GetParNotFixed(const long i)const;
-      /** Add a refinable parameter. The parameter is copied, so
-      * it need only be allocated temporarily.
+      /** Add a copy of a refinable parameter, which can be temporary.
       *
-      * \deprecated Use the next function, which supplies the parameter as
-      * a pointer, and avoids a useless copy.
+      * The value used by a new parameter must be stored in this object, or in one of its parts: it can't
+      * be used any more when this object is deleted. When the parameter comes from another object, this
+      * still depends on the first one.
+      *
       * \note: if a parameter is added and its name is already used by another,
       * its name will be automatically appended with an ~
       */
       void AddPar(const RefinablePar &newRefPar);
-      /** Add a refinable parameter. The parameter is \e not copied, so
-      * it should be allocated in the heap.
+      /** Add a refinable parameter, without copying it. It must have been created with new or make_ref.
+      *
+      * See AddPar(const RefinablePar&) about the value used by the parameter.
       *
       * \note: if a parameter is added and its name is already used by another,
       * its name will be automatically appended with an ~
@@ -1018,9 +1057,12 @@ class RefinableObj : public IntrusiveBase
                   const bool verbose);
       /** Remove a refinable parameter.
       *
-      * This returns an iterator to the next parameter in the vector.
+      * If it is still used elsewhere, the parameter can access its value as long as it exists.
+      * The values previously saved with SaveParamSet() can't be restored any more.
+      *
+      * \return an iterator to the next parameter in the vector.
       */
-      vector<RefinablePar *>::iterator RemovePar(RefinablePar *refPar);
+      vector<ref<RefinablePar>>::iterator RemovePar(RefinablePar *refPar);
 
       virtual void Print() const;
 
@@ -1047,6 +1089,7 @@ class RefinableObj : public IntrusiveBase
       * \warning this only affects parameters which are used. Others
       * remain unchanged. Parameters which are fixed are also restored,
       * although generally they will not be altered.
+      * \throws ObjCrystException if the number of parameters has changed
       */
       void RestoreParamSet(const unsigned long id);
       /** \brief Access one save refpar set
@@ -1264,8 +1307,7 @@ class RefinableObj : public IntrusiveBase
          virtual std::map<RefinablePar*, CrystVector_REAL> & GetLSQ_FullDeriv(const unsigned int,std::set<RefinablePar *> &vPar);
 
       /// Re-init the list of refinable parameters, removing all parameters.
-      /// This does \e not delete the RefinablePar if
-      /// RefinableObj::mDeleteRefParInDestructor is false
+      /// The parameters still used elsewhere can access their value as long as it exists.
       void ResetParList();
 
       /** \brief Output to stream in well-formed XML
@@ -1327,11 +1369,7 @@ class RefinableObj : public IntrusiveBase
          virtual void GetGeneGroup(const RefinableObj &obj,
                                    CrystVector_uint & groupIndex,
                                    unsigned int &firstGroup) const;
-      /** Set this object not to delete its list of parameters when destroyed.
-      *
-      * This is used for the RefinableObj in algorithms objects (OptimizationObj),
-      * which only hold copies of parameters from the refined objects.
-      */
+      /// Does nothing, only kept for compatibility: the parameters are deleted when nothing uses them.
       void SetDeleteRefParInDestructor(const bool b);
       /** What was the last time a RefinablePar was added/removed ?
       *
@@ -1389,8 +1427,10 @@ class RefinableObj : public IntrusiveBase
       ///Name for this RefinableObject. Should be unique, at least in the same scope.+
       string mName;
       // Parameters
-         /// Vector of pointers to the refinable parameters
-         vector<RefinablePar *> mvpRefPar;
+         /// The refinable parameters
+         vector<ref<RefinablePar>> mvpRefPar;
+      /// For the weak references to this object: its parts, and the values of its parameters.
+      WeakRefSource mWeakRefSource;
       // Restraints
          /// Vector of pointers to the restraints for this object. This excludes
          /// all RefinablePar declared in RefinableObj::mpRefPar, which also
@@ -1428,10 +1468,6 @@ class RefinableObj : public IntrusiveBase
          /// to options allocated by the object, to have a simple global access to
          /// all options
          ObjRegistry<RefObjOpt> mOptionRegistry;
-      /// If true (the default), then all RefinablePar will be deleted when the
-      /// the object is deleted. The opposite option (false) should only be used
-      /// in RefinableObj holding 'copies' of other objects, such as in algorithms.
-      bool mDeleteRefParInDestructor;
       /// Last time the RefinableParList was modified (a parameter added or removed).
       RefinableObjClock mRefParListClock;
       /// \internal This true is false if RefinableObj::GlobalOptRandomMove() has been called
@@ -1503,10 +1539,7 @@ extern ObjRegistry<RefinableObj> gTopRefinableObjRegistry;
 * ScatteringPower or PowderPatternComponent), and \c typeid(*p) to get its dynamic type.
 * \note The hook can be called from the destructor of the owner, so it must not
 * access the owner.
-* \note A RefinablePar points to a value stored in its owner (RefinablePar::mpValue),
-* which may be destroyed or reallocated when the parameter is released (e.g. after
-* PowderPatternBackground::SetInterpPoints()). If a RefinablePar hook takes over
-* a parameter, it must make sure the parameter is not used anymore.
+* \note This is not used for RefinablePar, which are deleted when nothing uses them.
 * \note The hook must not throw. There is one global hook per base type, which should be set
 * once (it is not thread-safe). SetReleaseObjHook() returns the previous hook, if any.
 * To restore the default behaviour, pass a typed null pointer, e.g.

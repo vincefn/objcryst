@@ -157,6 +157,122 @@ void TestProxyCollisionFallback()
          "Second proxy should have address suffix appended after hierarchy name");
 }
 
+// A real storage owner: copies and proxies can outlive both list membership
+// and the model, but must never read expired backing storage or clocks.
+class ParameterOwner : public ObjCryst::RefinableObj
+{
+   public:
+      /// Use the second value for the parameter
+      void ChangeValueAddress()
+      {
+         this->GetPar(0L).Init("changed",&mValue2,-10.,10.,ObjCryst::gpRefParTypeObjCryst);
+      }
+      ParameterOwner()
+      {
+         using namespace ObjCryst;
+         RefinablePar p("borrowed",&mValue,-10.,10.,gpRefParTypeObjCryst);
+         p.AssignClock(mValueClock);
+         AddPar(p);
+      }
+   private:
+      REAL mValue=1.5,mValue2=2.5;
+      ObjCryst::RefinableObjClock mValueClock;
+};
+
+void TestBorrowedParameterLifetime()
+{
+   using namespace ObjCryst;
+   ObjCryst::ref<RefinablePar> original, copy, proxy;
+   {
+      auto source=make_ref<ParameterOwner>();
+      original=&source->GetPar(0L);
+      RefinableObj copied, delegated;
+      copied.AddPar(*source,true);
+      delegated.AddPar(*source,false);
+      copy=&copied.GetPar(0L);
+      proxy=&delegated.GetPar(0L);
+      Check(original->ref_count()==3,"Source membership, caller and proxy must share descriptor count");
+      copy->SetValue(2.5);
+      CheckNearAbs(proxy->GetValue(),2.5,1e-6,"Copies/proxies must share backing values");
+      copy->SetIsFixed(true);
+      Check(!original->IsFixed(),"Copied metadata remains independent");
+      proxy->SetMin(-8.);
+      CheckNearAbs(original->GetMin(),-8.,1e-6,"Proxy metadata must delegate");
+      // A copy made from a proxy must use the current source metadata, not
+      // stale attributes from when the proxy was originally created.
+      RefinableObj copyOfProxy;
+      copyOfProxy.AddPar(delegated,true);
+      CheckNearAbs(copyOfProxy.GetPar(0L).GetMin(),-8.,1e-6,"Copying proxy must copy current source attributes");
+      source->RemovePar(original.get());
+      copied.ResetParList();
+      delegated.ResetParList();
+      Check(original->ref_count()==2,"Removal releases membership without breaking proxy reference");
+      CheckNearAbs(original->GetValue(),2.5,1e-6,"Removing a list entry must not invalidate live storage");
+      CheckNearAbs(copy->GetValue(),2.5,1e-6,"Removing alias must not invalidate original");
+   }
+   for(const auto& par:{original,copy,proxy})
+   {
+      Check(par->GetPointer()==nullptr,"All aliases must observe value invalidation after owner dies");
+      Check(!par->GetName().empty(),"Detached descriptor metadata remains available");
+      par->SetMin(-2.); // Dead clock notification must be safely ignored.
+      CheckNearAbs(par->GetMin(),-2.,1e-6,"Detached metadata can still be edited");
+      int rejected=0;
+      try{par->GetValue();}catch(const ObjCrystException&){++rejected;}
+      try{par->SetValue(3.);}catch(const ObjCrystException&){++rejected;}
+      try{par->GetHumanValue();}catch(const ObjCrystException&){++rejected;}
+      try{par->SetHumanValue(3.);}catch(const ObjCrystException&){++rejected;}
+      try{par->Mutate(0.);}catch(const ObjCrystException&){++rejected;}
+      try{par->MutateTo(3.);}catch(const ObjCrystException&){++rejected;}
+      try{par->GetDerivStep();}catch(const ObjCrystException&){++rejected;}
+      try{par->SetLimitsRelative(-1.,1.);}catch(const ObjCrystException&){++rejected;}
+      Check(rejected==8,"Value-dependent operations on expired backing storage must reject safely");
+   }
+}
+
+void TestParameterInitAfterAddPar()
+{
+   using namespace ObjCryst;
+   auto source=make_ref<ParameterOwner>();
+   ObjCryst::ref<RefinablePar> par(&source->GetPar(0L)), copy=make_ref<RefinablePar>(*par);
+   source->ChangeValueAddress();
+   CheckNearAbs(par->GetValue(),2.5,1e-6,"The parameter uses its new value");
+   CheckNearAbs(copy->GetValue(),1.5,1e-6,"The previous copy still uses the first value");
+   RefinableObj other;
+   other.AddPar(par.get());
+   source.reset();
+   Check(!par->GetPointer() && !copy->GetPointer(),"Both values expire with their object, not with the last list");
+}
+
+void TestIndependentlyOwnedParameter()
+{
+   using namespace ObjCryst;
+   auto original=make_ref<RefinablePar>("owned",2.,-10.,10.,gpRefParTypeObjCryst);
+   ObjCryst::ref<RefinablePar> copy, proxy;
+   {
+      RefinableObj first, second, aliases, copied;
+      first.AddPar(original.get());
+      second.AddPar(original.get());
+      Check(original->ref_count()==3,"Each list must own one reference to same descriptor");
+      first.RemovePar(original.get());
+      Check(original->ref_count()==2,"Removing one list membership releases only its own reference");
+      aliases.AddPar(second,false);
+      copied.AddPar(second,true);
+      proxy=&aliases.GetPar(0L);
+      copy=&copied.GetPar(0L);
+      RefinableObjClock localClock;
+      original->AssignClock(localClock);
+      copy->AssignClock(localClock);
+      proxy->AssignClock(localClock);
+      // Its independent value is still alive after this clock is destroyed.
+   }
+   original.reset();
+   proxy->SetValue(3.5);
+   CheckNearAbs(copy->GetValue(),3.5,1e-6,"Independently owned scalar survives all containing lists");
+   proxy.reset();
+   copy->SetValue(4.5);
+   CheckNearAbs(copy->GetValue(),4.5,1e-6,"Copy retains independent backing after original descriptor dies");
+}
+
 class LinearLSQObj: public ObjCryst::RefinableObj
 {
    public:
@@ -229,6 +345,9 @@ int main(int argc, char* argv[])
    else if(testName == "proxy-delegation") TestProxyDelegatesToOriginal();
    else if(testName == "proxy-deep-hierarchy") TestProxyDeepHierarchy();
    else if(testName == "proxy-collision-fallback") TestProxyCollisionFallback();
+   else if(testName == "borrowed-parameter-lifetime") TestBorrowedParameterLifetime();
+   else if(testName == "parameter-init-after-addpar") TestParameterInitAfterAddPar();
+   else if(testName == "owned-parameter-lifetime") TestIndependentlyOwnedParameter();
    else if(testName == "lsq-deriv-at-limit") TestLSQDerivAtLimit();
    else
    {

@@ -1306,8 +1306,6 @@ class Molecule: public Scatterer
       */
       mutable ScatteringComponentList mScattCompList;
    private:
-      /// Lets the parts of this molecule know when it is deleted
-      WeakRefSource mWeakRefSource;
       /// Remove the parameter of an atom or a rigid group.
       /// \param value: the coordinate to which the parameter gives access
       void RemoveChildPar(REAL *value);

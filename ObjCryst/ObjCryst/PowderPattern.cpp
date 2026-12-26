@@ -338,7 +338,6 @@ Error opening file for input:"+filename);
    } else bckgd2Theta*= DEG2RAD;
 
    this->SetInterpPoints(bckgd2Theta,bckgd);
-   this->InitRefParList();
    mClockBackgroundPoint.Click();
    {
       char buf [200];
@@ -358,6 +357,8 @@ void PowderPatternBackground::SetInterpPoints(const CrystVector_REAL tth,
       throw ObjCrystException("PowderPatternBackground::SetInterpPoints() : \
 number of points differ or less than 2 points !");
    }
+   // The arrays may be reallocated
+   for(auto &par:mvpRefPar) par->InvalidateValue();
    mBackgroundNbPoint=tth.numElements();
    mBackgroundInterpPointX.resize(mBackgroundNbPoint);
    mBackgroundInterpPointIntensity.resize(mBackgroundNbPoint);

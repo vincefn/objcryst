@@ -2238,22 +2238,6 @@ Molecule::~Molecule()
    this->WXDelete();
    #endif
    mWeakRefSource.Expire();
-   // Atoms and rigid groups may still be used elsewhere: remove the parameters which use them.
-   for(auto* atom:mvpAtom)
-   {
-      RemoveChildPar(&atom->X());
-      RemoveChildPar(&atom->Y());
-      RemoveChildPar(&atom->Z());
-   }
-   for(auto* group:mvRigidGroup)
-   {
-      RemoveChildPar(&group->mX);
-      RemoveChildPar(&group->mY);
-      RemoveChildPar(&group->mZ);
-      RemoveChildPar(&group->mQuat.Q1());
-      RemoveChildPar(&group->mQuat.Q2());
-      RemoveChildPar(&group->mQuat.Q3());
-   }
    mvpRestraint.clear();
    VFN_DEBUG_EXIT("Molecule::~Molecule()",5)
 }
@@ -2282,15 +2266,13 @@ void Molecule::RemoveChildPar(REAL* value)
 {
    for(auto it=mvpRefPar.begin();it!=mvpRefPar.end();)
    {
-      RefinablePar* par=*it;
-      if(par->GetPointer()==value)
+      if((*it)->GetPointer()==value)
       {
-         it=this->RemovePar(par);
-         ReleaseObj(par);
+         (*it)->InvalidateValue();
+         it=RemovePar(it->get());
       }
       else ++it;
    }
-   mRefParListClock.Click();
 }
 
 Molecule* Molecule::CreateCopy() const
