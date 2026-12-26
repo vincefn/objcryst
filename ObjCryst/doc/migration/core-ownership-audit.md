@@ -287,4 +287,3 @@ These are audit recommendations, not new requirements silently attributed to the
 5. Determine stable identity policy for heap-owned embedded Radiation/Texture and compiled-list getter objects across assignment/rebuild.
 6. Decide whether dormant experimental PDF code is part of this migration's tested scope.
 7. Make scratch-only borrow API inaccessible or conspicuously internal; document legitimate exception to external heap-only ownership rule.
-
