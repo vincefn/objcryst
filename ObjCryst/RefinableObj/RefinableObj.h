@@ -763,6 +763,13 @@ template<class T> class ObjRegistry
 {
    public:
       ObjRegistry();
+      /** Constructor.
+      *
+      * \param name: the name of the registry
+      * \param ownerManaged: if true, only the object which owns the registry can change the list.
+      * Register(), DeRegister(), DeRegisterAll() and DeleteAll() then throw an exception, e.g.
+      * use Crystal::AddScatterer() and Crystal::RemoveScatterer() instead.
+      */
       ObjRegistry(const string &name, bool ownerManaged=false);
       ~ObjRegistry();
       /// Register a new object. Already registered objects are skipped.
@@ -863,9 +870,13 @@ template<class T> class ObjRegistry
       // Owner-managed registries expose the objects without granting structural membership changes.
       friend class Crystal;
       friend class PowderPattern;
+      /// Same as Register(), also for a registry managed by its owner.
       void RegisterManaged(T &obj);
+      /// Same as DeRegister(), also for a registry managed by its owner.
       void DeRegisterManaged(T &obj);
+      /// Throw an exception if only the owner of the registry can change the list.
       void CheckMembershipMutation() const;
+      /// True if only the owner of the registry can change the list.
       const bool mOwnerManaged;
       /// The registry of objects
       vector<T*> mvpRegistry;
