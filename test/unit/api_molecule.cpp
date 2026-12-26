@@ -132,6 +132,12 @@ void TestMoleculeRetainedChildren()
       try {m.GetBondList().front()->SetAtom1(*atom);} catch(const ObjCrystException&) {++nbRefused;}
       try {m.GetRigidGroupList().front()->insert(atom.get());} catch(const ObjCrystException&) {++nbRefused;}
       Check(nbRefused==2 && m.GetRigidGroupList().front()->size()==1,"Removed atom refused in the molecule");
+      RigidGroup other;
+      other.insert(&m.GetAtom(1));
+      other.insert(&m.GetAtom(2));
+      const RefinableObjClock groupClock=m.GetRigidGroupClock();
+      *(m.GetRigidGroupList().front())=other;
+      Check(*(m.GetRigidGroupList().front())==other && groupClock<m.GetRigidGroupClock(),"Replace the atoms of a group");
    }
    Check(!atom->HasMolecule() && !bond->GetAtom2().HasMolecule(),"Molecule destruction detaches surviving atoms");
    Check(!angle->HasMolecule() && !dihedral->HasMolecule(),"Retained restraints remain detached");
