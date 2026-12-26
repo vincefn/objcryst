@@ -189,9 +189,7 @@ Radiation()
 }
 
 Radiation::~Radiation()
-{
-   InvalidateOwnedParValues();
-}
+{}
 
 const string& Radiation::GetClassName() const
 {
@@ -494,7 +492,6 @@ ScatteringData()// The destructor is then called if there is an exception below
 
 ScatteringData::~ScatteringData()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ScatteringData::~ScatteringData()",10)
    if(mpCrystal) this->UnlinkCrystal(*mpCrystal);
 }

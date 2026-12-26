@@ -125,15 +125,14 @@ Crystal(detail::StagedRoot{})
 
 Crystal::~Crystal()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_ENTRY("Crystal::~Crystal()",5)
+   mWeakRefSource.Expire();
    // Detach every child before dropping its reference. Scatterers can
    // themselves retain scattering powers, so clear them first.
    while(mScattererRegistry.GetNb())
       RemoveScatterer(&mScattererRegistry.GetObj(mScattererRegistry.GetNb()-1));
    while(mScatteringPowerRegistry.GetNb())
       RemoveScatteringPower(&mScatteringPowerRegistry.GetObj(mScatteringPowerRegistry.GetNb()-1));
-   mWeakRefSource.Expire();
    gCrystalRegistry.DeRegister(*this);
    gTopRefinableObjRegistry.DeRegister(*this);
    VFN_DEBUG_EXIT("Crystal::~Crystal()",5)

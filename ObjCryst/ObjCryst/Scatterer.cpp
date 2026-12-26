@@ -90,7 +90,6 @@ mColourName(old.mColourName),mCrystal(old.mCrystal)
 
 Scatterer::~Scatterer()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("Scatterer::~Scatterer():("<<mName<<")",5)
    gScattererRegistry.DeRegister(*this);
 }

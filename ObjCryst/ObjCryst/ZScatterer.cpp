@@ -316,7 +316,6 @@ mUseGlobalScattPow(false),mpGlobalScattPow(nullptr)
 
 ZScatterer::~ZScatterer()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ZScatterer::~ZScatterer():("<<mName<<")",5)
    mpZMoveMinimizer.reset();
    // The atoms can no longer access this object.
@@ -2825,7 +2824,6 @@ GlobalScatteringPower::GlobalScatteringPower(const GlobalScatteringPower& old):m
 
 GlobalScatteringPower::~GlobalScatteringPower()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("GlobalScatteringPower::~GlobalScatteringPower():"<<mName,5)
    mpZScatterer.reset();
 }
