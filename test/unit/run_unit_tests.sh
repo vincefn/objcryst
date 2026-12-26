@@ -70,6 +70,7 @@ run_test "unit::refinableobj-proxy-delegation" "$SCRIPT_DIR/api_refinableobj" "p
 run_test "unit::refinableobj-proxy-deep-hierarchy" "$SCRIPT_DIR/api_refinableobj" "proxy-deep-hierarchy"
 run_test "unit::refinableobj-proxy-collision-fallback" "$SCRIPT_DIR/api_refinableobj" "proxy-collision-fallback"
 run_test "unit::borrowed-parameter-lifetime" "$SCRIPT_DIR/api_refinableobj" "borrowed-parameter-lifetime"
+run_test "unit::parameter-init-after-addpar" "$SCRIPT_DIR/api_refinableobj" "parameter-init-after-addpar"
 run_test "unit::owned-parameter-lifetime" "$SCRIPT_DIR/api_refinableobj" "owned-parameter-lifetime"
 run_test "unit::refinableobj-lsq-deriv-at-limit" "$SCRIPT_DIR/api_refinableobj" "lsq-deriv-at-limit"
 

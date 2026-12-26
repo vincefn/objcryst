@@ -556,9 +556,6 @@ class Crystal:public UnitCell
 
       /// The registry of scatterers for this UnitCell
       OwningObjRegistry<Scatterer> mScattererRegistry;
-   private:
-      /// See GetWeakRef()
-      WeakRefSource mWeakRefSource;
    protected:
 
       /// Anti-bump parameters map
