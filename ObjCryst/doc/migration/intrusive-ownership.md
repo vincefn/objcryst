@@ -48,7 +48,7 @@ ObjCryst::ref<Scatterer> kept(&borrowed);      // Valid as long as 'kept' exists
 
 crystal->RemoveScatterer(kept.get());
 assert(kept->GetName() == "C1");
-assert(!kept->HasCrystal());
+assert(!kept->IsInCrystal());
 ```
 
 - Write `ObjCryst::ref`: the headers of the library use the namespace `std`, which has another `ref`, so `ref` alone is ambiguous with `using namespace ObjCryst`. `make_ref` has no such problem.
@@ -169,9 +169,9 @@ assert(structures.GetRefinableRoots().size() == 1);
 
 ## Children and parents
 
-A removed object keeps its own data. What it needs from its parent throws an `ObjCrystException`.
+A removed object keeps its own data. What it needs from its parent throws an `ObjCrystException`, except for a `Scatterer`: as before, it still knows its `Crystal` as long as this exists. `IsInCrystal()` tells if it is in the list of the crystal.
 
-| Object | Test | Throws without a parent |
+| Object | Test | Throws without a parent, or once it is deleted |
 | --- | --- | --- |
 | `Scatterer` | `HasCrystal()` | `GetCrystal()` |
 | `MolAtom`, `MolBond`, `MolBondAngle`, `MolDihedralAngle` | `HasMolecule()` | `GetMolecule()` |
