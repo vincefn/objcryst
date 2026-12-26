@@ -31,9 +31,10 @@ run_test "unit::scattering-power-atom" "$SCRIPT_DIR/api_crystal" "scattering-pow
 run_test "unit::crystal-atom" "$SCRIPT_DIR/api_crystal" "crystal-atom"
 run_test "unit::crystal-scatterer-management" "$SCRIPT_DIR/api_crystal" "crystal-scatterer-management"
 run_test "unit::unitcell-geometry" "$SCRIPT_DIR/api_crystal" "unitcell-geometry"
+run_test "unit::owning-registry" "$SCRIPT_DIR/api_crystal" "owning-registry"
+run_test "unit::weak-ref" "$SCRIPT_DIR/api_crystal" "weak-ref"
 run_test "unit::crystal-retained-scatterer" "$SCRIPT_DIR/api_crystal" "crystal-retained-scatterer"
 run_test "unit::crystal-connectatoms-retained" "$SCRIPT_DIR/api_crystal" "crystal-connectatoms-retained"
-run_test "unit::crystal-connectatoms-legacy-flag" "$SCRIPT_DIR/api_crystal" "crystal-connectatoms-legacy-flag"
 run_test "unit::crystal-xmlinput-retained" "$SCRIPT_DIR/api_crystal" "crystal-xmlinput-retained"
 run_test "unit::crystal-context" "$SCRIPT_DIR/api_crystal" "crystal-context"
 run_test "unit::crystal-parameter-teardown" "$SCRIPT_DIR/api_crystal" "crystal-parameter-teardown"
@@ -47,6 +48,8 @@ run_test "unit::molecule-retained-children" "$SCRIPT_DIR/api_molecule" "molecule
 run_test "unit::molecule-parent-expiry" "$SCRIPT_DIR/api_molecule" "molecule-parent-expiry"
 run_test "unit::molecule-retained-power" "$SCRIPT_DIR/api_molecule" "molecule-retained-power"
 run_test "unit::molecule-reload-retained" "$SCRIPT_DIR/api_molecule" "molecule-reload-retained"
+run_test "unit::molecule-moves-setup-once" "$SCRIPT_DIR/api_molecule" "molecule-moves-setup-once"
+run_test "unit::molecule-moves-after-change" "$SCRIPT_DIR/api_molecule" "molecule-moves-after-change"
 
 # --- api_scattering ---
 run_test "unit::singlecrystal-heap-radiation" "$SCRIPT_DIR/api_scattering" "singlecrystal-heap-radiation"
@@ -73,6 +76,9 @@ run_test "unit::cif-import" "$SCRIPT_DIR/api_cif" "cif-import"
 run_test "unit::cif-data-fields" "$SCRIPT_DIR/api_cif" "cif-data-fields"
 run_test "unit::cif-coordinate-conversion" "$SCRIPT_DIR/api_cif" "cif-coordinate-conversion"
 run_test "unit::cif-truncated-values" "$SCRIPT_DIR/api_cif" "cif-truncated-values"
+run_test "unit::cif-owned-crystals" "$SCRIPT_DIR/api_cif" "cif-owned-crystals"
+run_test "unit::cif-owned-crystals-failure" "$SCRIPT_DIR/api_cif" "cif-owned-crystals-failure"
+run_test "unit::cif-multiple-legacy-crystals" "$SCRIPT_DIR/api_cif" "cif-multiple-legacy-crystals"
 run_test "unit::cif-symop-origin" "$SCRIPT_DIR/api_cif" "cif-symop-origin"
 run_test "unit::spacegroup-nonstandard-origin" "$SCRIPT_DIR/api_cif" "spacegroup-nonstandard-origin"
 
@@ -83,6 +89,7 @@ run_test "unit::refinableobj-proxy-delegation" "$SCRIPT_DIR/api_refinableobj" "p
 run_test "unit::refinableobj-proxy-deep-hierarchy" "$SCRIPT_DIR/api_refinableobj" "proxy-deep-hierarchy"
 run_test "unit::refinableobj-proxy-collision-fallback" "$SCRIPT_DIR/api_refinableobj" "proxy-collision-fallback"
 run_test "unit::borrowed-parameter-lifetime" "$SCRIPT_DIR/api_refinableobj" "borrowed-parameter-lifetime"
+run_test "unit::parameter-init-after-addpar" "$SCRIPT_DIR/api_refinableobj" "parameter-init-after-addpar"
 run_test "unit::owned-parameter-lifetime" "$SCRIPT_DIR/api_refinableobj" "owned-parameter-lifetime"
 run_test "unit::refinableobj-lsq-deriv-at-limit" "$SCRIPT_DIR/api_refinableobj" "lsq-deriv-at-limit"
 

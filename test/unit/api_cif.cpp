@@ -1,4 +1,5 @@
 // Extended unit tests for the CIF import machinery (CIF, CIFData classes).
+#include <array>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -6,6 +7,7 @@
 
 #include "ObjCryst/ObjCryst/CIF.h"
 #include "ObjCryst/ObjCryst/Crystal.h"
+#include "ObjCryst/ObjCryst/IO.h"
 #include "cctbx/sgtbx/space_group.h"
 
 #include "test_common.h"
@@ -161,6 +163,145 @@ void TestSpaceGroupNonStandardOrigin()
    CheckNearAbs(c.GetLatticePar(5), M_PI / 2, 1e-6, "Non-standard origin P21/c: gamma should be 90");
 }
 
+// CIF data block of a P1 structure, with some carbon atoms 1.5 A apart
+std::string CifBlock(const std::string& name, const int a, const int nbAtom, const std::string& alpha = "90")
+{
+   std::ostringstream s;
+   s << "data_" << name << "\n_chemical_name_common " << name
+     << "\n_cell_length_a " << a << "\n_cell_length_b 10\n_cell_length_c 10"
+     << "\n_cell_angle_alpha " << alpha << "\n_cell_angle_beta 90\n_cell_angle_gamma 90"
+     << "\n_symmetry_space_group_name_H-M 'P 1'\n";
+   if(nbAtom > 0)
+      s << "loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n"
+           "_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_B_iso_or_equiv\n";
+   for(int i = 0; i < nbAtom; ++i) s << "C" << i << " C 0.1 0.1 " << 0.1 + i * 0.15 << " " << i + 1 << "\n";
+   return s.str();
+}
+
+ObjCryst::CIF ParseCif(const std::string& contents)
+{
+   std::istringstream in(contents);
+   return ObjCryst::CIF(in, true, false);
+}
+
+auto ObserverCounts()
+{
+   using namespace ObjCryst;
+   return std::array<long, 5>{gRefinableObjRegistry.GetNb(), gTopRefinableObjRegistry.GetNb(),
+                              gCrystalRegistry.GetNb(), gScattererRegistry.GetNb(),
+                              gScatteringPowerRegistry.GetNb()};
+}
+
+const ObjCryst::Crystal& LoadedCrystal(const ObjCryst::LoadedObjects& loaded, const std::size_t i)
+{
+   return dynamic_cast<const ObjCryst::Crystal&>(*loaded.GetRefinableRoots().at(i));
+}
+
+void TestCifOwnedCrystals()
+{
+   using namespace ObjCryst;
+   Crystal existing;
+   const auto baseline = ObserverCounts();
+   // An atomless block is only used if there is no other crystal before
+   CIF cif = ParseCif(CifBlock("a", 5, 0) + CifBlock("b", 6, 1) + CifBlock("c", 7, 0) + CifBlock("d", 8, 3));
+   {
+      const LoadedObjects loaded = CreateOwnedCrystalsFromCIF(cif, false);
+      Check(loaded.GetRefinableRoots().size() == 3, "Expected three crystals");
+      const char* const names[] = {"a", "b", "d"};
+      const int cell[] = {5, 6, 8}, nbAtom[] = {0, 1, 3};
+      for(std::size_t i = 0; i < 3; ++i)
+      {
+         const Crystal& c = LoadedCrystal(loaded, i);
+         Check(c.GetName() == names[i], "Crystals should keep the order of the data blocks");
+         CheckNearAbs(c.GetLatticePar(0), cell[i], 1e-4, "Wrong lattice parameter for one of the crystals");
+         Check(c.GetNbScatterer() == nbAtom[i], "Wrong number of atoms for one of the crystals");
+         Check(gCrystalRegistry.Find(&c) < 0 && gTopRefinableObjRegistry.Find(&c) < 0,
+               "Owned crystals should not be in the project registries");
+      }
+   }
+   Check(ObserverCounts() == baseline, "Released CIF crystals left some objects");
+   {
+      const LoadedObjects loaded = CreateOwnedCrystalsFromCIF(cif, false, true, false, false,
+                                                              {make_ref<Crystal>()});
+      Check(loaded.GetRefinableRoots().size() == 2, "Atomless blocks should be ignored with an approved Crystal");
+   }
+   Check(ObserverCounts() == baseline, "The approved Crystal should not be retained");
+   {
+      // Average Biso per element, and connected atoms
+      const LoadedObjects loaded = CreateOwnedCrystalsFromCIF(cif, false, true, true, true);
+      Check(LoadedCrystal(loaded, 1).GetScatteringPowerRegistry().GetNb() == 1, "Expected one scattering power");
+      CheckNearAbs(LoadedCrystal(loaded, 1).GetScatteringPowerRegistry().GetObj(0).GetBiso(), 1., 1e-4,
+                   "Average Biso should not depend on the other crystals");
+      const Crystal& c = LoadedCrystal(loaded, 2);
+      CheckNearAbs(c.GetScatteringPowerRegistry().GetObj(0).GetBiso(), 2., 1e-4, "Wrong average Biso");
+      Check(c.GetNbScatterer() == 1 && c.GetScatt(0).GetClassName() == "Molecule", "Atoms were not connected");
+   }
+   Check(ObserverCounts() == baseline, "Released CIF molecules left some objects");
+
+   // Handles survive the result
+   ObjCryst::ref<RefinableObj> kept;
+   {
+      const LoadedObjects loaded = CreateOwnedCrystalsFromCIF(cif, false);
+      kept = loaded.GetRefinableRoots().back();
+   }
+   Check(kept->GetName() == "d" && dynamic_cast<Crystal&>(*kept).GetScatteringComponentList().GetNbComponent() == 3,
+         "A retained crystal should remain usable");
+   kept.reset();
+   Check(ObserverCounts() == baseline, "The last handle should release the crystal");
+
+   CIF empty = ParseCif("data_x\n_chemical_name_common none\n");
+   Check(CreateOwnedCrystalsFromCIF(empty, false).GetRefinableRoots().empty(), "Expected no crystal");
+}
+
+void FailWhenLastCrystalIsComplete(const std::string& message)
+{
+   if(message.find("Finished importing 3 atoms") != std::string::npos) throw std::runtime_error("cancelled");
+}
+
+void TestCifOwnedCrystalsFailure()
+{
+   using namespace ObjCryst;
+   ObjCrystException::verbose = false; // Do not write an autosave file
+   const auto baseline = ObserverCounts();
+
+   CIF badCell = ParseCif(CifBlock("a", 5, 2) + CifBlock("b", 6, 1, "200"));
+   bool rejected = false;
+   try { const LoadedObjects loaded = CreateOwnedCrystalsFromCIF(badCell, false); }
+   catch(const ObjCrystException&) { rejected = true; }
+   Check(rejected, "Invalid lattice parameters should be rejected");
+   Check(ObserverCounts() == baseline, "Failed CIF import left some objects");
+
+   CIF cif = ParseCif(CifBlock("a", 5, 2) + CifBlock("b", 6, 3));
+   const auto inform = fpObjCrystInformUser;
+   fpObjCrystInformUser = FailWhenLastCrystalIsComplete;
+   rejected = false;
+   try { const LoadedObjects loaded = CreateOwnedCrystalsFromCIF(cif, false); }
+   catch(const std::runtime_error&) { rejected = true; }
+   Check(rejected && ObserverCounts() == baseline, "Cancelled CIF import left some objects");
+
+   // In-place import only borrows the Crystal, even if it fails
+   const auto borrowed = make_ref<Crystal>();
+   CIF single = ParseCif(CifBlock("b", 6, 3));
+   rejected = false;
+   try { CreateCrystalFromCIF(single, false, true, false, false, borrowed.get()); }
+   catch(const std::runtime_error&) { rejected = true; }
+   fpObjCrystInformUser = inform;
+   Check(rejected && borrowed->ref_count() == 1, "In-place import should not own the Crystal");
+   Check(gCrystalRegistry.Find(*borrowed) >= 0, "Failed in-place import should keep the Crystal");
+}
+
+void TestCifMultipleLegacyCrystals()
+{
+   using namespace ObjCryst;
+   CIF cif = ParseCif(CifBlock("a", 5, 2) + CifBlock("b", 6, 1));
+   const long nb0 = gCrystalRegistry.GetNb();
+   Crystal* const last = CreateCrystalFromCIF(cif, false);
+   Check(gCrystalRegistry.GetNb() == nb0 + 2, "Each structure should have its own Crystal");
+   const ObjCryst::ref<Crystal> first(&gCrystalRegistry.GetObj(nb0)), second(last);
+   Check(first->GetName() == "a" && first->GetNbScatterer() == 2, "First crystal is wrong");
+   Check(second->GetName() == "b" && second->GetNbScatterer() == 1, "Second crystal is wrong");
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -178,6 +319,9 @@ int main(int argc, char* argv[])
    else if(testName == "cif-coordinate-conversion") TestCifCoordinateConversion();
    else if(testName == "cif-truncated-values") TestCifTruncatedValues();
    else if(testName == "cif-symop-origin") TestCifSymopOrigin();
+   else if(testName == "cif-owned-crystals") TestCifOwnedCrystals();
+   else if(testName == "cif-owned-crystals-failure") TestCifOwnedCrystalsFailure();
+   else if(testName == "cif-multiple-legacy-crystals") TestCifMultipleLegacyCrystals();
    else if(testName == "spacegroup-nonstandard-origin") TestSpaceGroupNonStandardOrigin();
    else
    {

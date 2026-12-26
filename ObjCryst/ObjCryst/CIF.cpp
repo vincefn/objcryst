@@ -12,6 +12,7 @@
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/Atom.h"
 #include "ObjCryst/ObjCryst/PowderPattern.h"
+#include "ObjCryst/ObjCryst/ProjectRootRegistration.h"
 #include "ObjCryst/Quirks/Chronometer.h"
 
 #define POSSIBLY_UNUSED(expr) (void)(expr)
@@ -1013,6 +1014,334 @@ Crystal* CreateCrystalFromCIF(CIF &cif,bool verbose,bool checkSymAsXYZ)
    return CreateCrystalFromCIF(cif,verbose,checkSymAsXYZ,false,false);
 }
 
+/// Space group symbol of a CIF data block: Hall, else Hermann-Mauguin, else number, else P1.
+static string GetCIFSpaceGroupSymbol(const CIFData &data, const bool verbose)
+{
+   // Use unambigous Hall symbol if present, otherwise try HM symbol or spg number
+   string spg;
+   if(data.mSpacegroupSymbolHall!="") try
+   {
+      tmp_C_Numeric_locale tmploc;
+      cctbx::sgtbx::space_group cctbxspg(data.mSpacegroupSymbolHall);
+      cctbxspg.t_den();
+      cctbxspg.n_smx();
+      cctbxspg.n_ltr();
+      cctbxspg.type();
+      cctbxspg.type().number();
+      cctbxspg.type().hall_symbol();
+      cctbxspg.type().lookup_symbol();
+      cctbxspg.match_tabulated_settings().extension();
+      cctbxspg.match_tabulated_settings().hermann_mauguin();
+      cctbxspg.type().universal_hermann_mauguin_symbol();
+      // brick (used for the asymmetric unit) is only available for tabulated settings
+      if(cctbxspg.match_tabulated_settings().number()!=0) cctbx::sgtbx::brick b(cctbxspg.type());
+      spg=data.mSpacegroupSymbolHall;
+   }
+   catch(exception)
+   {
+      VFN_DEBUG_MESSAGE("CreateCrystalFromCIF(): could not interpret Hall symbol:"<<data.mSpacegroupSymbolHall, 10)
+   }
+   if((spg=="") && (data.mSpacegroupHermannMauguin!="")) try
+   {
+      tmp_C_Numeric_locale tmploc;
+      cctbx::sgtbx::space_group cctbxspg(cctbx::sgtbx::space_group_symbols(data.mSpacegroupHermannMauguin));
+      cctbxspg.t_den();
+      cctbxspg.n_smx();
+      cctbxspg.n_ltr();
+      cctbxspg.type();
+      cctbxspg.type().number();
+      cctbxspg.type().hall_symbol();
+      cctbxspg.type().lookup_symbol();
+      cctbxspg.type().universal_hermann_mauguin_symbol();
+      cctbxspg.match_tabulated_settings().extension();
+      cctbxspg.match_tabulated_settings().hermann_mauguin();
+      // brick (used for the asymmetric unit) is only available for tabulated settings
+      if(cctbxspg.match_tabulated_settings().number()!=0) cctbx::sgtbx::brick b(cctbxspg.type());
+      spg=data.mSpacegroupHermannMauguin;
+   }
+   catch(exception)
+   {
+      VFN_DEBUG_MESSAGE("CreateCrystalFromCIF(): could not interpret Hermann-Mauguin symbol:"<<data.mSpacegroupHermannMauguin, 10)
+   }
+   if((spg=="") && (data.mSpacegroupNumberIT!=""))
+   try
+   {
+      tmp_C_Numeric_locale tmploc;
+      cctbx::sgtbx::space_group cctbxspg(cctbx::sgtbx::space_group_symbols(data.mSpacegroupNumberIT));
+      cctbxspg.t_den();
+      cctbxspg.n_smx();
+      cctbxspg.n_ltr();
+      cctbxspg.type();
+      cctbxspg.type().number();
+      cctbxspg.type().hall_symbol();
+      cctbxspg.type().lookup_symbol();
+      cctbxspg.type().universal_hermann_mauguin_symbol();
+      cctbxspg.match_tabulated_settings().extension();
+      cctbxspg.match_tabulated_settings().hermann_mauguin();
+      // brick (used for the asymmetric unit) is only available for tabulated settings
+      if(cctbxspg.match_tabulated_settings().number()!=0) cctbx::sgtbx::brick b(cctbxspg.type());
+      spg=data.mSpacegroupNumberIT;
+   }
+   catch(exception)
+   {
+      VFN_DEBUG_MESSAGE("CreateCrystalFromCIF(): could not interpret spacegroup number (!) :"<<data.mSpacegroupNumberIT, 10)
+   }
+   if(spg=="") spg="P1";
+   if(verbose) cout<<"Create crystal with spacegroup: "<<spg
+       <<" / "<<data.mSpacegroupHermannMauguin
+       <<" / "<<data.mSpacegroupSymbolHall
+       <<" / "<<data.mSpacegroupNumberIT
+       <<"-> "<<spg
+       <<endl;
+   return spg;
+}
+
+/** Import one CIF data block in a Crystal which already has the lattice parameters and
+* space group symbol of this block, and no scatterer. The Crystal is only borrowed.
+*/
+static void ImportCIFCrystalBlock(const CIFData &data, const string &spg, Crystal &crystal,
+                                  Chronometer &chrono, const bool verbose,
+                                  const bool checkSymAsXYZ, const bool oneScatteringPowerPerElement,
+                                  const bool connectAtoms)
+{
+   // If oneScatteringPowerPerElement==true, we hold this to compute the average Biso per element
+   std::map<ScatteringPower*,std::pair<REAL,unsigned int> > vElementBiso;
+
+   const bool useHall=(data.mSpacegroupSymbolHall!="")&&(spg==data.mSpacegroupSymbolHall);
+   if(  (!useHall)
+      &&(data.mvSymmetry_equiv_pos_as_xyz.size()>0)
+      &&checkSymAsXYZ)
+   {// Could not use a Hall symbol, but we have a list of symmetry_equiv_pos_as_xyz,
+    // so check we have used the best possible origin
+      tmp_C_Numeric_locale tmploc;
+      static vector<string> origin_list;
+      if(origin_list.size()==0)
+      {//ugly ?
+         origin_list.resize(5);
+         origin_list[0]="";
+         origin_list[1]=":1";
+         origin_list[2]=":2";
+         origin_list[3]=":R";
+         origin_list[4]=":H";
+      }
+      // If we do not have an HM symbol, then use the one generated by cctbx (normally from spg number)
+      string hmorig=data.mSpacegroupHermannMauguin;
+      if(hmorig=="") hmorig=crystal.GetSpaceGroup().GetCCTbxSpg().match_tabulated_settings().hermann_mauguin();
+
+      if(verbose) cout<<" Symmetry checking using symmetry_equiv_pos_as_xyz:"<<endl;
+      string bestsymbol=hmorig;
+      unsigned int bestscore=0;
+      for(vector<string>::const_iterator posOrig=origin_list.begin();posOrig!=origin_list.end();++posOrig)
+      {
+         string testSymbol=hmorig + *posOrig;
+         string canonicalSymbol;
+         cctbx::sgtbx::space_group cctbxspg;
+         try
+         {
+            cctbxspg = cctbx::sgtbx::space_group(cctbx::sgtbx::space_group_symbols(testSymbol));
+            const char ext = cctbxspg.match_tabulated_settings().extension();
+            canonicalSymbol = cctbxspg.match_tabulated_settings().hermann_mauguin();
+            if(ext!='\0') canonicalSymbol += ":" + string(1, ext);
+         }
+         catch(cctbx::error)
+         {
+            continue;
+         }
+
+         // If the symbol is the same as before, the origin probably was not understood - no need to test
+         if((posOrig!=origin_list.begin())&&(canonicalSymbol==bestsymbol)) continue;
+
+         unsigned int nbSymSpg=cctbxspg.all_ops().size();
+         unsigned int nbSymCommon=0;
+         try
+         {
+            for(unsigned int i=0;i<nbSymSpg;i++)
+            {
+               for(set<string>::const_iterator posSymCIF=data.mvSymmetry_equiv_pos_as_xyz.begin();
+                  posSymCIF!=data.mvSymmetry_equiv_pos_as_xyz.end();++posSymCIF)
+               {
+                  cctbx::sgtbx::rt_mx mx1(*posSymCIF);
+                  cctbx::sgtbx::rt_mx mx2(cctbxspg.all_ops()[i]);
+                  mx1.mod_positive_in_place();
+                  mx2.mod_positive_in_place();
+                  if(mx1==mx2)
+                  {
+                     nbSymCommon++;
+                     break;
+                  }
+               }
+            }
+            if(verbose) cout<<"   Trying: "<<canonicalSymbol
+                <<" nbsym:"<<nbSymSpg<<"(cctbx), "
+                <<data.mvSymmetry_equiv_pos_as_xyz.size()<<"(CIF)"
+                <<",common:"<<nbSymCommon<<endl;
+            if(bestscore<((nbSymSpg==data.mvSymmetry_equiv_pos_as_xyz.size())*nbSymCommon))
+            {
+               bestscore=(nbSymSpg==data.mvSymmetry_equiv_pos_as_xyz.size())*nbSymCommon;
+               bestsymbol=canonicalSymbol;
+            }
+         }
+         catch(cctbx::error)
+         {
+            cout<<"WOOPS: cctbx error ! Wrong symmetry_equiv_pos_as_xyz strings ?"<<endl;
+         }
+      }
+      if(verbose) cout<<endl<<"Finally using spacegroup name:"<<bestsymbol<<endl;
+      crystal.ChangeSpaceGroup(bestsymbol);
+
+      // If no tabulated setting reproduces exactly the symmetry operators listed
+      // in the CIF (e.g. a non-standard origin only given by the operators),
+      // build the space group directly from the operators.
+      try
+      {
+         cctbx::sgtbx::space_group cifspg;
+         set<string> vSymCIF;// Unique operators, with translations modulo 1
+         for(set<string>::const_iterator posSymCIF=data.mvSymmetry_equiv_pos_as_xyz.begin();
+            posSymCIF!=data.mvSymmetry_equiv_pos_as_xyz.end();++posSymCIF)
+         {
+            const cctbx::sgtbx::rt_mx mx(*posSymCIF);
+            vSymCIF.insert(mx.mod_positive().as_xyz());
+            cifspg.expand_smx(mx);
+         }
+         if(!(cifspg==crystal.GetSpaceGroup().GetCCTbxSpg()))
+         {
+            const cctbx::uctbx::unit_cell uc(scitbx::af::double6(
+                  data.mvLatticePar[0],data.mvLatticePar[1],data.mvLatticePar[2],
+                  data.mvLatticePar[3]*RAD2DEG,data.mvLatticePar[4]*RAD2DEG,
+                  data.mvLatticePar[5]*RAD2DEG));
+            if(cifspg.order_z()!=vSymCIF.size())
+               (*fpObjCrystInformUser)((boost::format("CIF: the %d symmetry operators do not form a group (order %d), ignoring them")
+                                        % vSymCIF.size() % cifspg.order_z()).str());
+            else if(!cifspg.is_compatible_unit_cell(uc))
+               (*fpObjCrystInformUser)("CIF: the symmetry operators are not compatible with the unit cell, ignoring them");
+            else
+            {
+               const string hall=cifspg.type().hall_symbol();
+               if(verbose) cout<<"Symmetry operators do not match "<<bestsymbol
+                               <<", using the space group built from the operators, Hall symbol:"<<hall<<endl;
+               crystal.ChangeSpaceGroup(hall);
+               (*fpObjCrystInformUser)("CIF: space group built from the symmetry operators: "
+                                       +crystal.GetSpaceGroup().GetName());
+            }
+         }
+      }
+      catch(std::exception &ex)
+      {
+         (*fpObjCrystInformUser)(string("CIF: could not interpret the symmetry operators: ")+ex.what());
+      }
+   }
+   // Try to set name from CIF. If that fails, the computed formula will be used at the end
+   if(data.mName!="") crystal.SetName(data.mName);
+   else if(data.mFormula!="") crystal.SetName(data.mFormula);
+
+   const float t1=chrono.seconds();
+   (*fpObjCrystInformUser)((boost::format("CIF: Create Crystal:%s(%s)(dt=%6.3fs)")%crystal.GetName() % crystal.GetSpaceGroup().GetName() % t1).str());
+
+   bool doInformUserAllAtoms=true;
+   if(data.mvAtom.size()>30) doInformUserAllAtoms = false;
+   unsigned int ctatom=0;
+   for(vector<CIFData::CIFAtom>::const_iterator posat=data.mvAtom.begin();posat!=data.mvAtom.end();++posat)
+   {
+      if( (posat->mLabel==".") || (posat->mSymbol==".") || (posat->mLabel.find("dummy")!=std::string::npos) || (posat->mSymbol.find("dummy")!=std::string::npos) )
+      {
+         if(doInformUserAllAtoms) (*fpObjCrystInformUser)("CIF: Ignoring DUMMY Atom:"+posat->mLabel+"(symbol="+posat->mSymbol+")");
+         continue;
+      }
+      ctatom++;
+
+      //const float t20=chrono.seconds();
+      // Try to find an existing scattering power with the same properties, or create a new one
+      ref<ScatteringPower> sp;
+      if(oneScatteringPowerPerElement)
+      {
+         for(unsigned int i=0;i<crystal.GetScatteringPowerRegistry().GetNb();++i)
+         {
+            if(crystal.GetScatteringPowerRegistry().GetObj(i).GetSymbol()!=posat->mSymbol) continue;
+            vElementBiso[&(crystal.GetScatteringPowerRegistry().GetObj(i))].first+=posat->mBiso;
+            vElementBiso[&(crystal.GetScatteringPowerRegistry().GetObj(i))].second+=1;
+            sp=&(crystal.GetScatteringPowerRegistry().GetObj(i));
+            break;
+         }
+         if(!sp)
+         {
+            if(verbose) cout<<"Scattering power "<<posat->mSymbol<<" not found, creating it..."<<endl;
+            sp = make_ref<ScatteringPowerAtom>(posat->mSymbol,posat->mSymbol);
+            // Always extract isotropic DP, even with ADPs present
+            // :TODO: if only ADP are listed, calculate isotropic DP
+            vElementBiso[sp.get()].first+=posat->mBiso;
+            vElementBiso[sp.get()].second=1;
+            crystal.AddScatteringPower(sp.get());
+            //const float t21=chrono.seconds();
+            //(*fpObjCrystInformUser)((boost::format("CIF: Add scattering power: %s (dt=%6.3fsCrystal creation=%6.3fs total)")% posat->mSymbol % (t21-t20) % t21).str());
+         }
+      }
+      else
+      {
+         #if 0
+         for(unsigned int i=0;i<crystal.GetScatteringPowerRegistry().GetNb();++i)
+         {
+            if(crystal.GetScatteringPowerRegistry().GetObj(i).GetSymbol()!=posat->mSymbol) continue;
+            if(posat->mBeta.size() == 6)
+            {
+               if(  (crystal.GetScatteringPowerRegistry().GetObj(i).GetBij(0)!=posat->mBeta[0])
+                  ||(crystal.GetScatteringPowerRegistry().GetObj(i).GetBij(1)!=posat->mBeta[1])
+                  ||(crystal.GetScatteringPowerRegistry().GetObj(i).GetBij(2)!=posat->mBeta[2])
+                  ||(crystal.GetScatteringPowerRegistry().GetObj(i).GetBij(3)!=posat->mBeta[3])
+                  ||(crystal.GetScatteringPowerRegistry().GetObj(i).GetBij(4)!=posat->mBeta[4])
+                  ||(crystal.GetScatteringPowerRegistry().GetObj(i).GetBij(5)!=posat->mBeta[5])) continue;
+            }
+            else if(posat->mBiso!=crystal.GetScatteringPowerRegistry().GetObj(i).GetBiso()) continue;
+            sp=&(crystal.GetScatteringPowerRegistry().GetObj(i));
+            break;
+         }
+         if(sp==NULL)
+         #endif
+         {
+            if(verbose) cout<<"Creating new scattering power for:"<<posat->mLabel<<endl;
+            sp = make_ref<ScatteringPowerAtom>(posat->mLabel,posat->mSymbol);
+            // Always extract isotropic DP, even with ADPs present
+            // :TODO: if only ADP are listed, calculate isotropic DP
+            sp->SetBiso(posat->mBiso);
+            // ADPs ?
+            if(posat->mBeta.size() == 6)
+            {
+               for (int idx=0; idx<6; ++idx) sp->SetBij(idx, posat->mBeta[idx]);
+            }
+            crystal.AddScatteringPower(sp.get());
+            //const float t21=chrono.seconds();
+            //(*fpObjCrystInformUser)((boost::format("CIF: Add scattering power: %s (dt=%6.3fsCrystal creation=%6.3fs total)") % posat->mLabel % (t21-t20) % t21).str());
+         }
+      }
+      // (*fpObjCrystInformUser)("CIF: Add Atom:"+posat->mLabel+"("+sp->GetName()+")");
+      const auto atom=make_ref<Atom>(posat->mCoordFrac[0],posat->mCoordFrac[1],posat->mCoordFrac[2],
+                                     posat->mLabel,sp.get(),posat->mOccupancy);
+      crystal.AddScatterer(atom.get());
+      const float t22=chrono.seconds();
+      if(doInformUserAllAtoms) (*fpObjCrystInformUser)((boost::format("CIF: new Atom: %s (%s) (Crystal creation=%6.3fs total)") % posat->mLabel % sp->GetName() % t22).str());
+      else if (ctatom%20 == 0)(*fpObjCrystInformUser)((boost::format("CIF: imported %u atoms (Crystal creation=%6.3fs total)") % ctatom % t22).str());
+   }
+   if(oneScatteringPowerPerElement)
+   {
+      for(std::map<ScatteringPower*,std::pair<REAL,unsigned int> >::iterator pos=vElementBiso.begin();pos!=vElementBiso.end();++pos)
+         pos->first->SetBiso(pos->second.first/pos->second.second);
+   }
+   (*fpObjCrystInformUser)((boost::format("CIF: Finished importing %u atoms (Crystal creation=%6.3fs total)") % ctatom % chrono.seconds()).str());
+   if(connectAtoms)
+   {
+      (*fpObjCrystInformUser)("CIF: connecting atoms");
+      crystal.ConnectAtoms();
+      unsigned int ctat=0;
+      unsigned int ctmol=0;
+      for(int i=0;i<crystal.GetNbScatterer();i++)
+      {
+         if(crystal.GetScatt(i).GetClassName()=="Atom") ctat +=1;
+         else if(crystal.GetScatt(i).GetClassName()=="Molecule") ctmol +=1;
+      }
+      (*fpObjCrystInformUser)((boost::format("CIF: finished connecting atoms (%u isolated atoms, %u molecules) (Crystal creation=%6.3fs total)") % ctat % ctmol % chrono.seconds()).str());
+   }
+   if(crystal.GetName()=="") crystal.SetName(crystal.GetFormula());
+}
+
 Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsXYZ,
                               const bool oneScatteringPowerPerElement, const bool connectAtoms,
                               Crystal *pCryst)
@@ -1021,340 +1350,58 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsX
    Chronometer chrono;
    chrono.start();
 
-   // If oneScatteringPowerPerElement==true, we hold this to compute the average Biso per element
-   std::map<ScatteringPower*,std::pair<REAL,unsigned int> > vElementBiso;
-
-   bool import_multiple = true;
-   if(pCryst!=NULL) import_multiple = false;
+   const bool import_multiple = (pCryst==NULL);
    bool crystal_found = false;
 
-   for(map<string,CIFData>::iterator pos=cif.mvData.begin();pos!=cif.mvData.end();++pos)
-      if(pos->second.mvLatticePar.size()==6)
-      {
-         // If no atoms are listed and we already have a crystal structure defined,
-         //asssume we don't want this one - e.g. like some IuCr journals single crystal
-         //data cif files including cell parameters
-         if((pos->second.mvAtom.size()==0) && (gCrystalRegistry.GetNb()>0)) continue;
-         // Use unambigous Hall symbol if present, otherwise try HM symbol or spg number
-         string spg;
-         if(pos->second.mSpacegroupSymbolHall!="") try
-         {
-            tmp_C_Numeric_locale tmploc;
-            cctbx::sgtbx::space_group cctbxspg(pos->second.mSpacegroupSymbolHall);
-            cctbxspg.t_den();
-            cctbxspg.n_smx();
-            cctbxspg.n_ltr();
-            cctbxspg.type();
-            cctbxspg.type().number();
-            cctbxspg.type().hall_symbol();
-            cctbxspg.type().lookup_symbol();
-            cctbxspg.match_tabulated_settings().extension();
-            cctbxspg.match_tabulated_settings().hermann_mauguin();
-            cctbxspg.type().universal_hermann_mauguin_symbol();
-            // brick (used for the asymmetric unit) is only available for tabulated settings
-            if(cctbxspg.match_tabulated_settings().number()!=0) cctbx::sgtbx::brick b(cctbxspg.type());
-            spg=pos->second.mSpacegroupSymbolHall;
-         }
-         catch(exception)
-         {
-            VFN_DEBUG_MESSAGE("CreateCrystalFromCIF(): could not interpret Hall symbol:"<<pos->second.mSpacegroupSymbolHall, 10)
-         }
-         if((spg=="") && (pos->second.mSpacegroupHermannMauguin!="")) try
-         {
-            tmp_C_Numeric_locale tmploc;
-            cctbx::sgtbx::space_group cctbxspg(cctbx::sgtbx::space_group_symbols(pos->second.mSpacegroupHermannMauguin));
-            cctbxspg.t_den();
-            cctbxspg.n_smx();
-            cctbxspg.n_ltr();
-            cctbxspg.type();
-            cctbxspg.type().number();
-            cctbxspg.type().hall_symbol();
-            cctbxspg.type().lookup_symbol();
-            cctbxspg.type().universal_hermann_mauguin_symbol();
-            cctbxspg.match_tabulated_settings().extension();
-            cctbxspg.match_tabulated_settings().hermann_mauguin();
-            // brick (used for the asymmetric unit) is only available for tabulated settings
-            if(cctbxspg.match_tabulated_settings().number()!=0) cctbx::sgtbx::brick b(cctbxspg.type());
-            spg=pos->second.mSpacegroupHermannMauguin;
-         }
-         catch(exception)
-         {
-            VFN_DEBUG_MESSAGE("CreateCrystalFromCIF(): could not interpret Hermann-Mauguin symbol:"<<pos->second.mSpacegroupHermannMauguin, 10)
-         }
-         if((spg=="") && (pos->second.mSpacegroupNumberIT!=""))
-         try
-         {
-            tmp_C_Numeric_locale tmploc;
-            cctbx::sgtbx::space_group cctbxspg(cctbx::sgtbx::space_group_symbols(pos->second.mSpacegroupNumberIT));
-            cctbxspg.t_den();
-            cctbxspg.n_smx();
-            cctbxspg.n_ltr();
-            cctbxspg.type();
-            cctbxspg.type().number();
-            cctbxspg.type().hall_symbol();
-            cctbxspg.type().lookup_symbol();
-            cctbxspg.type().universal_hermann_mauguin_symbol();
-            cctbxspg.match_tabulated_settings().extension();
-            cctbxspg.match_tabulated_settings().hermann_mauguin();
-            // brick (used for the asymmetric unit) is only available for tabulated settings
-            if(cctbxspg.match_tabulated_settings().number()!=0) cctbx::sgtbx::brick b(cctbxspg.type());
-            spg=pos->second.mSpacegroupNumberIT;
-         }
-         catch(exception)
-         {
-            VFN_DEBUG_MESSAGE("CreateCrystalFromCIF(): could not interpret spacegroup number (!) :"<<pos->second.mSpacegroupNumberIT, 10)
-         }
-         if(spg=="") spg="P1";
-         if(verbose) cout<<"Create crystal with spacegroup: "<<spg
-             <<" / "<<pos->second.mSpacegroupHermannMauguin
-             <<" / "<<pos->second.mSpacegroupSymbolHall
-             <<" / "<<pos->second.mSpacegroupNumberIT
-             <<"-> "<<spg
-             <<endl;
-         (*fpObjCrystInformUser)("CIF: Create Crystal=");
-         if(pCryst==NULL)
-            pCryst=new Crystal(pos->second.mvLatticePar[0],pos->second.mvLatticePar[1],pos->second.mvLatticePar[2],
-                               pos->second.mvLatticePar[3],pos->second.mvLatticePar[4],pos->second.mvLatticePar[5],spg);
-         else
-            pCryst->Init(pos->second.mvLatticePar[0],pos->second.mvLatticePar[1],pos->second.mvLatticePar[2],
-                         pos->second.mvLatticePar[3],pos->second.mvLatticePar[4],pos->second.mvLatticePar[5],spg, "");
-         crystal_found = true;
-         const bool useHall=(pos->second.mSpacegroupSymbolHall!="")&&(spg==pos->second.mSpacegroupSymbolHall);
-         if(  (!useHall)
-            &&(pos->second.mvSymmetry_equiv_pos_as_xyz.size()>0)
-            &&checkSymAsXYZ)
-         {// Could not use a Hall symbol, but we have a list of symmetry_equiv_pos_as_xyz,
-          // so check we have used the best possible origin
-            tmp_C_Numeric_locale tmploc;
-            static vector<string> origin_list;
-            if(origin_list.size()==0)
-            {//ugly ?
-               origin_list.resize(5);
-               origin_list[0]="";
-               origin_list[1]=":1";
-               origin_list[2]=":2";
-               origin_list[3]=":R";
-               origin_list[4]=":H";
-            }
-            // If we do not have an HM symbol, then use the one generated by cctbx (normally from spg number)
-            string hmorig=pos->second.mSpacegroupHermannMauguin;
-            if(hmorig=="") hmorig=pCryst->GetSpaceGroup().GetCCTbxSpg().match_tabulated_settings().hermann_mauguin();
-
-            if(verbose) cout<<" Symmetry checking using symmetry_equiv_pos_as_xyz:"<<endl;
-            string bestsymbol=hmorig;
-            unsigned int bestscore=0;
-            for(vector<string>::const_iterator posOrig=origin_list.begin();posOrig!=origin_list.end();++posOrig)
-            {
-               string testSymbol=hmorig + *posOrig;
-               string canonicalSymbol;
-               cctbx::sgtbx::space_group cctbxspg;
-               try
-               {
-                  cctbxspg = cctbx::sgtbx::space_group(cctbx::sgtbx::space_group_symbols(testSymbol));
-                  const char ext = cctbxspg.match_tabulated_settings().extension();
-                  canonicalSymbol = cctbxspg.match_tabulated_settings().hermann_mauguin();
-                  if(ext!='\0') canonicalSymbol += ":" + string(1, ext);
-               }
-               catch(cctbx::error)
-               {
-                  continue;
-               }
-
-               // If the symbol is the same as before, the origin probably was not understood - no need to test
-               if((posOrig!=origin_list.begin())&&(canonicalSymbol==bestsymbol)) continue;
-
-               unsigned int nbSymSpg=cctbxspg.all_ops().size();
-               unsigned int nbSymCommon=0;
-               try
-               {
-                  for(unsigned int i=0;i<nbSymSpg;i++)
-                  {
-                     for(set<string>::const_iterator posSymCIF=pos->second.mvSymmetry_equiv_pos_as_xyz.begin();
-                        posSymCIF!=pos->second.mvSymmetry_equiv_pos_as_xyz.end();++posSymCIF)
-                     {
-                        cctbx::sgtbx::rt_mx mx1(*posSymCIF);
-                        cctbx::sgtbx::rt_mx mx2(cctbxspg.all_ops()[i]);
-                        mx1.mod_positive_in_place();
-                        mx2.mod_positive_in_place();
-                        if(mx1==mx2)
-                        {
-                           nbSymCommon++;
-                           break;
-                        }
-                     }
-                  }
-                  if(verbose) cout<<"   Trying: "<<canonicalSymbol
-                      <<" nbsym:"<<nbSymSpg<<"(cctbx), "
-                      <<pos->second.mvSymmetry_equiv_pos_as_xyz.size()<<"(CIF)"
-                      <<",common:"<<nbSymCommon<<endl;
-                  if(bestscore<((nbSymSpg==pos->second.mvSymmetry_equiv_pos_as_xyz.size())*nbSymCommon))
-                  {
-                     bestscore=(nbSymSpg==pos->second.mvSymmetry_equiv_pos_as_xyz.size())*nbSymCommon;
-                     bestsymbol=canonicalSymbol;
-                  }
-               }
-               catch(cctbx::error)
-               {
-                  cout<<"WOOPS: cctbx error ! Wrong symmetry_equiv_pos_as_xyz strings ?"<<endl;
-               }
-            }
-            if(verbose) cout<<endl<<"Finally using spacegroup name:"<<bestsymbol<<endl;
-            pCryst->ChangeSpaceGroup(bestsymbol);
-
-            // If no tabulated setting reproduces exactly the symmetry operators listed
-            // in the CIF (e.g. a non-standard origin only given by the operators),
-            // build the space group directly from the operators.
-            try
-            {
-               cctbx::sgtbx::space_group cifspg;
-               set<string> vSymCIF;// Unique operators, with translations modulo 1
-               for(set<string>::const_iterator posSymCIF=pos->second.mvSymmetry_equiv_pos_as_xyz.begin();
-                  posSymCIF!=pos->second.mvSymmetry_equiv_pos_as_xyz.end();++posSymCIF)
-               {
-                  const cctbx::sgtbx::rt_mx mx(*posSymCIF);
-                  vSymCIF.insert(mx.mod_positive().as_xyz());
-                  cifspg.expand_smx(mx);
-               }
-               if(!(cifspg==pCryst->GetSpaceGroup().GetCCTbxSpg()))
-               {
-                  const cctbx::uctbx::unit_cell uc(scitbx::af::double6(
-                        pos->second.mvLatticePar[0],pos->second.mvLatticePar[1],pos->second.mvLatticePar[2],
-                        pos->second.mvLatticePar[3]*RAD2DEG,pos->second.mvLatticePar[4]*RAD2DEG,
-                        pos->second.mvLatticePar[5]*RAD2DEG));
-                  if(cifspg.order_z()!=vSymCIF.size())
-                     (*fpObjCrystInformUser)((boost::format("CIF: the %d symmetry operators do not form a group (order %d), ignoring them")
-                                              % vSymCIF.size() % cifspg.order_z()).str());
-                  else if(!cifspg.is_compatible_unit_cell(uc))
-                     (*fpObjCrystInformUser)("CIF: the symmetry operators are not compatible with the unit cell, ignoring them");
-                  else
-                  {
-                     const string hall=cifspg.type().hall_symbol();
-                     if(verbose) cout<<"Symmetry operators do not match "<<bestsymbol
-                                     <<", using the space group built from the operators, Hall symbol:"<<hall<<endl;
-                     pCryst->ChangeSpaceGroup(hall);
-                     (*fpObjCrystInformUser)("CIF: space group built from the symmetry operators: "
-                                             +pCryst->GetSpaceGroup().GetName());
-                  }
-               }
-            }
-            catch(std::exception &ex)
-            {
-               (*fpObjCrystInformUser)(string("CIF: could not interpret the symmetry operators: ")+ex.what());
-            }
-         }
-         // Try to set name from CIF. If that fails, the computed formula will be used at the end
-         if(pos->second.mName!="") pCryst->SetName(pos->second.mName);
-         else if(pos->second.mFormula!="") pCryst->SetName(pos->second.mFormula);
-
-         const float t1=chrono.seconds();
-         (*fpObjCrystInformUser)((boost::format("CIF: Create Crystal:%s(%s)(dt=%6.3fs)")%pCryst->GetName() % pCryst->GetSpaceGroup().GetName() % t1).str());
-
-         bool doInformUserAllAtoms=true;
-         if(pos->second.mvAtom.size()>30) doInformUserAllAtoms = false;
-         unsigned int ctatom=0;
-         for(vector<CIFData::CIFAtom>::const_iterator posat=pos->second.mvAtom.begin();posat!=pos->second.mvAtom.end();++posat)
-         {
-            if( (posat->mLabel==".") || (posat->mSymbol==".") || (posat->mLabel.find("dummy")!=std::string::npos) || (posat->mSymbol.find("dummy")!=std::string::npos) )
-            {
-               if(doInformUserAllAtoms) (*fpObjCrystInformUser)("CIF: Ignoring DUMMY Atom:"+posat->mLabel+"(symbol="+posat->mSymbol+")");
-               continue;
-            }
-            ctatom++;
-
-            //const float t20=chrono.seconds();
-            // Try to find an existing scattering power with the same properties, or create a new one
-            ScatteringPower* sp=NULL;
-            if(oneScatteringPowerPerElement)
-            {
-               for(unsigned int i=0;i<pCryst->GetScatteringPowerRegistry().GetNb();++i)
-               {
-                  if(pCryst->GetScatteringPowerRegistry().GetObj(i).GetSymbol()!=posat->mSymbol) continue;
-                  vElementBiso[&(pCryst->GetScatteringPowerRegistry().GetObj(i))].first+=posat->mBiso;
-                  vElementBiso[&(pCryst->GetScatteringPowerRegistry().GetObj(i))].second+=1;
-                  sp=&(pCryst->GetScatteringPowerRegistry().GetObj(i));
-                  break;
-               }
-               if(sp==NULL)
-               {
-                  if(verbose) cout<<"Scattering power "<<posat->mSymbol<<" not found, creating it..."<<endl;
-                  sp = new ScatteringPowerAtom(posat->mSymbol,posat->mSymbol);
-                  // Always extract isotropic DP, even with ADPs present
-                  // :TODO: if only ADP are listed, calculate isotropic DP
-                  vElementBiso[sp].first+=posat->mBiso;
-                  vElementBiso[sp].second=1;
-                  pCryst->AddScatteringPower(sp);
-                  //const float t21=chrono.seconds();
-                  //(*fpObjCrystInformUser)((boost::format("CIF: Add scattering power: %s (dt=%6.3fsCrystal creation=%6.3fs total)")% posat->mSymbol % (t21-t20) % t21).str());
-               }
-            }
-            else
-            {
-               #if 0
-               for(unsigned int i=0;i<pCryst->GetScatteringPowerRegistry().GetNb();++i)
-               {
-                  if(pCryst->GetScatteringPowerRegistry().GetObj(i).GetSymbol()!=posat->mSymbol) continue;
-                  if(posat->mBeta.size() == 6)
-                  {
-                     if(  (pCryst->GetScatteringPowerRegistry().GetObj(i).GetBij(0)!=posat->mBeta[0])
-                        ||(pCryst->GetScatteringPowerRegistry().GetObj(i).GetBij(1)!=posat->mBeta[1])
-                        ||(pCryst->GetScatteringPowerRegistry().GetObj(i).GetBij(2)!=posat->mBeta[2])
-                        ||(pCryst->GetScatteringPowerRegistry().GetObj(i).GetBij(3)!=posat->mBeta[3])
-                        ||(pCryst->GetScatteringPowerRegistry().GetObj(i).GetBij(4)!=posat->mBeta[4])
-                        ||(pCryst->GetScatteringPowerRegistry().GetObj(i).GetBij(5)!=posat->mBeta[5])) continue;
-                  }
-                  else if(posat->mBiso!=pCryst->GetScatteringPowerRegistry().GetObj(i).GetBiso()) continue;
-                  sp=&(pCryst->GetScatteringPowerRegistry().GetObj(i));
-                  break;
-               }
-               if(sp==NULL)
-               #endif
-               {
-                  if(verbose) cout<<"Creating new scattering power for:"<<posat->mLabel<<endl;
-                  sp = new ScatteringPowerAtom(posat->mLabel,posat->mSymbol);
-                  // Always extract isotropic DP, even with ADPs present
-                  // :TODO: if only ADP are listed, calculate isotropic DP
-                  sp->SetBiso(posat->mBiso);
-                  // ADPs ?
-                  if(posat->mBeta.size() == 6)
-                  {
-                     for (int idx=0; idx<6; ++idx) sp->SetBij(idx, posat->mBeta[idx]);
-                  }
-                  pCryst->AddScatteringPower(sp);
-                  //const float t21=chrono.seconds();
-                  //(*fpObjCrystInformUser)((boost::format("CIF: Add scattering power: %s (dt=%6.3fsCrystal creation=%6.3fs total)") % posat->mLabel % (t21-t20) % t21).str());
-               }
-            }
-            // (*fpObjCrystInformUser)("CIF: Add Atom:"+posat->mLabel+"("+sp->GetName()+")");
-            pCryst->AddScatterer(new Atom(posat->mCoordFrac[0],posat->mCoordFrac[1],posat->mCoordFrac[2],
-                                          posat->mLabel,sp,posat->mOccupancy));
-            const float t22=chrono.seconds();
-            if(doInformUserAllAtoms) (*fpObjCrystInformUser)((boost::format("CIF: new Atom: %s (%s) (Crystal creation=%6.3fs total)") % posat->mLabel % sp->GetName() % t22).str());
-            else if (ctatom%20 == 0)(*fpObjCrystInformUser)((boost::format("CIF: imported %u atoms (Crystal creation=%6.3fs total)") % ctatom % t22).str());
-         }
-         if(oneScatteringPowerPerElement)
-         {
-            for(std::map<ScatteringPower*,std::pair<REAL,unsigned int> >::iterator pos=vElementBiso.begin();pos!=vElementBiso.end();++pos)
-               pos->first->SetBiso(pos->second.first/pos->second.second);
-         }
-         (*fpObjCrystInformUser)((boost::format("CIF: Finished importing %u atoms (Crystal creation=%6.3fs total)") % ctatom % chrono.seconds()).str());
-         if(connectAtoms)
-         {
-            (*fpObjCrystInformUser)("CIF: connecting atoms");
-            pCryst->ConnectAtoms();
-            unsigned int ctat=0;
-            unsigned int ctmol=0;
-            for(int i=0;i<pCryst->GetNbScatterer();i++)
-            {
-               if(pCryst->GetScatt(i).GetClassName()=="Atom") ctat +=1;
-               else if(pCryst->GetScatt(i).GetClassName()=="Molecule") ctmol +=1;
-            }
-            (*fpObjCrystInformUser)((boost::format("CIF: finished connecting atoms (%u isolated atoms, %u molecules) (Crystal creation=%6.3fs total)") % ctat % ctmol % chrono.seconds()).str());
-         }
-         if(pCryst->GetName()=="") pCryst->SetName(pCryst->GetFormula());
-         if(!import_multiple) return pCryst;
-      }
+   for(const auto &block : cif.mvData)
+   {
+      const CIFData &data=block.second;
+      if(data.mvLatticePar.size()!=6) continue;
+      // If no atoms are listed and we already have a crystal structure defined,
+      //asssume we don't want this one - e.g. like some IuCr journals single crystal
+      //data cif files including cell parameters
+      if((data.mvAtom.size()==0) && (gCrystalRegistry.GetNb()>0)) continue;
+      const string spg=GetCIFSpaceGroupSymbol(data,verbose);
+      const vector<REAL> &cell=data.mvLatticePar;
+      (*fpObjCrystInformUser)("CIF: Create Crystal=");
+      if(import_multiple) pCryst=new Crystal(cell[0],cell[1],cell[2],cell[3],cell[4],cell[5],spg);
+      else pCryst->Init(cell[0],cell[1],cell[2],cell[3],cell[4],cell[5],spg,"");
+      crystal_found = true;
+      ImportCIFCrystalBlock(data,spg,*pCryst,chrono,verbose,checkSymAsXYZ,oneScatteringPowerPerElement,connectAtoms);
+      if(!import_multiple) return pCryst;
+   }
    if(!crystal_found) throw ObjCrystException("CreateCrystalFromCIF: no structure found");
    return pCryst;
+}
+
+LoadedObjects CreateOwnedCrystalsFromCIF(CIF &cif, const bool verbose, const bool checkSymAsXYZ,
+                                         const bool oneScatteringPowerPerElement, const bool connectAtoms,
+                                         const std::vector<ref<RefinableObj>> &approvedRoots)
+{
+   (*fpObjCrystInformUser)("CIF: Opening CIF");
+   Chronometer chrono;
+   chrono.start();
+
+   LoadedObjects result;
+   bool haveCrystal = false;
+   for(const auto &root : approvedRoots)
+      if(dynamic_cast<const Crystal*>(root.get())!=nullptr) haveCrystal = true;
+
+   for(const auto &block : cif.mvData)
+   {
+      const CIFData &data=block.second;
+      if(data.mvLatticePar.size()!=6) continue;
+      // Same rule as CreateCrystalFromCIF(), without looking at the global registry
+      if(data.mvAtom.empty() && haveCrystal) continue;
+      const string spg=GetCIFSpaceGroupSymbol(data,verbose);
+      const vector<REAL> &cell=data.mvLatticePar;
+      (*fpObjCrystInformUser)("CIF: Create Crystal=");
+      ref<Crystal> crystal(new Crystal(detail::StagedRoot{},cell[0],cell[1],cell[2],cell[3],cell[4],cell[5],spg));
+      ImportCIFCrystalBlock(data,spg,*crystal,chrono,verbose,checkSymAsXYZ,oneScatteringPowerPerElement,connectAtoms);
+      result.mRefinableRoots.push_back(std::move(crystal));
+      haveCrystal = true;
+   }
+   return result;
 }
 
 PowderPattern* CreatePowderPatternFromCIF(CIF &cif)

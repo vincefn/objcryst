@@ -30,8 +30,9 @@
 namespace ObjCryst
 {
 class OptimizationObj;
+class CIF;
 
-/** Owns the roots of a single XML document and retains any approved external
+/** Owns the roots of a single XML document or CIF and retains any approved external
 *   roots. Keep the result alive while using the loaded objects or copies of
 *   their handles, since they can still borrow these dependencies. Loaded
 *   root accessors preserve file order and report only newly loaded objects.
@@ -58,6 +59,10 @@ class [[nodiscard]] LoadedObjects
       std::vector<std::unique_ptr<OptimizationObj>> mOptimizerRoots;
       friend LoadedObjects XMLCrystFileLoadOwnedObjects(
          std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots);
+      friend LoadedObjects CreateOwnedCrystalsFromCIF(
+         CIF &cif, const bool verbose, const bool checkSymAsXYZ,
+         const bool oneScatteringPowerPerElement, const bool connectAtoms,
+         const std::vector<ref<RefinableObj>> &approvedRoots);
 };
 
 /** Load the roots of one ObjCryst document in dependency order. The stream
