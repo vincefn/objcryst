@@ -111,6 +111,7 @@ assert(phase->HasParentPowderPattern());
 | `Molecule::RemoveRigidGroup(g, updateDisplay, del)` | `RemoveRigidGroup(g, updateDisplay)` |
 | `Crystal::SetDeleteSubObjInDestructor(b)` | nothing, remove the call. `XMLInput()` always replaces the scattering powers: get them again after reloading a crystal |
 | `Molecule::SetDeleteSubObjInDestructor()`, `RefinableObj::SetDeleteRefParInDestructor()` | nothing, remove the call |
+| `Molecule::mvAtomBond` (always empty), `Molecule::mClockRestraint` | nothing; use the clocks of the lists, e.g. `GetBondListClock()` |
 | `ObjRegistry::DeleteAll()` | release the owners; a registry owns nothing |
 | `ReleaseObj()`, `SetReleaseObjHook()` and the `...ReleaseHook` types | `ref` |
 | `XMLCrystFileLoadAllObject()` | `XMLCrystFileLoadOwnedObjects()` |
