@@ -50,6 +50,7 @@ Suggested effort, for any agent family:
 | Optimizers visible to the garbage collector | intrusive/06-optimizer-cycles, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#8](https://github.com/vincefn/pyobjcryst/pull/8) | `c229255`, with ObjCryst `0315684` (#150); 271 tests pass ordinary and ASan/UBSan. |
 | Merge of master `1ad697b` | ownership/25-sync-master | #150 | `0315684`; 148 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Merge of pyobjcryst `main` `d7def92` | intrusive/07-sync-main, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#9](https://github.com/vincefn/pyobjcryst/pull/9) | `803981f`, with ObjCryst `0315684` (#150), the registry fix of diffpy/pyobjcryst#140 and diffpy/pyobjcryst#142; 283 tests pass ordinary and ASan/UBSan. |
+| Counter as a normal source file, `IntrusiveRef.cpp` | ownership/26-counter-source | #151 | `434e0b9`; 148 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; same results and speed. 283 pyobjcryst tests pass with it. |
 
 From master, included in the stack by #150: #148 fixes the crash of `DiffractionDataSingleCrystal::FitScaleFactorForRw()`, `FitScaleFactorForR()`, `GetRw()` and `GetR()` before the intensities are calculated.
 
@@ -312,15 +313,15 @@ The last ones come from the OpenMP library (`__kmp_str_format`), and also appear
 
 After the validation, and not before the maintainer decides it:
 
-1. Merge the ObjCryst++ PRs in `refactor/intrusive-ownership`, from the bottom of the stack: #121, #124, #126 to #147, #149, #150. Use merge commits, not squash, since each PR includes the previous ones. Once a branch is merged and deleted, check that the next PR has the integration branch as its base.
+1. Merge the ObjCryst++ PRs in `refactor/intrusive-ownership`, from the bottom of the stack: #121, #124, #126 to #147, #149, #150, #151. Use merge commits, not squash, since each PR includes the previous ones. Once a branch is merged and deleted, check that the next PR has the integration branch as its base.
 2. Merge `refactor/intrusive-ownership` in master with a single PR. The intermediate steps are not fit for master: Fox does not compile in #127 and #128.
 3. Merge the pyobjcryst drafts of the fork (vincefn/pyobjcryst#4, vincefn/pyobjcryst#5, vincefn/pyobjcryst#7, vincefn/pyobjcryst#8, vincefn/pyobjcryst#9), move the submodule to the final commit of master, and open one PR upstream.
 
-Rehearsed locally with #121 at `7b90d20`: 26 merges without conflict, the same code as #150, and no conflict with master `1ad697b`.
+Rehearsed locally with #121 at `7b90d20`: 26 merges without conflict, the same code as #150, and no conflict with master `1ad697b`. #151 was added later, directly on top of #150.
 
 ## Next checkpoint: 21, full validation
 
-- The submodule of pyobjcryst is up to date with #150 in vincefn/pyobjcryst#8.
+- The submodule of pyobjcryst is at #150 in vincefn/pyobjcryst#9. #151 was tested with it, but the submodule was not moved.
 - Linux: LeakSanitizer on the C++ tests and on Fox-nogui, then on the pyobjcryst tests.
 - Windows and other Python versions for pyobjcryst.
 - Scientific results and speed compared with master.
