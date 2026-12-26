@@ -269,10 +269,7 @@ mMaxSinThetaOvLambda(10),mModelVariance(0)
    mInterpolationModel.SetChoice(old.mInterpolationModel.GetChoice());
 }
 
-PowderPatternBackground::~PowderPatternBackground()
-{
-   InvalidateOwnedParValues();
-}
+PowderPatternBackground::~PowderPatternBackground(){}
 const string& PowderPatternBackground::GetClassName() const
 {
    const static string className="PowderPatternBackground";
@@ -360,7 +357,8 @@ void PowderPatternBackground::SetInterpPoints(const CrystVector_REAL tth,
       throw ObjCrystException("PowderPatternBackground::SetInterpPoints() : \
 number of points differ or less than 2 points !");
    }
-   InvalidateOwnedParValues();
+   // The arrays may be reallocated
+   for(auto &par:mvpRefPar) par->InvalidateValue();
    this->ResetParList();
    mBackgroundNbPoint=tth.numElements();
    mBackgroundInterpPointX.resize(mBackgroundNbPoint);
@@ -812,10 +810,7 @@ mMaxSinThetaOvLambda(old.mMaxSinThetaOvLambda)
    this->InitRefParList();
 }
 
-PowderPatternBackgroundHist::~PowderPatternBackgroundHist()
-{
-   InvalidateOwnedParValues();
-}
+PowderPatternBackgroundHist::~PowderPatternBackgroundHist(){}
 
 const string& PowderPatternBackgroundHist::GetClassName() const
 {
@@ -1090,8 +1085,6 @@ mpLeBailData(0),m2ThetaPhaseFlatDetDispRatio(old.Get2ThetaPhaseFlatDetDispRatio(
 
 PowderPatternDiffraction::~PowderPatternDiffraction()
 {
-   InvalidateOwnedParValues();
-
    // A texture may outlive this diffraction component. Unhook the raw
    // sub-object/clock relationship before releasing the owning reference.
    this->RemoveSubRefObj(*mCorrTextureMarchDollase);
@@ -2962,8 +2955,6 @@ mMaxSinThetaOvLambda(old.mMaxSinThetaOvLambda),mNbPointUsed(old.mNbPointUsed)
 
 PowderPattern::~PowderPattern()
 {
-   InvalidateOwnedParValues();
-
    mClockPowderPatternRadiation.RemoveChild(mRadiation->GetClockMaster());
    this->RemoveSubRefObj(*mRadiation);
    gPowderPatternRegistry.DeRegister(*this);
@@ -3087,8 +3078,10 @@ void PowderPattern::RemoveScaleFactor(const int i)
    const REAL *value=mScaleFactors[i].get();
    for(long par=this->GetNbPar()-1;par>=0;--par)
       if(this->GetPar(par).GetPointer()==value)
+      {
+         this->GetPar(par).InvalidateValue();
          this->RemovePar(&this->GetPar(par));
-   InvalidateOwnedParValue(value);
+      }
    mScaleFactors.erase(mScaleFactors.begin()+i);
 }
 
