@@ -434,8 +434,7 @@ void TextureMarchDollase::DeletePhase(const unsigned int i)
       par->InvalidateValue();
       RemovePar(par.get());
    }
-   // Delete the phase (and its widgets) before our local parameter handles
-   // release. Retained descriptors can inspect metadata, but not dead values.
+   // Delete the phase (and its widgets) before its parameters
    mPhaseRegistry.DeRegister(*phase);
    delete phase;
    // Rename the parameters of the following phases so that their

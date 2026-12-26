@@ -1823,13 +1823,12 @@ vector<ref<RefinablePar>>::iterator RefinableObj::RemovePar(RefinablePar *refPar
    if(pos==mvpRefPar.end())
       throw ObjCrystException("RefinableObj::RemovePar():"+refPar->GetName()
                               +"is not in this object:"+this->GetName());
-   // Release after updating the list and invalidating index-based caches.
-   auto removed=std::move(*pos);
+   // The parameter may be deleted at the end of this function, but not before
+   const ref<RefinablePar> removed=std::move(*pos);
    const auto next=mvpRefPar.erase(pos);
    mNbRefParNotFixed=-1;
    mLSQ_FullDeriv.clear();
-   // Keep saved set IDs usable by callers that save into them again. Their
-   // old values have indices for a different list of descriptors.
+   // The saved values do not correspond to the new list, but the sets can be used to save again
    for(auto& set:mvpSavedValuesSet) set.second.first.resize(0);
    mRefParListClock.Click();
    return next;
@@ -2214,8 +2213,7 @@ std::map<RefinablePar*, CrystVector_REAL> & RefinableObj::GetLSQ_FullDeriv(const
 void RefinableObj::ResetParList()
 {
    VFN_DEBUG_MESSAGE("RefinableObj::ResetParList()",3)
-   // Detach the list before releasing its strong references. Copies and
-   // proxies in other lists remain valid while the backing storage lives.
+   // The list must be empty before any parameter is deleted
    vector<ref<RefinablePar>> old;
    old.swap(mvpRefPar);
    mLSQ_FullDeriv.clear();
