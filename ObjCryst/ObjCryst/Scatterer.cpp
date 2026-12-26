@@ -136,7 +136,7 @@ RefinableObjClock& Scatterer::GetClockScatterer() {return mClockScatterer;}
 
 void Scatterer::SetCrystal(Crystal &cryst)
 {
-   if(mAttachedToCrystal && HasCrystal() && mCrystal.get()!=&cryst)
+   if(this->IsInCrystal() && mCrystal.get()!=&cryst)
       throw ObjCrystException("Scatterer is already attached to another Crystal");
    mCrystal=cryst.GetWeakRef();
 }
@@ -144,10 +144,10 @@ bool Scatterer::HasCrystal() const noexcept
 {
    return bool(mCrystal);
 }
-void Scatterer::DetachCrystal() noexcept
+bool Scatterer::IsInCrystal() const
 {
-   mAttachedToCrystal=false;
-   mCrystal.reset();
+   const Crystal *pCryst=mCrystal.get();
+   return pCryst!=nullptr && pCryst->GetScattererRegistry().Find(*this)>=0;
 }
 const Crystal& Scatterer::GetCrystal() const
 {
