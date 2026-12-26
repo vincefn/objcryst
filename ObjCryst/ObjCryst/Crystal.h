@@ -134,7 +134,11 @@ class Crystal:public UnitCell
       *
       */
       void AddScatterer(Scatterer *scatt);
-      /// Detach the scatterer and release it. It survives if it is also owned elsewhere.
+      /** Remove a scatterer, which is deleted if nothing else uses it.
+      *
+      * If it still exists, it can be added again to this or another crystal. Until then
+      * Scatterer::GetCrystal() still gives this crystal, as long as it exists.
+      */
       void RemoveScatterer(Scatterer *scatt);
 
       /// Number of scatterers in the crystal

@@ -1885,7 +1885,7 @@ public:
       Chronometer chrono;
       float dt0=chrono.seconds();
       unsigned long ct=0;
-      while((chrono.seconds()<30) && mpMolecule->HasCrystal())
+      while(chrono.seconds()<30)
       {
          cout<<"MD Test, cycle #"<<ct++<<endl;
          // Use Same procedure as in Molecule::GLobalOptRandomMove
