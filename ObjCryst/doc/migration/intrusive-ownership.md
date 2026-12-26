@@ -12,11 +12,9 @@ This guide is for C++ programs which use ObjCryst++ directly. It compares the li
 
 ## Before you compile: changes which the compiler does not show
 
-Search your code for these four cases first.
+Search your code for these three cases first.
 
-**1. `RemoveAtom(atom, false)` has another meaning.** The second argument of `RemoveAtom()`, `RemoveBond()`, `RemoveBondAngle()` and `RemoveDihedralAngle()` was `del`. It is now `updateDisplay`. Remove the argument: the atom is deleted only if nothing else uses it.
-
-**2. `delete` after a removal deletes twice.**
+**1. `delete` after a removal deletes twice.**
 
 ```cpp
 // Before
@@ -24,11 +22,11 @@ crystal.RemoveScatterer(atom, false);
 delete atom;
 ```
 
-The first line no longer compiles, but do not correct only this one. `RemoveScatterer(atom)` already deletes the atom if it was the last owner.
+The first line no longer compiles, but do not correct only this one. `RemoveScatterer(atom)` already deletes the atom if it was the last owner. The same is true for the atoms, bonds and angles of a `Molecule`.
 
-**3. A local variable given to a parent.** `Crystal::AddScatterer()`, `AddScatteringPower()` and `PowderPattern::AddPowderPatternComponent()` cannot recognize a local variable or a class member. They take it, and later try to delete it. Always create these objects with `make_ref` or `new`.
+**2. A local variable given to a parent.** `Crystal::AddScatterer()`, `AddScatteringPower()` and `PowderPattern::AddPowderPatternComponent()` cannot recognize a local variable or a class member. They take it, and later try to delete it. Always create these objects with `make_ref` or `new`.
 
-**4. A raw pointer kept after the removal of its object.** It was already dangerous when `del` was true. Keep a `ref` instead.
+**3. A raw pointer kept after the removal of its object.** It was already dangerous when `del` was true. Keep a `ref` instead.
 
 ## Using `ref`
 
@@ -109,7 +107,7 @@ assert(phase->HasParentPowderPattern());
 | Before | Now |
 | --- | --- |
 | `Crystal::RemoveScatterer(s, del)`, `RemoveScatteringPower(p, del)` | one argument; hold a `ref` to keep the object |
-| `Molecule::RemoveAtom(a, del)`, same for bonds and angles | `RemoveAtom(a)`; the second argument is now `updateDisplay` |
+| `Molecule::RemoveAtom(a, del)`, same for bonds and angles | one argument; hold a `ref` to keep the object |
 | `Molecule::RemoveRigidGroup(g, updateDisplay, del)` | `RemoveRigidGroup(g, updateDisplay)` |
 | `Crystal::SetDeleteSubObjInDestructor(b)` | nothing, remove the call. `XMLInput()` always replaces the scattering powers: get them again after reloading a crystal |
 | `Molecule::SetDeleteSubObjInDestructor()`, `RefinableObj::SetDeleteRefParInDestructor()` | nothing, remove the call |
@@ -169,12 +167,12 @@ assert(structures.GetRefinableRoots().size() == 1);
 
 ## Children and parents
 
-A removed object keeps its own data. What it needs from its parent throws an `ObjCrystException`, except for a `Scatterer`: as before, it still knows its `Crystal` as long as this exists. `IsInCrystal()` tells if it is in the list of the crystal.
+A removed object keeps its own data. What it needs from its parent throws an `ObjCrystException`, except for a `Scatterer` and for the parts of a `Molecule`: as before, these still know their `Crystal` or `Molecule` as long as it exists. `Scatterer::IsInCrystal()` tells if it is in the list of the crystal.
 
 | Object | Test | Throws without a parent, or once it is deleted |
 | --- | --- | --- |
 | `Scatterer` | `HasCrystal()` | `GetCrystal()` |
-| `MolAtom`, `MolBond`, `MolBondAngle`, `MolDihedralAngle` | `HasMolecule()` | `GetMolecule()` |
+| `MolAtom`, `MolBond`, `MolBondAngle`, `MolDihedralAngle`, `RigidGroup` | `HasMolecule()` | `GetMolecule()` |
 | `PowderPatternComponent` | `HasParentPowderPattern()` | `GetParentPowderPattern()` |
 | `ZAtom` | `HasZScatterer()` | `GetZScatterer()` |
 
@@ -251,7 +249,7 @@ Before, an object could survive only because it was in a global registry. Now th
 ## How to check the result
 
 1. Compile, and correct the errors with the table of removed functions.
-2. Search for the four cases at the top of this guide, and for `delete`.
+2. Search for the three cases at the top of this guide, and for `delete`.
 3. Run with the address sanitizer (`-fsanitize=address`). It finds local variables given to a parent, and double deletions.
 4. Search for leaks with LeakSanitizer on Linux, or `leaks --atExit -- program` on macOS.
 
