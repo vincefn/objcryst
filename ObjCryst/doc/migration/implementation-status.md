@@ -21,7 +21,7 @@ Suggested effort, for any agent family:
 | Counter and native/nanobind proof | ownership/01-counter | #121 | Merged (`17ed944`). Working foundation; deterministic concurrency and wrapper handoff tests. 36 unit tests abort on macOS and Windows until #124. |
 | Heap-allocated embedded objects | ownership/02-embedded | #124 | Merged (`7675885`). 86 unit, 6 integration, 1 regression pass, ordinary and strict ASan/UBSan |
 | Crystal, Atom, ZScatterer | ownership/03-crystal | #126 | Merged. `2f23634`, with `OwningObjRegistry` and `weak_ref`. 89 unit, 6 integration, 1 regression pass, and all CI jobs. Combined tests included in later checkpoints. |
-| Molecule children and restraints | ownership/04-molecule | #127 | `7fb4396`, simplified and documented before review. 93 unit, 6 integration, 1 regression pass, ordinary and ASan/UBSan. |
+| Molecule children and restraints | ownership/04-molecule | #127 | `624fb78`, simplified and documented before review. 94 unit, 6 integration, 1 regression pass, ordinary and ASan/UBSan. |
 | Parameter descriptors and shared value validity | ownership/05-parameters | #128 | `eb5a07b`, with the review of #127: 98 unit, 6 integration, 1 regression pass. Before: 96 unit, ordinary and strict ASan/UBSan. Early derived teardown and stable Radiation wavelength slot added at remote `029a7a3`. Fox-nogui build passed at prior checkpoint. |
 | Fox molecule API | ownership/06-wx-molecule | #129 | `3cdc005`; local API syntax smoke passed; both Fox builds and all four non-GUI CI jobs passed. |
 | Stable powder parameter slots | ownership/07-powder-scale-storage | #130 | `782cc8a`; 97 unit, 6 integration, CLI regression, Fox-nogui build passed in ordinary and strict ASan/UBSan. All four non-GUI CI jobs and both Fox CI builds passed (runs 51430779094 and 51430779091). |
@@ -39,17 +39,17 @@ Suggested effort, for any agent family:
 | Optimizers and least squares keep the refined objects | ownership/18-optimizers | #142 | `7ad2877`, with the review of #121. Tested at `fd13b35`: 143 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
 | Old release hooks removed, last raw pointers | ownership/19-legacy-hooks | #143 | `1f55895`, with the review of #126, #127 and #131: 147 unit tests pass. Before, at `c505140`: 144 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan, 0 leaks in the new tests; Fox.app driven by scripts, ordinary and ASan. All Fox and non-GUI CI jobs passed. |
 | pyobjcryst bindings on the shared counter | intrusive/02-shared-counter, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#4](https://github.com/vincefn/pyobjcryst/pull/4) | `36fd3ad`; before, `c31084c` with ObjCryst `c505140`: 249 tests pass ordinary and ASan/UBSan on macOS, and ordinary on Linux with Python 3.15 (GitHub). Its CI job fails afterwards, as the fork has no Codecov token. 0 leaks. Base `refactor/intrusive-ownership` of the fork. |
-| C++ migration guide | ownership/20-migration-guide | #144 | `42d11c5`; documentation, and two comments in `IO.h`. All Fox and non-GUI CI jobs passed. |
+| C++ migration guide | ownership/20-migration-guide | #144 | `8ebbbdc`; documentation, and two comments in `IO.h`. All Fox and non-GUI CI jobs passed. |
 | Python compatibility report | intrusive/03-compatibility, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#5](https://github.com/vincefn/pyobjcryst/pull/5) | `38a069f`; documentation. GitHub CI pending at publication. |
 | Parts keep their parent in Python (prototype, not adopted) | intrusive/04-keep-parents, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#6](https://github.com/vincefn/pyobjcryst/pull/6) | `9c4b67d`; 252 tests pass ordinary and ASan/UBSan on macOS, 0 leaks. |
 | Loading functions return all objects | intrusive/05-loaded-objects, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#7](https://github.com/vincefn/pyobjcryst/pull/7) | `1d15be3`; 259 tests pass ordinary and ASan/UBSan on macOS. |
 | Flag of the random moves initialised | ownership/21-random-move-flag | #145 | `d015953`; 145 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Molecule random moves set up once | ownership/22-molecule-random-moves | #146 | `07a4ac9`, now included in #127: nothing is left in this PR, to be closed once #127 is merged. Before: 146 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
-| Fast access to parameter values | ownership/23-parameter-access-speed | #147 | `9b87801`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; 259 pyobjcryst tests pass. |
+| Fast access to parameter values | ownership/23-parameter-access-speed | #147 | `80b1f0e`, without the test which is now in #127. Before, at `9b87801`: 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; 259 pyobjcryst tests pass. |
 | Access to the references of the optimizers | ownership/24-refined-obj-owner | #149 | `c91fc97`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Optimizers visible to the garbage collector | intrusive/06-optimizer-cycles, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#8](https://github.com/vincefn/pyobjcryst/pull/8) | `c229255`, with ObjCryst `0315684` (#150); 271 tests pass ordinary and ASan/UBSan. |
-| Merge of master `1ad697b` | ownership/25-sync-master | #150 | `0812a5d`, with the review of the lower PRs; 150 unit, 10 integration, CLI regression and 286 pyobjcryst tests pass ordinary and ASan/UBSan; same results and speed for Fox-nogui; scripted tests of Fox.app pass, ordinary and ASan. |
-| Merge of pyobjcryst `main` `d7def92` | intrusive/07-sync-main, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#9](https://github.com/vincefn/pyobjcryst/pull/9) | `1ada702`, with ObjCryst `0812a5d` (#150), the registry fix of diffpy/pyobjcryst#140 and diffpy/pyobjcryst#142; 286 tests pass ordinary and ASan/UBSan. |
+| Merge of master `1ad697b` | ownership/25-sync-master | #150 | `b9d78fc`, with the review of the lower PRs; 151 unit, 10 integration, CLI regression and 286 pyobjcryst tests pass ordinary and ASan/UBSan; same results and speed for Fox-nogui; scripted tests of Fox.app pass, ordinary and ASan. |
+| Merge of pyobjcryst `main` `d7def92` | intrusive/07-sync-main, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#9](https://github.com/vincefn/pyobjcryst/pull/9) | `4bd2bd3`, with ObjCryst `b9d78fc` (#150), the registry fix of diffpy/pyobjcryst#140 and diffpy/pyobjcryst#142; 286 tests pass ordinary and ASan/UBSan. |
 
 From master, included in the stack by #150: #148 fixes the crash of `DiffractionDataSingleCrystal::FitScaleFactorForRw()`, `FitScaleFactorForR()`, `GetRw()` and `GetR()` before the intensities are calculated.
 
@@ -316,7 +316,7 @@ After the validation, and not before the maintainer decides it:
 2. Merge `refactor/intrusive-ownership` in master with a single PR. The intermediate steps are not fit for master: Fox does not compile in #127 and #128, and 36 unit tests abort in #121 on macOS and Windows (the CI stops at the first one, `crystallography_workflow`). The destructor of `RefinableObj` uses embedded sub-objects which are already deleted, also in master where it goes unnoticed; #124 fixes this.
 3. Merge the pyobjcryst drafts of the fork (vincefn/pyobjcryst#4, vincefn/pyobjcryst#5, vincefn/pyobjcryst#7, vincefn/pyobjcryst#8, vincefn/pyobjcryst#9), move the submodule to the final commit of master, and open one PR upstream.
 
-Rehearsed locally after the merge of #126, with #127 at `7fb4396`, #128 at `eb5a07b`, #131 at `5f87521`, #134 at `c655082`, #135 at `ed5c50a`, #137 at `ddf9444`, #142 at `7ad2877`, #143 at `1f55895`, #144 at `42d11c5` and #150 at `0812a5d`: 23 merges without conflict, the same code as #150, and no conflict with master `1ad697b`.
+Rehearsed locally after the merge of #126, with #127 at `624fb78`, #128 at `eb5a07b`, #131 at `5f87521`, #134 at `c655082`, #135 at `ed5c50a`, #137 at `ddf9444`, #142 at `7ad2877`, #143 at `1f55895`, #144 at `8ebbbdc` and #150 at `b9d78fc`: 22 merges without conflict (without #146), the same code as #150, and no conflict with master `1ad697b`.
 
 #121 and #124 were reviewed, accepted and merged together on 26 December 2026. All the tests of the integration branch pass at `7675885`, ordinary and ASan/UBSan. Each following PR is merged once it is reviewed and accepted.
 
@@ -330,11 +330,13 @@ A scatterer removed from its crystal still knows it, as in master: forgetting it
 
 In #127, before its review, `MoleculePart` became the common base class of the atoms, restraints and rigid groups, with a `weak_ref` to the molecule: no friend declaration or detach function is needed. `RemoveAtom()`, `RemoveBond()`... have one argument, so that a former `del` flag does not compile instead of changing its meaning. #128 and #143 include this change.
 
+During the review of #127, the functions which emptied the lists of random moves at each change were removed: the clocks are enough. The former test, also in master, compared the most recent clock of all the moves, so reading the connectivity table after a change prevented their update. `Molecule::BuildMoves()` now builds them if one of the stretch modes is older than the last change, for `BeginOptimization()` and `RandomizeConfiguration()`. The functions which change the atoms of a restraint or a group click the clock of their list. Only the removal of parts is refused during an optimization.
+
 The stack still adds undocumented functions and members in the PRs after #127. None is left in #127. Each PR is documented in the same way just before its review. To list them, run doxygen with `WARN_IF_UNDOCUMENTED = YES` on a PR and on the previous one.
 
 ## Next checkpoint: 21, full validation
 
-- The submodule of pyobjcryst is at `0812a5d` in vincefn/pyobjcryst#9. It must follow #150 during the review.
+- The submodule of pyobjcryst is at `b9d78fc` in vincefn/pyobjcryst#9. It must follow #150 during the review.
 - Linux: LeakSanitizer on the C++ tests and on Fox-nogui, then on the pyobjcryst tests.
 - Windows and other Python versions for pyobjcryst.
 - Scientific results and speed compared with master.
