@@ -164,6 +164,8 @@ class LSQNumObj
       * object and the value is the LSQ function index for that object.
       */
       const std::map<RefinableObj*,unsigned int>& GetRefinedObjMap() const;
+      /// The references which keep the refined objects alive, e.g. for a garbage collector.
+      const std::vector<ref<RefinableObj> >& GetRefinedObjOwner() const {return mvRefinedObjOwner;}
       /// Change the LSQ function used for one of the refined objects (or sub-objects)
       void SetLSQFuncIndex(const RefinableObj &obj, const unsigned int LSQFuncIndex);
       /** Access to the RefinableObj which is the compilation of all parameters
