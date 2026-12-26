@@ -240,13 +240,16 @@ void TestPowderPatternScaleFactorIntegrated()
    // A new scale factor must be used by the integrated pattern, even if the full pattern was
    // calculated in between
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   auto c = make_ref<Crystal>(5.64, 5.64, 5.64, "Fm-3m");
+   auto* na = new ScatteringPowerAtom("Na", "Na", 0.5);
+   c->AddScatteringPower(na);
+   c->AddScatterer(new Atom(0, 0, 0, "Na", na));
    auto p = make_ref<PowderPattern>();
    p->SetRadiationType(RAD_XRAY);
    p->SetWavelength("CuA1");
    p->SetPowderPatternPar(10 * DEG2RAD, 0.02 * DEG2RAD, 4000);
    auto* phase = new PowderPatternDiffraction;
-   phase->SetCrystal(c);
+   phase->SetCrystal(*c);
    phase->SetReflectionProfilePar(PROFILE_PSEUDO_VOIGT, .03 * DEG2RAD * DEG2RAD, 0, 0, 0.3, 0);
    p->AddPowderPatternComponent(*phase);
    p->Prepare();
