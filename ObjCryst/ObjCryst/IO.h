@@ -31,9 +31,12 @@ namespace ObjCryst
 {
 class OptimizationObj;
 
-/** Owns the roots of a single XML document. Keep the result alive while using
-*   its roots, which can still borrow one another. Each collection preserves
-*   file order. Optimizers are destroyed first, then models in reverse order.
+/** Owns the roots of a single XML document and retains any approved external
+*   roots. Keep the result alive while using the loaded objects or copies of
+*   their handles, since they can still borrow these dependencies. Loaded
+*   root accessors preserve file order and report only newly loaded objects.
+*   The result releases optimizers first, then models in reverse file order,
+*   then external roots in reverse approval order.
 */
 class [[nodiscard]] LoadedObjects
 {
@@ -50,9 +53,11 @@ class [[nodiscard]] LoadedObjects
       OptimizationObj &GetOptimizerRoot(std::size_t index) const;
 
    private:
+      std::vector<ref<RefinableObj>> mApprovedRoots;
       std::vector<ref<RefinableObj>> mRefinableRoots;
       std::vector<std::unique_ptr<OptimizationObj>> mOptimizerRoots;
-      friend LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
+      friend LoadedObjects XMLCrystFileLoadOwnedObjects(
+         std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots);
 };
 
 /** Load the roots of one ObjCryst document in dependency order. The stream
@@ -66,6 +71,18 @@ class [[nodiscard]] LoadedObjects
 */
 [[nodiscard]] LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
 [[nodiscard]] LoadedObjects XMLCrystFileLoadOwnedObjects(const string &filename);
+
+/** Also allow references to the caller's approved external roots. Matching
+*   uses exact class and name. An earlier document root takes precedence.
+*   Otherwise a reference must match exactly one approved object identity.
+*   Supply owning handles in dependency order. Keep any dependencies of
+*   those external roots that are omitted from the list alive independently.
+*   Empty handles are ignored.
+*/
+[[nodiscard]] LoadedObjects XMLCrystFileLoadOwnedObjects(
+   std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots);
+[[nodiscard]] LoadedObjects XMLCrystFileLoadOwnedObjects(
+   const string &filename, const std::vector<ref<RefinableObj>> &approvedRoots);
 
 /** \brief Save all Objcryst++ objects.
 *

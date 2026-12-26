@@ -1,0 +1,13 @@
+<ObjCryst>
+  <DiffractionDataSingleCrystal Name="single" Crystal="Shared"></DiffractionDataSingleCrystal>
+  <PowderPattern Name="pattern">
+    <PowderPatternCrystal Name="phase" Crystal="Shared">
+      <DiffractionDataSingleCrystal Name="nested" Crystal="Shared"></DiffractionDataSingleCrystal>
+    </PowderPatternCrystal>
+    <PowderPatternComponent Name="phase" Scale="1"/>
+  </PowderPattern>
+  <GlobalOptimObj Name="optimizer">
+    <RefinedObject ObjectType="Crystal" ObjectName="Shared"/>
+    <RefinedObject ObjectType="PowderPattern" ObjectName="Shared"/>
+  </GlobalOptimObj>
+</ObjCryst>

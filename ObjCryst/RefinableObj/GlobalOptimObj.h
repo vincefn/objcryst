@@ -563,7 +563,8 @@ class MonteCarloObj:public OptimizationObj
       RefObjOpt mAutoLSQ;
    private:
       explicit MonteCarloObj(detail::StagedRoot);
-      friend LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
+      friend LoadedObjects XMLCrystFileLoadOwnedObjects(
+         std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots);
    #ifdef __WX__CRYST__
    public:
       virtual WXCrystObjBasic* WXCreate(wxWindow*);

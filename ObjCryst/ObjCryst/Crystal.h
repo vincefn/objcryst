@@ -560,7 +560,8 @@ class Crystal:public UnitCell
       OwningObjRegistry<Scatterer> mScattererRegistry;
    private:
       explicit Crystal(detail::StagedRoot);
-      friend LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
+      friend LoadedObjects XMLCrystFileLoadOwnedObjects(
+         std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots);
    protected:
 
       /// Anti-bump parameters map

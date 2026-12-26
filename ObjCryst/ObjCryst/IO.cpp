@@ -230,6 +230,7 @@ LoadedObjects::~LoadedObjects()
 {
    mOptimizerRoots.clear();
    while(!mRefinableRoots.empty()) mRefinableRoots.pop_back();
+   while(!mApprovedRoots.empty()) mApprovedRoots.pop_back();
 }
 
 LoadedObjects &LoadedObjects::operator=(LoadedObjects &&other) noexcept
@@ -237,6 +238,7 @@ LoadedObjects &LoadedObjects::operator=(LoadedObjects &&other) noexcept
    LoadedObjects incoming(std::move(other));
    mOptimizerRoots.swap(incoming.mOptimizerRoots);
    mRefinableRoots.swap(incoming.mRefinableRoots);
+   mApprovedRoots.swap(incoming.mApprovedRoots);
    return *this;
 }
 
@@ -266,12 +268,15 @@ int XMLDocumentSlot()
 class XMLDocumentInput
 {
    public:
-      XMLDocumentInput(std::istream &is, LoadedObjects &document)
+      XMLDocumentInput(std::istream &is,
+                       const std::vector<ref<RefinableObj>> &documentRoots,
+                       const std::vector<ref<RefinableObj>> &approvedRoots)
          : mStream(is), mExceptions(is.exceptions()), mFlags(is.flags()),
            mPreviousDocument(is.pword(XMLDocumentSlot())),
-           mPreviouslyReadingDocument(detail::readingOwnedXMLDocument)
+           mPreviouslyReadingDocument(detail::readingOwnedXMLDocument),
+           mDocumentRoots(documentRoots), mApprovedRoots(approvedRoots)
       {
-         mStream.pword(XMLDocumentSlot()) = &document;
+         mStream.pword(XMLDocumentSlot()) = this;
          detail::readingOwnedXMLDocument = true;
       }
 
@@ -285,12 +290,31 @@ class XMLDocumentInput
          catch(const std::ios_base::failure &) {}
       }
 
+      RefinableObj *FindRoot(const string &name, const string &type) const
+      {
+         for(const auto &root : mDocumentRoots)
+            if(root->GetClassName() == type && root->GetName() == name) return root.get();
+
+         RefinableObj *match = nullptr;
+         for(const auto &root : mApprovedRoots)
+         {
+            if(!root || root->GetClassName() != type || root->GetName() != name) continue;
+            if(match != nullptr && match != root.get())
+               throw std::runtime_error("Ambiguous approved XML root: "+type+" "+name);
+            match = root.get();
+         }
+         if(match != nullptr) return match;
+         throw std::runtime_error("Missing XML root: "+type+" "+name);
+      }
+
    private:
       std::istream &mStream;
       std::ios_base::iostate mExceptions;
       std::ios_base::fmtflags mFlags;
       void *mPreviousDocument;
       bool mPreviouslyReadingDocument;
+      const std::vector<ref<RefinableObj>> &mDocumentRoots;
+      const std::vector<ref<RefinableObj>> &mApprovedRoots;
 };
 
 XMLCrystTag ReadXMLDocumentTag(std::istream &is)
@@ -314,21 +338,20 @@ XMLCrystTag ReadXMLDocumentTag(std::istream &is)
 }
 }
 
-RefinableObj *detail::FindXMLDocumentRoot(std::istream &is, const string &name,
-                                         const string &type)
+RefinableObj *detail::FindXMLReferencedRoot(std::istream &is, const string &name,
+                                           const string &type)
 {
-   auto *document = static_cast<const LoadedObjects *>(is.pword(XMLDocumentSlot()));
+   const auto *document = static_cast<const XMLDocumentInput *>(is.pword(XMLDocumentSlot()));
    if(document == nullptr) return nullptr;
-   for(const auto &root : document->GetRefinableRoots())
-      if(root->GetClassName() == type && root->GetName() == name) return root.get();
-   throw std::runtime_error("Missing earlier XML root: "+type+" "+name);
+   return document->FindRoot(name,type);
 }
 
 static Crystal &FindXMLCrystal(std::istream &is, const string &name)
 {
-   auto *root = detail::FindXMLDocumentRoot(is,name,"Crystal");
-   if(root != nullptr) return static_cast<Crystal &>(*root);
-   return gCrystalRegistry.GetObj(name);
+   auto *root = detail::FindXMLReferencedRoot(is,name,"Crystal");
+   if(root == nullptr) return gCrystalRegistry.GetObj(name);
+   if(auto *crystal = dynamic_cast<Crystal *>(root)) return *crystal;
+   throw std::runtime_error("Invalid XML Crystal root: "+name);
 }
 
 static void ValidateXMLCrystalReference(std::istream &is, const XMLCrystTag &tag)
@@ -343,8 +366,15 @@ static void ValidateXMLCrystalReference(std::istream &is, const XMLCrystTag &tag
 
 LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is)
 {
+   return XMLCrystFileLoadOwnedObjects(is,{});
+}
+
+LoadedObjects XMLCrystFileLoadOwnedObjects(
+   std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots)
+{
    LoadedObjects document;
-   XMLDocumentInput input(is,document);
+   document.mApprovedRoots = approvedRoots;
+   XMLDocumentInput input(is,document.mRefinableRoots,document.mApprovedRoots);
    is.imbue(std::locale::classic());
    try
    {
@@ -395,9 +425,15 @@ LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is)
 
 LoadedObjects XMLCrystFileLoadOwnedObjects(const string &filename)
 {
+   return XMLCrystFileLoadOwnedObjects(filename,{});
+}
+
+LoadedObjects XMLCrystFileLoadOwnedObjects(
+   const string &filename, const std::vector<ref<RefinableObj>> &approvedRoots)
+{
    std::ifstream is(filename.c_str());
    if(!is) throw std::runtime_error("Failed to open ObjCryst XML file: "+filename);
-   return XMLCrystFileLoadOwnedObjects(is);
+   return XMLCrystFileLoadOwnedObjects(is,approvedRoots);
 }
 
 void XMLCrystFileLoadAllObject(const string & filename)

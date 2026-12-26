@@ -2226,7 +2226,7 @@ void MonteCarloObj::XMLInput(istream &is,const XMLCrystTag &tagg)
             if("ObjectName"==tag.GetAttributeName(i)) name=tag.GetAttributeValue(i);
             if("ObjectType"==tag.GetAttributeName(i)) type=tag.GetAttributeValue(i);
          }
-         auto *obj = detail::FindXMLDocumentRoot(is,name,type);
+         auto *obj = detail::FindXMLReferencedRoot(is,name,type);
          if(obj == nullptr) obj = &gRefinableObjRegistry.GetObj(name,type);
          this->AddRefinableObj(*obj);
          continue;
