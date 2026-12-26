@@ -28,6 +28,8 @@
 #include <boost/format.hpp>
 
 #include "cctbx/sgtbx/space_group.h"
+#include "cctbx/sgtbx/space_group_type.h"
+#include <boost/algorithm/string/trim.hpp>
 
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/ProjectRootRegistration.h"
@@ -1270,14 +1272,27 @@ void Crystal::CIFOutput(ostream &os, double mindist)const
    */
 
    //Symmetry
-   os <<"_symmetry_space_group_name_H-M    '"
-      << this->GetSpaceGroup().GetCCTbxSpg().match_tabulated_settings().hermann_mauguin();
-   const char ext = this->GetSpaceGroup().GetExtension();
-   if(isalnum(ext))
-      os <<":"<<ext;
-   os <<"'"<<endl;
-   os <<"_symmetry_space_group_name_Hall   '"
-      << this->GetSpaceGroup().GetCCTbxSpg().match_tabulated_settings().hall()<<"'"<<endl;
+   const cctbx::sgtbx::space_group_symbols tabsymbols=this->GetSpaceGroup().GetCCTbxSpg().match_tabulated_settings();
+   if(tabsymbols.number()!=0)
+   {
+      os <<"_symmetry_space_group_name_H-M    '"<< tabsymbols.hermann_mauguin();
+      const char ext = this->GetSpaceGroup().GetExtension();
+      if(isalnum(ext))
+         os <<":"<<ext;
+      os <<"'"<<endl;
+      os <<"_symmetry_space_group_name_Hall   '"<< tabsymbols.hall()<<"'"<<endl;
+   }
+   else
+   {// Non-tabulated setting, e.g. non-standard origin
+      os <<"_symmetry_space_group_name_H-M    '"<< this->GetSpaceGroup().GetName()<<"'"<<endl;
+      os <<"_symmetry_space_group_name_Hall   '"
+         << boost::algorithm::trim_copy(this->GetSpaceGroup().GetCCTbxSpg().type().hall_symbol())<<"'"<<endl;
+   }
+   os <<endl;
+   os <<"loop_"<<endl
+      <<"    _space_group_symop_operation_xyz"<<endl;
+   for(unsigned int i=0;i<this->GetSpaceGroup().GetCCTbxSpg().order_z();i++)
+      os<<"    '"<<this->GetSpaceGroup().GetCCTbxSpg()(i).as_xyz()<<"'"<<endl;
    os <<endl;
 
    os << "_cell_length_a    " << FormatFloat(this->GetLatticePar(0),8,5) << endl

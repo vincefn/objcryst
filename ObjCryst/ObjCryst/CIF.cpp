@@ -6,6 +6,7 @@
 #include "cctbx/sgtbx/space_group_type.h"
 #include "cctbx/miller/sym_equiv.h"
 #include "cctbx/sgtbx/brick.h"
+#include "cctbx/uctbx.h"
 
 #include "ObjCryst/ObjCryst/CIF.h"
 #include "ObjCryst/ObjCryst/Crystal.h"
@@ -124,20 +125,28 @@ void CIFData::ExtractSpacegroup(const bool verbose)
          if(verbose) cout<<"Found spacegroup Hall Hermann-Mauguin (with OBSOLETE CIF #1.0 TAG):"<<mSpacegroupHermannMauguin<<endl;
       }
    }
-   // Try to extract symmetry_as_xyz
-   for(map<set<ci_string>,map<ci_string,vector<string> > >::const_iterator loop=mvLoop.begin();
-       loop!=mvLoop.end();++loop)
+   // Try to extract the list of symmetry operators, using the current (CIF 1.1 core,
+   // _space_group_symop_operation_xyz), DDLm (_space_group_symop.operation_xyz) or
+   // obsolete CIF 1.0 (_symmetry_equiv_pos_as_xyz) tags
+   static const char* symop_tags[3]={"_space_group_symop_operation_xyz",
+                                     "_space_group_symop.operation_xyz",
+                                     "_symmetry_equiv_pos_as_xyz"};
+   for(unsigned int itag=0;itag<3;++itag)
    {
-      if(mvSymmetry_equiv_pos_as_xyz.size()>0) break;// only extract ONE list of symmetry strings
-      map<ci_string,vector<string> >::const_iterator pos;
-      pos=loop->second.find("_symmetry_equiv_pos_as_xyz");
-      if(pos!=loop->second.end())
+      for(map<set<ci_string>,map<ci_string,vector<string> > >::const_iterator loop=mvLoop.begin();
+          loop!=mvLoop.end();++loop)
       {
-         if(verbose) cout<<"Found list of _symmetry_equiv_pos_as_xyz:"<<endl;
-         for(unsigned int i=0;i<pos->second.size();++i)
+         if(mvSymmetry_equiv_pos_as_xyz.size()>0) break;// only extract ONE list of symmetry strings
+         map<ci_string,vector<string> >::const_iterator pos;
+         pos=loop->second.find(symop_tags[itag]);
+         if(pos!=loop->second.end())
          {
-            if(verbose) cout<<"   "<<pos->second[i]<<endl;
-            mvSymmetry_equiv_pos_as_xyz.insert(pos->second[i]);
+            if(verbose) cout<<"Found list of "<<symop_tags[itag]<<":"<<endl;
+            for(unsigned int i=0;i<pos->second.size();++i)
+            {
+               if(verbose) cout<<"   "<<pos->second[i]<<endl;
+               mvSymmetry_equiv_pos_as_xyz.insert(pos->second[i]);
+            }
          }
       }
    }
@@ -1042,7 +1051,8 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsX
             cctbxspg.match_tabulated_settings().extension();
             cctbxspg.match_tabulated_settings().hermann_mauguin();
             cctbxspg.type().universal_hermann_mauguin_symbol();
-            cctbx::sgtbx::brick b(cctbxspg.type());
+            // brick (used for the asymmetric unit) is only available for tabulated settings
+            if(cctbxspg.match_tabulated_settings().number()!=0) cctbx::sgtbx::brick b(cctbxspg.type());
             spg=pos->second.mSpacegroupSymbolHall;
          }
          catch(exception)
@@ -1063,7 +1073,8 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsX
             cctbxspg.type().universal_hermann_mauguin_symbol();
             cctbxspg.match_tabulated_settings().extension();
             cctbxspg.match_tabulated_settings().hermann_mauguin();
-            cctbx::sgtbx::brick b(cctbxspg.type());
+            // brick (used for the asymmetric unit) is only available for tabulated settings
+            if(cctbxspg.match_tabulated_settings().number()!=0) cctbx::sgtbx::brick b(cctbxspg.type());
             spg=pos->second.mSpacegroupHermannMauguin;
          }
          catch(exception)
@@ -1085,7 +1096,8 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsX
             cctbxspg.type().universal_hermann_mauguin_symbol();
             cctbxspg.match_tabulated_settings().extension();
             cctbxspg.match_tabulated_settings().hermann_mauguin();
-            cctbx::sgtbx::brick b(cctbxspg.type());
+            // brick (used for the asymmetric unit) is only available for tabulated settings
+            if(cctbxspg.match_tabulated_settings().number()!=0) cctbx::sgtbx::brick b(cctbxspg.type());
             spg=pos->second.mSpacegroupNumberIT;
          }
          catch(exception)
@@ -1107,9 +1119,9 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsX
             pCryst->Init(pos->second.mvLatticePar[0],pos->second.mvLatticePar[1],pos->second.mvLatticePar[2],
                          pos->second.mvLatticePar[3],pos->second.mvLatticePar[4],pos->second.mvLatticePar[5],spg, "");
          crystal_found = true;
-         if(  (pos->second.mSpacegroupSymbolHall=="")
+         const bool useHall=(pos->second.mSpacegroupSymbolHall!="")&&(spg==pos->second.mSpacegroupSymbolHall);
+         if(  (!useHall)
             &&(pos->second.mvSymmetry_equiv_pos_as_xyz.size()>0)
-            &&(pos->second.mSpacegroupHermannMauguin!="")
             &&checkSymAsXYZ)
          {// Could not use a Hall symbol, but we have a list of symmetry_equiv_pos_as_xyz,
           // so check we have used the best possible origin
@@ -1188,6 +1200,47 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsX
             }
             if(verbose) cout<<endl<<"Finally using spacegroup name:"<<bestsymbol<<endl;
             pCryst->ChangeSpaceGroup(bestsymbol);
+
+            // If no tabulated setting reproduces exactly the symmetry operators listed
+            // in the CIF (e.g. a non-standard origin only given by the operators),
+            // build the space group directly from the operators.
+            try
+            {
+               cctbx::sgtbx::space_group cifspg;
+               set<string> vSymCIF;// Unique operators, with translations modulo 1
+               for(set<string>::const_iterator posSymCIF=pos->second.mvSymmetry_equiv_pos_as_xyz.begin();
+                  posSymCIF!=pos->second.mvSymmetry_equiv_pos_as_xyz.end();++posSymCIF)
+               {
+                  const cctbx::sgtbx::rt_mx mx(*posSymCIF);
+                  vSymCIF.insert(mx.mod_positive().as_xyz());
+                  cifspg.expand_smx(mx);
+               }
+               if(!(cifspg==pCryst->GetSpaceGroup().GetCCTbxSpg()))
+               {
+                  const cctbx::uctbx::unit_cell uc(scitbx::af::double6(
+                        pos->second.mvLatticePar[0],pos->second.mvLatticePar[1],pos->second.mvLatticePar[2],
+                        pos->second.mvLatticePar[3]*RAD2DEG,pos->second.mvLatticePar[4]*RAD2DEG,
+                        pos->second.mvLatticePar[5]*RAD2DEG));
+                  if(cifspg.order_z()!=vSymCIF.size())
+                     (*fpObjCrystInformUser)((boost::format("CIF: the %d symmetry operators do not form a group (order %d), ignoring them")
+                                              % vSymCIF.size() % cifspg.order_z()).str());
+                  else if(!cifspg.is_compatible_unit_cell(uc))
+                     (*fpObjCrystInformUser)("CIF: the symmetry operators are not compatible with the unit cell, ignoring them");
+                  else
+                  {
+                     const string hall=cifspg.type().hall_symbol();
+                     if(verbose) cout<<"Symmetry operators do not match "<<bestsymbol
+                                     <<", using the space group built from the operators, Hall symbol:"<<hall<<endl;
+                     pCryst->ChangeSpaceGroup(hall);
+                     (*fpObjCrystInformUser)("CIF: space group built from the symmetry operators: "
+                                             +pCryst->GetSpaceGroup().GetName());
+                  }
+               }
+            }
+            catch(std::exception &ex)
+            {
+               (*fpObjCrystInformUser)(string("CIF: could not interpret the symmetry operators: ")+ex.what());
+            }
          }
          // Try to set name from CIF. If that fails, the computed formula will be used at the end
          if(pos->second.mName!="") pCryst->SetName(pos->second.mName);

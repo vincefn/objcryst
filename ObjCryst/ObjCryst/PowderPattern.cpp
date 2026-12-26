@@ -5091,8 +5091,8 @@ void PowderPattern::FitScaleFactorForR()const
             unsigned long l=0;
             for(int k=0;k<nbExclude;k++)
             {
-               min=(unsigned long)floor(this->X2Pixel(mExcludedRegionMinX(j)));
-               max=(unsigned long)ceil (this->X2Pixel(mExcludedRegionMaxX(j)));
+               min=(unsigned long)floor(this->X2Pixel(mExcludedRegionMinX(k)));
+               max=(unsigned long)ceil (this->X2Pixel(mExcludedRegionMaxX(k)));
                if(min>mNbPointUsed) break;
                if(max>mNbPointUsed)max=mNbPointUsed;
                //! min is the *beginning* of the excluded region
@@ -5412,8 +5412,8 @@ void PowderPattern::FitScaleFactorForRw()const
             unsigned long l=0;
             for(int k=0;k<nbExclude;k++)
             {
-               min=(unsigned long)floor(this->X2Pixel(mExcludedRegionMinX(j)));
-               max=(unsigned long)ceil (this->X2Pixel(mExcludedRegionMaxX(j)));
+               min=(unsigned long)floor(this->X2Pixel(mExcludedRegionMinX(k)));
+               max=(unsigned long)ceil (this->X2Pixel(mExcludedRegionMaxX(k)));
                if(min>mNbPointUsed) break;
                if(max>mNbPointUsed)max=mNbPointUsed;
                //! min is the *beginning* of the excluded region

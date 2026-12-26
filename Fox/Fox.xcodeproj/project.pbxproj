@@ -134,7 +134,6 @@
 		BF1DDE260D228E4100A3939D /* Fox.icns in Resources */ = {isa = PBXBuildFile; fileRef = BF26F598089306500008175B /* Fox.icns */; };
 		BF1DE1110D228E5D00A3939D /* libcctbx.a in Frameworks */ = {isa = PBXBuildFile; fileRef = BFFCCBE50890309900044EBA /* libcctbx.a */; };
 		BF1DE1120D228E5D00A3939D /* libnewmat.a in Frameworks */ = {isa = PBXBuildFile; fileRef = BFFCCB5D089028E500044EBA /* libnewmat.a */; };
-		BF1DE1130D228E6100A3939D /* AGL.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF3611180BD6E30F000C0EE9 /* AGL.framework */; };
 		BF1DE1140D228E6100A3939D /* Carbon.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF36111A0BD6E326000C0EE9 /* Carbon.framework */; };
 		BF1DE1150D228E6100A3939D /* System.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF3611220BD6E38F000C0EE9 /* System.framework */; };
 		BF1DE1160D228E6100A3939D /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF3611240BD6E3A6000C0EE9 /* IOKit.framework */; };
@@ -348,7 +347,6 @@
 		BF1DDDEB0D228DCF00A3939D /* FoxCocoa-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "FoxCocoa-Info.plist"; sourceTree = "<group>"; };
 		BF1DE1230D228EA500A3939D /* libfftw3f.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libfftw3f.a; path = "../static-libs/lib/libfftw3f.a"; sourceTree = SOURCE_ROOT; };
 		BF26F598089306500008175B /* Fox.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; name = Fox.icns; path = src/Fox.icns; sourceTree = "<group>"; };
-		BF3611180BD6E30F000C0EE9 /* AGL.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AGL.framework; path = ../../../../../System/Library/Frameworks/AGL.framework; sourceTree = SOURCE_ROOT; };
 		BF36111A0BD6E326000C0EE9 /* Carbon.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Carbon.framework; path = ../../../../../System/Library/Frameworks/Carbon.framework; sourceTree = SOURCE_ROOT; };
 		BF3611220BD6E38F000C0EE9 /* System.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = System.framework; path = ../../../../../System/Library/Frameworks/System.framework; sourceTree = SOURCE_ROOT; };
 		BF3611240BD6E3A6000C0EE9 /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = ../../../../../System/Library/Frameworks/IOKit.framework; sourceTree = SOURCE_ROOT; };
@@ -1950,7 +1948,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BF1DE1130D228E6100A3939D /* AGL.framework in Frameworks */,
 				BF5EBF13283F8CB2000D09FE /* QuartzCore.framework in Frameworks */,
 				BF1DE1140D228E6100A3939D /* Carbon.framework in Frameworks */,
 				BFE729E6243A6A7300BABE40 /* libwxjpeg-3.2.a in Frameworks */,
@@ -2307,7 +2304,6 @@
 				BF3611240BD6E3A6000C0EE9 /* IOKit.framework */,
 				BF3611220BD6E38F000C0EE9 /* System.framework */,
 				BF36111A0BD6E326000C0EE9 /* Carbon.framework */,
-				BF3611180BD6E30F000C0EE9 /* AGL.framework */,
 				BF3EAF910896291100E02367 /* ObjCryst */,
 				BF347947091506B7006E569C /* CrystVector */,
 				BF3479340915057C006E569C /* RefinableObj */,
