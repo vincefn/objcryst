@@ -1,6 +1,6 @@
 /*
  * Adapted from nanobind's intrusive/counter.inl
- * (Copyright (c) 2023 Wenzel Jakob, BSD license in IntrusiveRef.LICENSE).
+ * (Copyright (c) 2023 Wenzel Jakob, see IntrusiveRef.LICENSE).
  */
 #include "ObjCryst/RefinableObj/IntrusiveRef.h"
 #include <cstdio>
