@@ -163,6 +163,11 @@ void TestProxyCollisionFallback()
 class ParameterOwner : public ObjCryst::RefinableObj
 {
    public:
+      /// Use the second value for the parameter
+      void ChangeValueAddress()
+      {
+         this->GetPar(0L).Init("changed",&mValue2,-10.,10.,ObjCryst::gpRefParTypeObjCryst);
+      }
       ParameterOwner()
       {
          using namespace ObjCryst;
@@ -170,9 +175,8 @@ class ParameterOwner : public ObjCryst::RefinableObj
          p.AssignClock(mValueClock);
          AddPar(p);
       }
-      ~ParameterOwner() override { InvalidateOwnedParValues(); }
    private:
-      REAL mValue=1.5;
+      REAL mValue=1.5,mValue2=2.5;
       ObjCryst::RefinableObjClock mValueClock;
 };
 
@@ -224,6 +228,20 @@ void TestBorrowedParameterLifetime()
       try{par->SetLimitsRelative(-1.,1.);}catch(const ObjCrystException&){++rejected;}
       Check(rejected==8,"Value-dependent operations on expired backing storage must reject safely");
    }
+}
+
+void TestParameterInitAfterAddPar()
+{
+   using namespace ObjCryst;
+   auto source=make_ref<ParameterOwner>();
+   ObjCryst::ref<RefinablePar> par(&source->GetPar(0L)), copy=make_ref<RefinablePar>(*par);
+   source->ChangeValueAddress();
+   CheckNearAbs(par->GetValue(),2.5,1e-6,"The parameter uses its new value");
+   CheckNearAbs(copy->GetValue(),1.5,1e-6,"The previous copy still uses the first value");
+   RefinableObj other;
+   other.AddPar(par.get());
+   source.reset();
+   Check(!par->GetPointer() && !copy->GetPointer(),"Both values expire with their object, not with the last list");
 }
 
 void TestIndependentlyOwnedParameter()
@@ -361,6 +379,23 @@ void TestRandomMoveWithoutBegin()
    obj->~RefinableObj();
 }
 
+void TestFindProxyByPointer()
+{
+   using namespace ObjCryst;
+   REAL x=0.1, y=0.2;
+   auto source=make_ref<RefinablePar>("x",&x,-1.,1.,gpRefParTypeObjCryst);
+   auto proxy=make_ref<RefinableParProxy>(*source,"proxy");
+   source->Init("y",&y,-1.,1.,gpRefParTypeObjCryst);
+   struct Holder: RefinableObj { using RefinableObj::FindPar; } holder;
+   holder.AddPar(proxy.get());
+   Check(proxy->GetPointer()==&y,"A proxy should follow its source");
+   Check(holder.FindPar(&y)==0,"A proxy should be found with the current pointer of its source");
+   Check(holder.FindPar(&x)==-1,"A proxy should not be found with a previous pointer of its source");
+   Check(holder.FindPar((const REAL*)nullptr)==-1,"A null pointer should not be found");
+   holder.GetPar(&y).SetValue(0.3);
+   CheckNearAbs(y,0.3,1e-6,"Value changed through the proxy");
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -379,10 +414,12 @@ int main(int argc, char* argv[])
    else if(testName == "proxy-deep-hierarchy") TestProxyDeepHierarchy();
    else if(testName == "proxy-collision-fallback") TestProxyCollisionFallback();
    else if(testName == "borrowed-parameter-lifetime") TestBorrowedParameterLifetime();
+   else if(testName == "parameter-init-after-addpar") TestParameterInitAfterAddPar();
    else if(testName == "owned-parameter-lifetime") TestIndependentlyOwnedParameter();
    else if(testName == "lsq-deriv-at-limit") TestLSQDerivAtLimit();
    else if(testName == "restraint-lifetime") TestRestraintLifetime();
    else if(testName == "random-move-without-begin") TestRandomMoveWithoutBegin();
+   else if(testName == "find-proxy-by-pointer") TestFindProxyByPointer();
    else
    {
       std::cerr << "Unknown test case: " << testName << std::endl;

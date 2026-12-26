@@ -35,6 +35,8 @@ run_test "unit::scattering-power-atom" "$SCRIPT_DIR/api_crystal" "scattering-pow
 run_test "unit::crystal-atom" "$SCRIPT_DIR/api_crystal" "crystal-atom"
 run_test "unit::crystal-scatterer-management" "$SCRIPT_DIR/api_crystal" "crystal-scatterer-management"
 run_test "unit::unitcell-geometry" "$SCRIPT_DIR/api_crystal" "unitcell-geometry"
+run_test "unit::owning-registry" "$SCRIPT_DIR/api_crystal" "owning-registry"
+run_test "unit::weak-ref" "$SCRIPT_DIR/api_crystal" "weak-ref"
 run_test "unit::crystal-retained-scatterer" "$SCRIPT_DIR/api_crystal" "crystal-retained-scatterer"
 run_test "unit::crystal-connectatoms-retained" "$SCRIPT_DIR/api_crystal" "crystal-connectatoms-retained"
 run_test "unit::scatteringpoweratom-unknown-symbol" "$SCRIPT_DIR/api_crystal" "scatteringpoweratom-unknown-symbol"
@@ -51,6 +53,8 @@ run_test "unit::molecule-retained-children" "$SCRIPT_DIR/api_molecule" "molecule
 run_test "unit::molecule-parent-expiry" "$SCRIPT_DIR/api_molecule" "molecule-parent-expiry"
 run_test "unit::molecule-retained-power" "$SCRIPT_DIR/api_molecule" "molecule-retained-power"
 run_test "unit::molecule-reload-retained" "$SCRIPT_DIR/api_molecule" "molecule-reload-retained"
+run_test "unit::molecule-moves-setup-once" "$SCRIPT_DIR/api_molecule" "molecule-moves-setup-once"
+run_test "unit::molecule-moves-after-change" "$SCRIPT_DIR/api_molecule" "molecule-moves-after-change"
 
 # --- api_scattering ---
 run_test "unit::singlecrystal-heap-radiation" "$SCRIPT_DIR/api_scattering" "singlecrystal-heap-radiation"
@@ -95,10 +99,12 @@ run_test "unit::refinableobj-proxy-delegation" "$SCRIPT_DIR/api_refinableobj" "p
 run_test "unit::refinableobj-proxy-deep-hierarchy" "$SCRIPT_DIR/api_refinableobj" "proxy-deep-hierarchy"
 run_test "unit::refinableobj-proxy-collision-fallback" "$SCRIPT_DIR/api_refinableobj" "proxy-collision-fallback"
 run_test "unit::borrowed-parameter-lifetime" "$SCRIPT_DIR/api_refinableobj" "borrowed-parameter-lifetime"
+run_test "unit::parameter-init-after-addpar" "$SCRIPT_DIR/api_refinableobj" "parameter-init-after-addpar"
 run_test "unit::owned-parameter-lifetime" "$SCRIPT_DIR/api_refinableobj" "owned-parameter-lifetime"
 run_test "unit::refinableobj-lsq-deriv-at-limit" "$SCRIPT_DIR/api_refinableobj" "lsq-deriv-at-limit"
 run_test "unit::restraint-lifetime" "$SCRIPT_DIR/api_refinableobj" "restraint-lifetime"
 run_test "unit::random-move-without-begin" "$SCRIPT_DIR/api_refinableobj" "random-move-without-begin"
+run_test "unit::find-proxy-by-pointer" "$SCRIPT_DIR/api_refinableobj" "find-proxy-by-pointer"
 
 # --- api_optimization ---
 run_test "unit::heap-backed-compiled-lists" "$SCRIPT_DIR/api_optimization" "heap-backed-compiled-lists"

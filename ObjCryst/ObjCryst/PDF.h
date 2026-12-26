@@ -121,7 +121,6 @@ class PDFCrystal:public PDFPhase
    public:
       /// Constructor. The crystal is kept alive, and must be created with make_ref<>()
       PDFCrystal(const PDF &pdf, const Crystal &cryst);
-      ~PDFCrystal() override { InvalidateOwnedParValues(); }
    private:
       /// Initialize all parameters
       void Init(const PDF &pdf, const Crystal &cryst);
