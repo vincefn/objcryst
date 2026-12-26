@@ -111,7 +111,7 @@ assert(phase->HasParentPowderPattern());
 | `Crystal::RemoveScatterer(s, del)`, `RemoveScatteringPower(p, del)` | one argument; hold a `ref` to keep the object |
 | `Molecule::RemoveAtom(a, del)`, same for bonds and angles | `RemoveAtom(a)`; the second argument is now `updateDisplay` |
 | `Molecule::RemoveRigidGroup(g, updateDisplay, del)` | `RemoveRigidGroup(g, updateDisplay)` |
-| `Crystal::SetDeleteSubObjInDestructor(b)` | `SetReuseScatteringPowers(!b)`, for the only effect which is left: `XMLInput()` keeps equivalent scattering powers |
+| `Crystal::SetDeleteSubObjInDestructor(b)` | nothing, remove the call. `XMLInput()` always replaces the scattering powers: get them again after reloading a crystal |
 | `Molecule::SetDeleteSubObjInDestructor()`, `RefinableObj::SetDeleteRefParInDestructor()` | nothing, remove the call |
 | `ObjRegistry::DeleteAll()` | release the owners; a registry owns nothing |
 | `ReleaseObj()`, `SetReleaseObjHook()` and the `...ReleaseHook` types | `ref` |
