@@ -235,6 +235,29 @@ void TestPowderPatternDiffraction()
    Check(p.GetPowderPatternCalc().max() > 0, "PowderPattern diffraction calc is empty");
 }
 
+void TestPowderPatternScaleFactorIntegrated()
+{
+   // A new scale factor must be used by the integrated pattern, even if the full pattern was
+   // calculated in between
+   using namespace ObjCryst;
+   Crystal c = MakePbso4Crystal();
+   auto p = make_ref<PowderPattern>();
+   p->SetRadiationType(RAD_XRAY);
+   p->SetWavelength("CuA1");
+   p->SetPowderPatternPar(10 * DEG2RAD, 0.02 * DEG2RAD, 4000);
+   auto* phase = new PowderPatternDiffraction;
+   phase->SetCrystal(c);
+   phase->SetReflectionProfilePar(PROFILE_PSEUDO_VOIGT, .03 * DEG2RAD * DEG2RAD, 0, 0, 0.3, 0);
+   p->AddPowderPatternComponent(*phase);
+   p->Prepare();
+   p->SetPowderPatternObs(p->GetPowderPatternCalc());
+   const REAL sum=p->GetLSQCalc(1).sum();
+   Check(sum>0, "The integrated pattern is not empty");
+   p->SetScaleFactor(0, 3.);
+   p->GetPowderPatternCalc();
+   CheckNearAbs(p->GetLSQCalc(1).sum()/sum, 3., 1e-3, "The integrated pattern uses the new scale factor");
+}
+
 void TestPowderPatternScaleFactorLifetime()
 {
    using namespace ObjCryst;
@@ -1288,6 +1311,7 @@ int main(int argc, char* argv[])
    else if(testName == "powderpattern-background-hist-xml") TestPowderPatternBackgroundHistXML();
    else if(testName == "powderpattern-obs-initialized") TestPowderPatternObsInitialized();
    else if(testName == "powderpattern-diffraction") TestPowderPatternDiffraction();
+   else if(testName == "powderpattern-scale-factor-integrated") TestPowderPatternScaleFactorIntegrated();
    else if(testName == "powderpattern-scale-factor-lifetime") TestPowderPatternScaleFactorLifetime();
    else if(testName == "powderpattern-fit-scale-begin-optimization") TestPowderPatternFitScaleBeginOptimization();
    else if(testName == "powderpattern-diffraction-mur") TestPowderPatternDiffractionMuRAbsorption();
