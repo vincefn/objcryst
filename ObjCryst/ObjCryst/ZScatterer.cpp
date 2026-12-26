@@ -73,7 +73,7 @@ ZAtom::ZAtom(ZScatterer &scatt,const ScatteringPower *pow,
 mpScattPow(pow),
 mAtomBond(atomBond),mAtomAngle(atomAngle),mAtomDihed(atomDihedral),
 mBondLength(bondLength),mAngle(bondAngle),mDihed(dihedralAngle),
-mOccupancy(popu),mName(name),mpScatt(&scatt),mParentLifetime(scatt.mAtomParentLifetime)
+mOccupancy(popu),mName(name),mZScatterer(scatt.GetWeakRef())
 #ifdef __WX__CRYST__
 ,mpWXCrystObj(nullptr)
 #endif
@@ -93,7 +93,7 @@ const string& ZAtom::GetName()const {return mName;}
 
 bool ZAtom::HasZScatterer() const noexcept
 {
-   return mpScatt && !mParentLifetime.expired();
+   return bool(mZScatterer);
 }
 ZScatterer& ZAtom::GetZScatterer()
 {
@@ -101,12 +101,13 @@ ZScatterer& ZAtom::GetZScatterer()
 }
 const ZScatterer& ZAtom::GetZScatterer() const
 {
-   if(!HasZScatterer()) throw ObjCrystException("ZAtom has no live ZScatterer context");
-   return *mpScatt;
+   const ZScatterer *pScatt=mZScatterer.get();
+   if(pScatt==nullptr) throw ObjCrystException("ZAtom has no live ZScatterer context");
+   return *pScatt;
 }
 void ZAtom::ClickParentClock()
 {
-   if(HasZScatterer()) mpScatt->GetClockScatterer().Click();
+   if(ZScatterer *pScatt=mZScatterer.get()) pScatt->GetClockScatterer().Click();
 }
 
 void ZAtom::SetName(const string& name) {mName=name;}
@@ -237,8 +238,7 @@ mPhi(0),mChi(0),mPsi(0),
 mZAtomRegistry("List of ZAtoms"),
 mCenterAtomIndex(0),
 mPhiChiPsiMatrix(3,3),
-mUseGlobalScattPow(false),mpGlobalScattPow(nullptr),
-mpZMoveMinimizer(0)
+mUseGlobalScattPow(false),mpGlobalScattPow(nullptr)
 {
    VFN_DEBUG_MESSAGE("ZScatterer::ZScatterer():("<<mName<<")",5)
    mName=name;
@@ -257,10 +257,10 @@ ZScatterer::ZScatterer(const ZScatterer &old):
 Scatterer(old),m3DDisplayIndex(old.m3DDisplayIndex),
 mNbAtom(0),mNbDummyAtom(0),
 mPhi(old.mPhi),mChi(old.mChi),mPsi(old.mPsi),
+mZAtomRegistry("List of ZAtoms"),
 mCenterAtomIndex(old.mCenterAtomIndex),
 mPhiChiPsiMatrix(old.mPhiChiPsiMatrix),
-mUseGlobalScattPow(false),mpGlobalScattPow(nullptr),
-mpZMoveMinimizer(0)
+mUseGlobalScattPow(false),mpGlobalScattPow(nullptr)
 {
    VFN_DEBUG_ENTRY("ZScatterer::ZScatterer(&old):("<<mName<<")",10)
 
@@ -316,14 +316,15 @@ mpZMoveMinimizer(0)
 
 ZScatterer::~ZScatterer()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ZScatterer::~ZScatterer():("<<mName<<")",5)
-   // Expire backlinks before releasing structural ownership.
-   mAtomParentLifetime.reset();
-   mZAtomRegistry.DeRegisterAll();
-   mOwnedZAtoms.clear();
+   mpZMoveMinimizer.reset();
+   // The atoms can no longer access this object.
+   mWeakRefSource.Expire();
+   mZAtomRegistry.Clear();
    mpGlobalScattPow.reset();
 }
+
+weak_ref<ZScatterer> ZScatterer::GetWeakRef() {return weak_ref<ZScatterer>(*this,mWeakRefSource);}
 
 ZScatterer* ZScatterer::CreateCopy() const
 {
@@ -404,8 +405,7 @@ You are using the Global ScatteringPower approximation !!");
    //:NOTE: we *must* add it in the registry after declaring the parameters,
    // since it triggers the creation of the WXZAtom, which requires the parameters...
    VFN_DEBUG_MESSAGE("ZScatterer::AddAtom():Registering...",2)
-   mOwnedZAtoms.push_back(zatom);
-   mZAtomRegistry.Register(*zatom);
+   mZAtomRegistry.Add(*zatom);
 
    // Add an entry for this atom in the list of all components. The actual values are
    // written in Update().No entry for a dummy atom
@@ -1169,8 +1169,7 @@ void ZScatterer::EndOptimization()
 {
    if(mOptimizationDepth==1)
    {
-      if(0!=mpZMoveMinimizer) delete mpZMoveMinimizer;
-      mpZMoveMinimizer=0;
+      mpZMoveMinimizer.reset();
    }
    this->RefinableObj::EndOptimization();
 }
@@ -1609,7 +1608,7 @@ void ZScatterer::GlobalOptRandomMove(const REAL mutationAmplitude,
       // Build mpZMoveMinimizer object
       if(0==mpZMoveMinimizer)
       {
-         mpZMoveMinimizer=new ZMoveMinimizer(*this);
+         mpZMoveMinimizer.reset(new ZMoveMinimizer(*this));
          // copy all parameters (and not reference them, we will change the fix status..
          // we could remove all popu parameters...
          for(int i=0; i<this->GetNbPar();i++) mpZMoveMinimizer->AddPar(this->GetPar(i));
@@ -2825,7 +2824,6 @@ GlobalScatteringPower::GlobalScatteringPower(const GlobalScatteringPower& old):m
 
 GlobalScatteringPower::~GlobalScatteringPower()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("GlobalScatteringPower::~GlobalScatteringPower():"<<mName,5)
    mpZScatterer.reset();
 }

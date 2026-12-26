@@ -158,8 +158,15 @@ class WXProfileFitting:public wxWindow
       void OnFit(wxCommandEvent &event);
       void OnExploreSpacegroups(wxCommandEvent &event);
    private:
-      PowderPattern *mpPattern;
-      PowderPatternDiffraction *mpDiff;
+      /// Use the phase selected in the list, if any. Returns false, with a message, if it was removed.
+      bool SelectPhase();
+      ref<PowderPattern> mpPattern;
+      /// Phase to fit, kept alive if it is removed while this window is open
+      ref<PowderPatternDiffraction> mpDiff;
+      /// Phases listed in mpList
+      vector<ref<PowderPatternDiffraction> > mvListedDiff;
+      /// Phases which were fitted: they leave the extraction mode when this window is closed
+      vector<ref<PowderPatternDiffraction> > mvFittedDiff;
       wxCheckListBox *mpFitCheckList;
       wxTextCtrl *mpLog;
       wxListBox *mpList;
@@ -2081,7 +2088,9 @@ class WXCellExplorer:public wxWindow
    private:
       WXPowderPatternGraph *mpGraph;
       PeakList *mpPeakList;
-      CellExplorer *mpCellExplorer;
+      /// Peaks used for the quick indexing. mpCellExplorer borrows this list, or *mpPeakList
+      PeakList mQuickPeakList;
+      std::unique_ptr<CellExplorer> mpCellExplorer;
       wxRadioBox *mpAlgorithm;
       wxRadioBox *mpBravais;
       wxListBox *mpCell;
@@ -2131,7 +2140,7 @@ END_EVENT_TABLE()
 //:TODO: make systematic Le Bail + profile fitting of all solutions, and allow to sort by GoF
 
 WXCellExplorer::WXCellExplorer(wxWindow *parent, PeakList &peaklist, WXPowderPatternGraph *graph):
-wxWindow(parent,-1),mpGraph(graph),mpPeakList(&peaklist),mpCellExplorer(0)
+wxWindow(parent,-1),mpGraph(graph),mpPeakList(&peaklist)
 {
    wxBoxSizer *pSizer1=new wxBoxSizer(wxHORIZONTAL);
    this->SetSizer(pSizer1);
@@ -2365,8 +2374,9 @@ void WXCellExplorer::OnIndex(wxCommandEvent &event)
          pos->isSpurious=false;
 
       // Use at most 30 reflections for indexing
-      PeakList peaklist=*mpPeakList;
-      if(peaklist.GetPeakList().size()>20) peaklist.GetPeakList().resize(20);
+      mpCellExplorer.reset();
+      mQuickPeakList=*mpPeakList;
+      if(mQuickPeakList.GetPeakList().size()>20) mQuickPeakList.GetPeakList().resize(20);
 
       // Estimate volume from number of peaks at a given dmin
       // See J. Appl. Cryst. 20 (1987), 161
@@ -2377,7 +2387,7 @@ void WXCellExplorer::OnIndex(wxCommandEvent &event)
       mpLog->AppendText(wxString::Format(_T("Predicting volumes from %2u peaks between d=%6.3f and d=%6.3f\n"),nb,1/dmax,1/dmin));
       mpLog->AppendText(wxString::Format(_T("Starting indexing using %2u peaks\n"),nb));
 
-      mpCellExplorer = new CellExplorer(peaklist,CUBIC,0);
+      mpCellExplorer.reset(new CellExplorer(mQuickPeakList,CUBIC,0));
       mpCellExplorer->SetLengthMinMax(3,25);
       mpCellExplorer->SetAngleMinMax(90*DEG2RAD,140*DEG2RAD);
       mpCellExplorer->SetD2Error(0);
@@ -2590,7 +2600,7 @@ void WXCellExplorer::OnIndex(wxCommandEvent &event)
       // Use at most 30 reflections for indexing
       if(mpPeakList->GetPeakList().size()>nbPeak) mpPeakList->GetPeakList().resize(nbPeak);
 
-      mpCellExplorer = new CellExplorer(*mpPeakList,(CrystalSystem)(mpBravais->GetSelection()),0);
+      mpCellExplorer.reset(new CellExplorer(*mpPeakList,(CrystalSystem)(mpBravais->GetSelection()),0));
 
       mpCellExplorer->SetLengthMinMax((float)lmin,(float)lmax);
       mpCellExplorer->SetAngleMinMax((float)amin*DEG2RAD,(float)amax*DEG2RAD);
@@ -4313,6 +4323,7 @@ wxWindow(parent,-1),mpPattern(pPattern),mpDiff(pDiff),mLSQ("Profile Fitting obje
                                                    pDiff->GetCrystal().GetLatticePar(0),
                                                    pDiff->GetCrystal().GetLatticePar(1),
                                                    pDiff->GetCrystal().GetLatticePar(2)));
+                     mvListedDiff.push_back(ref<PowderPatternDiffraction>(pDiff));
                      //cout<<"WXProfileFitting::WXProfileFitting():"<<choices[choices.Count()-1]<<","<<pDiff<<endl;
                   }
                }
@@ -4326,12 +4337,8 @@ wxWindow(parent,-1),mpPattern(pPattern),mpDiff(pDiff),mLSQ("Profile Fitting obje
             this->GetParent()->Destroy();
             return;
          }
-         if(choices.GetCount()==1)
-         {
-            cout<<"WXProfileFitting::WXProfileFitting():"<<choices[0]<<","<<pDiff<<endl;
-            mpDiff=pDiff;
-         }
-         else
+         mpDiff=mvListedDiff.front();
+         if(choices.GetCount()>1)
          {
             wxStaticText *pLabel=new wxStaticText(pQuick,-1,_T("Crystalline Phase to Fit:"));
             pSizer->Add(pLabel,0,wxALIGN_CENTER);
@@ -4342,30 +4349,6 @@ wxWindow(parent,-1),mpPattern(pPattern),mpDiff(pDiff),mLSQ("Profile Fitting obje
          }
       }
 
-      if(mpList!=0)
-      {
-         wxArrayInt selections;
-         mpList->GetSelections(selections);
-         const int choice=selections[0];
-         int ct=0;
-         unsigned int nb=mpPattern->GetNbPowderPatternComponent();
-         for(unsigned int i=0;i<nb;++i)
-           if(mpPattern->GetPowderPatternComponent(i).GetClassName()==string("PowderPatternDiffraction"))
-           {
-              pDiff=dynamic_cast<PowderPatternDiffraction*>(&(mpPattern->GetPowderPatternComponent(i)));
-              cout<<"WXProfileFitting::WXProfileFitting():"<<pDiff<<":"<<mpPattern->GetPowderPatternComponent(i).GetName()<<endl;
-              if(pDiff!=0)
-              {
-                 if(ct==choice)
-                 {
-                    mpDiff=pDiff;
-                    cout<<"Chosen:"<<mpPattern->GetPowderPatternComponent(i).GetName()<<endl;
-                    break;
-                 }
-                 cout<<"Not chosen:"<<mpPattern->GetPowderPatternComponent(i).GetName()<<endl;
-              }
-           }
-      }
       wxArrayString fitChoices;
       if(mpDiff->GetProfile().GetClassName()=="ReflectionProfileDoubleExponentialPseudoVoigt")
       {
@@ -4414,7 +4397,7 @@ wxWindow(parent,-1),mpPattern(pPattern),mpDiff(pDiff),mLSQ("Profile Fitting obje
 
    // Manual interface
       // prepare LSQ object
-         mLSQ.SetRefinedObj(pDiff->GetParentPowderPattern(),0,true,true);
+         mLSQ.SetRefinedObj(*mpPattern,0,true,true);
          mLSQ.PrepareRefParList(true);
          //mLSQ.SetParIsUsed(gpRefParTypeObjCryst,false);
          //mLSQ.SetParIsUsed(gpRefParTypeScattDataScale,true);
@@ -4488,80 +4471,42 @@ wxWindow(parent,-1),mpPattern(pPattern),mpDiff(pDiff),mLSQ("Profile Fitting obje
 
 WXProfileFitting::~WXProfileFitting()
 {
-   if(mpDiff!=0) mpDiff->SetExtractionMode(false);
-   else
-   {
-      unsigned int nb=mpPattern->GetNbPowderPatternComponent();
-      for(unsigned int i=0;i<nb;++i)
-         if(mpPattern->GetPowderPatternComponent(i).GetClassName()==string("PowderPatternDiffraction"))
-         {
-            PowderPatternDiffraction *pDiff=dynamic_cast<PowderPatternDiffraction*>(&(mpPattern->GetPowderPatternComponent(i)));
-            if(pDiff!=0) pDiff->SetExtractionMode(false);
-         }
-   }
+   if(mpDiff) mvFittedDiff.push_back(mpDiff);
+   for(auto &diff:mvFittedDiff)
+      if(diff->HasParentPowderPattern()) diff->SetExtractionMode(false);
    mpPattern->UpdateDisplay();
+}
+
+bool WXProfileFitting::SelectPhase()
+{
+   if(mpList!=0)
+   {
+      const int choice=mpList->GetSelection();
+      if((choice>=0)&&(choice<(int)mvListedDiff.size())) mpDiff=mvListedDiff[choice];
+   }
+   if(mpDiff && mpDiff->HasParentPowderPattern() && (&(mpDiff->GetParentPowderPattern())==mpPattern.get()))
+   {
+      mvFittedDiff.push_back(mpDiff);
+      return true;
+   }
+   wxMessageDialog removed(this,_T("This crystalline phase has been removed from the powder pattern.\n")
+                                _T("Please close this window, and open it again."),
+                           _T("No crystalline phase"),wxOK|wxICON_EXCLAMATION);
+   removed.ShowModal();
+   return false;
 }
 
 void WXProfileFitting::OnFit(wxCommandEvent &event)
 {
    WXCrystValidateAllUserInput();
+   if(!this->SelectPhase()) return;
    // Map of crystalline phases to be fitted (or not)
    map<PowderPatternDiffraction *,bool> vpDiff;
-   // Multiple phases can be fitted - which one was chosen ?
-   if(mpList!=0)
+   for(unsigned int i=0;i<mpPattern->GetNbPowderPatternComponent();++i)
    {
-      wxArrayInt selections;
-      mpList->GetSelections(selections);
-      const int choice=selections[0];
-      int ct=0;
-      unsigned int nb=mpPattern->GetNbPowderPatternComponent();
-      for(unsigned int i=0;i<nb;++i)
-        if(mpPattern->GetPowderPatternComponent(i).GetClassName()==string("PowderPatternDiffraction"))
-        {
-           PowderPatternDiffraction *pDiff=dynamic_cast<PowderPatternDiffraction*>(&(mpPattern->GetPowderPatternComponent(i)));
-           cout<<"WXProfileFitting::WXProfileFitting():"<<pDiff<<":"<<mpPattern->GetPowderPatternComponent(i).GetName()<<endl;
-           if(pDiff!=0)
-           {
-              if(ct++==choice) vpDiff[pDiff]=true;
-              else vpDiff[pDiff]=false;
-           }
-        }
+      PowderPatternDiffraction *pDiff=dynamic_cast<PowderPatternDiffraction*>(&(mpPattern->GetPowderPatternComponent(i)));
+      if(pDiff!=0) vpDiff[pDiff]=(pDiff==mpDiff);
    }
-   else
-   {// A single phase may have been pre-selected, but others may be present
-      unsigned int nb=mpPattern->GetNbPowderPatternComponent();
-      for(unsigned int i=0;i<nb;++i)
-        if(mpPattern->GetPowderPatternComponent(i).GetClassName()==string("PowderPatternDiffraction"))
-        {
-           PowderPatternDiffraction *pDiff=dynamic_cast<PowderPatternDiffraction*>(&(mpPattern->GetPowderPatternComponent(i)));
-           cout<<"WXProfileFitting::WXProfileFitting():"<<pDiff<<":"<<mpPattern->GetPowderPatternComponent(i).GetName()<<endl;
-           if(pDiff!=0)
-           {
-              if(pDiff==mpDiff) vpDiff[pDiff]=true;
-              else vpDiff[pDiff]=false;
-           }
-        }
-   }
-   #if 0
-   if(mpDiff!=0) pDiff=mpDiff;
-   else
-   {
-      unsigned int nb=mpPattern->GetNbPowderPatternComponent();
-      unsigned int n=0;
-      const unsigned int n0=mpList->GetSelection();
-      for(unsigned int i=0;i<nb;++i)
-      {
-         if(mpPattern->GetPowderPatternComponent(i).GetClassName()==string("PowderPatternDiffraction"))
-         {
-            pDiff=dynamic_cast<PowderPatternDiffraction*>(&(mpPattern->GetPowderPatternComponent(i)));
-            if(pDiff!=0)
-            {
-               if(n++==n0) break;
-            }
-         }
-      }
-   }
-   #endif
    cout<<"Selected PowderPatternDiffraction:"<<mpDiff->GetName()<<","<<mpDiff->GetCrystal().GetName()<<endl;
 
    for(map<PowderPatternDiffraction *,bool>::iterator pos=vpDiff.begin();pos!=vpDiff.end();++pos)
@@ -4887,25 +4832,8 @@ void WXProfileFitting::OnExploreSpacegroups(wxCommandEvent &event)
 {
    WXCrystValidateAllUserInput();
    TAU_PROFILE("WXProfileFitting::OnExploreSpacegroups()","void (wxCommandEvent &)",TAU_DEFAULT);
-   PowderPatternDiffraction *pDiff=0;
-   if(mpDiff!=0) pDiff=mpDiff;
-   else
-   {
-      unsigned int nb=mpPattern->GetNbPowderPatternComponent();
-      unsigned int n=0;
-      const unsigned int n0=mpList->GetSelection();
-      for(unsigned int i=0;i<nb;++i)
-      {
-         if(mpPattern->GetPowderPatternComponent(i).GetClassName()==string("PowderPatternDiffraction"))
-         {
-            pDiff=dynamic_cast<PowderPatternDiffraction*>(&(mpPattern->GetPowderPatternComponent(i)));
-            if(pDiff!=0)
-            {
-               if(n++==n0) break;
-            }
-         }
-      }
-   }
+   if(!this->SelectPhase()) return;
+   PowderPatternDiffraction *pDiff=mpDiff.get();
    cout<<"Selected PowderPatternDiffraction:"<<pDiff->GetName()<<","<<pDiff->GetCrystal().GetName()<<endl;
 
    pDiff->SetExtractionMode(true,true);

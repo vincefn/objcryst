@@ -66,7 +66,7 @@ class PDF:public RefinableObj
       const CrystVector_REAL &GetPDFObs()const;
       /// Get the r coordinates (in Angstroem) for the PDF
       const CrystVector_REAL &GetPDFR()const;
-      /// Add PDF phase
+      /// Add a PDF phase, which is kept alive. It must be created with make_ref<>() for this PDF.
       void AddPDFPhase(PDFPhase &phase);
    private:
       /// Radiation type
@@ -78,7 +78,7 @@ class PDF:public RefinableObj
       /// The PDF itself,observed
       CrystVector_REAL mPDFObs;
       /// Contributions to the PDF, with their scale factor
-      std::list<std::pair<PDFPhase*,REAL> > mvPDFPhase;
+      std::list<std::pair<ref<PDFPhase>,REAL> > mvPDFPhase;
    #ifdef __WX__CRYST__
    public:
       virtual WXCrystObjBasic* WXCreate(wxWindow*);
@@ -102,7 +102,8 @@ class PDFPhase:public RefinableObj
    protected:
       /// Calculate the pdf
       virtual void CalcPDF()const=0;
-      /// Parent PDF
+      friend class PDF;
+      /// Parent PDF, null once it is deleted
       const PDF *mpPDF;
       /// The calculated PDF
       mutable CrystVector_REAL mPDFCalc;
@@ -118,16 +119,15 @@ class PDFPhase:public RefinableObj
 class PDFCrystal:public PDFPhase
 {
    public:
-      /// Constructor
+      /// Constructor. The crystal is kept alive, and must be created with make_ref<>()
       PDFCrystal(const PDF &pdf, const Crystal &cryst);
-      ~PDFCrystal() override { InvalidateOwnedParValues(); }
    private:
       /// Initialize all parameters
       void Init(const PDF &pdf, const Crystal &cryst);
       /// Calculate the pdf
       virtual void CalcPDF()const;
       /// The Crystal
-      const Crystal *mpCrystal;
+      ref<const Crystal> mpCrystal;
       // Parameters to describe the PDF
          /// Parameters affecting the width & intensity of peaks
          REAL mDelta1,mDelta2,mQbroad,mQdamp;

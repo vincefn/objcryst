@@ -32,7 +32,6 @@
 
 //#include <stdlib.h>
 #include <string>
-#include <memory>
 //#include <iomanip>
 //#include <cmath>
 //#include <typeinfo>
@@ -135,8 +134,13 @@ class Crystal:public UnitCell
       *
       */
       void AddScatterer(Scatterer *scatt);
-      /// Detach the scatterer and release our reference. The legacy del flag is ignored.
-      void RemoveScatterer(Scatterer *scatt, const bool del=true);
+      /** Remove a scatterer, which is deleted if nothing else uses it.
+      *
+      * If it still exists, it can be added again to this or another crystal. Until then
+      * Scatterer::GetCrystal() still gives this crystal, as long as it exists.
+      * \param scatt: the scatterer. Nothing is done if it is not in this crystal.
+      */
+      void RemoveScatterer(Scatterer *scatt);
 
       /// Number of scatterers in the crystal
       long GetNbScatterer()const;
@@ -173,8 +177,8 @@ class Crystal:public UnitCell
       /// Retain a heap-allocated ScatteringPower for this Crystal.
       void AddScatteringPower(ScatteringPower *scattPow);
       /// Release a registered ScatteringPower, rejecting removal while an attached
-      /// scatterer still uses it. The legacy del flag is ignored.
-      void RemoveScatteringPower(ScatteringPower *scattPow, const bool del=true);
+      /// scatterer still uses it. It survives if it is also owned elsewhere.
+      void RemoveScatteringPower(ScatteringPower *scattPow);
       /// Find a ScatteringPower from its name. Names must be unique in a given Crystal.
       ScatteringPower& GetScatteringPower(const string &name);
       /// Find a ScatteringPower from its name. Names must be unique in a given Crystal.
@@ -442,8 +446,7 @@ class Crystal:public UnitCell
       virtual void XMLOutput(ostream &os,int indent=0)const;
       /** \brief Input the crystal structure from a stream.
       *
-      * Old children are detached and our strong references released.
-      * The legacy reuse option preserves equivalent scattering powers when possible.
+      * The previous scatterers and scattering powers are removed, and replaced by new objects.
       */
       virtual void XMLInput(istream &is,const XMLCrystTag &tag);
       //virtual void XMLInputOld(istream &is,const IOCrystTag &tag);
@@ -482,9 +485,9 @@ class Crystal:public UnitCell
                 const REAL beta, const REAL gamma,const string &SpaceGroupId,
                 const string& name);
 
-      /// Legacy compatibility switch: false enables equivalent scattering-power
-      /// reuse on XML reload. Never controls object destruction; use ref<T>.
-      void SetDeleteSubObjInDestructor(const bool b);
+      /// Weak reference to this Crystal, which becomes null when it is deleted.
+      /// This is used by the scatterers, see Scatterer::SetCrystal().
+      weak_ref<Crystal> GetWeakRef();
       /** Convert as much as possible the crystal's atoms to molecule(s).
       *
       * \param min_relat_dist, max_relat_dist: this compares all interatomic distances with the sum of atomic covalent radii d_cov,
@@ -554,7 +557,7 @@ class Crystal:public UnitCell
       void CalcBondValenceSum()const;
 
       /// The registry of scatterers for this UnitCell
-      ObjRegistry<Scatterer> mScattererRegistry;
+      OwningObjRegistry<Scatterer> mScattererRegistry;
    private:
       explicit Crystal(detail::StagedRoot);
       Crystal(detail::StagedRoot, const REAL a, const REAL b, const REAL c, const REAL alpha,
@@ -567,11 +570,6 @@ class Crystal:public UnitCell
          CIF &cif, const bool verbose, const bool checkSymAsXYZ,
          const bool oneScatteringPowerPerElement, const bool connectAtoms,
          const std::vector<ref<RefinableObj>> &approvedRoots);
-      friend class Scatterer;
-      // A token for observing constructor-time context, not an owning Crystal reference.
-      std::shared_ptr<const int> mContextLifetime = std::make_shared<const int>(0);
-      std::map<Scatterer*, ref<Scatterer>> mOwnedScatterers;
-      std::map<ScatteringPower*, ref<ScatteringPower>> mOwnedScatteringPowers;
    protected:
 
       /// Anti-bump parameters map
@@ -633,7 +631,7 @@ class Crystal:public UnitCell
       RefObjOpt mUseDynPopCorr;
 
       /// The registry of ScatteringPower for this Crystal.
-      ObjRegistry<ScatteringPower> mScatteringPowerRegistry;
+      OwningObjRegistry<ScatteringPower> mScatteringPowerRegistry;
 
       //Clocks
       /// Last time the list of Scatterers was changed
@@ -669,8 +667,6 @@ class Crystal:public UnitCell
       /// List of calculated bond valences, as a map, the key being the index
       /// of the atom in Crystal::mScattCompList.
       mutable std::map<long, REAL> mvBondValenceCalc;
-      // Legacy XML scattering-power reuse policy (default false).
-      bool mReuseScatteringPowers;
 
    #ifdef __WX__CRYST__
    public:
