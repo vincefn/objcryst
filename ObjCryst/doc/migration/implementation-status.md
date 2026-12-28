@@ -80,7 +80,7 @@ The persistent workspace uses a shared Git repository with separate worktrees. L
 5. Cross-platform non-GUI CI passed through #143. Fox CI initially failed at molecule-editor const/copy callsites (workflow 51427527241), fixed by #129; #129–#143 pass all Fox/non-GUI CI jobs. Fox/wxCryst build and interactive event/thread/queued destruction testing, not just Fox-nogui; scientific regression and performance checks across the full integrated branch.
 6. C++ migration guide (#144) and Python compatibility report (vincefn/pyobjcryst#5) written. Final review remains.
 
-Strict ASan/UBSan checks here use `ASAN_OPTIONS=detect_leaks=0` (LSan unsupported in this sandbox); the final validation must include leak-capable infrastructure. Clean all affected Fox objects when switching build flags; mixed SSE/sanitized builds caused a false failure. Keep top-level make targets sequential because Fox-nogui must finish before the CLI regression.
+Strict ASan/UBSan checks here use `ASAN_OPTIONS=detect_leaks=0` (LSan unsupported in this sandbox); LeakSanitizer was run on Linux, [see below](#leaksanitizer-on-linux). Clean all affected Fox objects when switching build flags; mixed SSE/sanitized builds caused a false failure. Keep top-level make targets sequential because Fox-nogui must finish before the CLI regression.
 
 ## Scope clarification — Fox Undo
 
@@ -308,6 +308,21 @@ The last ones come from the OpenMP library (`__kmp_str_format`), and also appear
 - `tp_clear` is not needed: such a cycle always includes the `__dict__` of a Python object, which Python clears.
 - Not covered: an attribute of a part of the refined object (`crystal.lsq` for a refinement of its pattern), because the C++ references between the pattern, its phases and the crystal are not reported.
 
+## LeakSanitizer on Linux
+
+Ubuntu 24.04 x86-64, conda-forge GCC 16.2 and Python 3.12.16. Top of the stack: ObjCryst `1980e64` (#150), pyobjcryst `be3b4df` (vincefn/pyobjcryst#9). Before the tests, LeakSanitizer was checked to find a block leaked on purpose.
+
+| Tests | Ordinary | ASan, UBSan (`vptr` excluded) | LeakSanitizer |
+| --- | --- | --- | --- |
+| C++: 153 unit, 10 integration, 1 regression | pass | pass, no error | 0 leaks |
+| Fox-nogui, 6 examples | pass | pass, no error | 0 leaks |
+| pyobjcryst, 286 | pass | pass, no error | no leak with ObjCryst++ or pyobjcryst code in its call stack |
+
+- Python leaves 24000 to 25400 objects in each test process, nearly all strings. Their number does not follow the work done: 23949 for the 2 tests of the version, 23962 for 35 s of optimizations. The stacks of these strings stop inside Python, so a string leaked by the bindings would not be told apart.
+- With the leak detection, 8 pyobjcryst tests fail as expected: they check the exit code of a second Python, which LeakSanitizer changes because of these strings. They pass with ASan and UBSan alone.
+- GCC 16 and binutils 2.46 make a Python module which needs `GLIBC_ABI_GNU2_TLS`, not available in the glibc of Ubuntu 24.04. It was built with `-mtls-dialect=gnu -Wl,--no-gnu2-tls-tag`.
+- Not covered: the Fox GUI on Linux.
+
 ## Order of the merges
 
 After the validation, and not before the maintainer decides it:
@@ -345,9 +360,9 @@ The stack still adds undocumented functions and members in the PRs after #127. N
 ## Next checkpoint: 21, full validation
 
 - The submodule of pyobjcryst is at `1980e64` in vincefn/pyobjcryst#9. It must follow #150 during the review.
-- Linux: LeakSanitizer on the C++ tests and on Fox-nogui, then on the pyobjcryst tests.
+- Linux: [done](#leaksanitizer-on-linux), except the Fox GUI.
 - Windows and other Python versions for pyobjcryst.
-- Scientific results and speed compared with master.
+- Scientific results and speed: compared with master on macOS only.
 
 No worker or task is in progress, and nothing is unpublished.
 
@@ -356,7 +371,7 @@ No worker or task is in progress, and nothing is unpublished.
 - Worktrees in `.claude/worktrees` of `~/dev/objcryst`: `own13` (ordinary builds), `own13-asan` (sanitized builds only), `own-integration` (this branch).
 - wxWidgets 3.2 and FFTW are already built in their `static-libs`, so the wx version of Fox can be built and tested interactively with `Fox/macosx.mak` and the Xcode project. Done for checkpoint 16b, see there.
 - In a new tree, build `static-libs/lib/libcctbx.a` before using `make -j`, otherwise the tests can be compiled before the cctbx headers are installed.
-- Sanitizers: use the flags below without `-fno-pie` and `-no-pie`. LeakSanitizer is not available on macOS; use `leaks --atExit -- ./api_cif <test>` on an ordinary build. A full LeakSanitizer run on Linux is still to be done.
+- Sanitizers: use the flags below without `-fno-pie` and `-no-pie`. LeakSanitizer is not available on macOS; use `leaks --atExit -- ./api_cif <test>` on an ordinary build. On Linux, see [LeakSanitizer on Linux](#leaksanitizer-on-linux).
 - Limit the memory of runs with many Python fits: they exhausted this machine twice.
 
 ## Reproduction / new-agent handoff
