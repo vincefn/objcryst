@@ -576,8 +576,7 @@ void WXFoxMaster::OnEditJob(wxCommandEvent& event)
    this->EditJob();
 
    //Update GUI List
-   wxTimerEvent evt;
-   evt.SetId(ID_UPDATE_TIMER);
+   wxTimerEvent evt(*m_UpdateTimer);
    this->UpdateLists(evt);
 
    //start timer for updating gui...
