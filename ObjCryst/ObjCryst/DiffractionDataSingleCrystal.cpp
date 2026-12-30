@@ -109,7 +109,6 @@ void DiffractionDataSingleCrystal::AttachRadiationAndRegister(bool regist)
 
 DiffractionDataSingleCrystal::~DiffractionDataSingleCrystal()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("DiffractionDataSingleCrystal::~DiffractionDataSingleCrystal()",5)
    this->RemoveSubRefObj(*mRadiation);
    gDiffractionDataSingleCrystalRegistry.DeRegister(*this);
