@@ -24,7 +24,7 @@ Suggested effort, for any agent family:
 | Molecule children and restraints | ownership/04-molecule | #127 | Merged (`8d4d7c0`), `624fb78`. 94 unit, 6 integration, 1 regression pass, ordinary and ASan/UBSan. |
 | Parameter descriptors and shared value validity | ownership/05-parameters | #128 | Merged (`31e1018`), `c432eaa`. 100 unit, 6 integration, 1 regression pass, ordinary and ASan/UBSan. |
 | Fox molecule API | ownership/06-wx-molecule | #129 | Merged (`5ca947f`), `674618a`. 100 unit, 6 integration, 1 regression pass; its dialogs are tested in Fox.app with #150. |
-| Stable powder parameter slots | ownership/07-powder-scale-storage | #130 | `58350ab`, simplified and documented before review: the scale factor is a member of each component. 102 unit, 6 integration, 1 regression pass, ordinary and ASan/UBSan. |
+| Stable powder parameter slots | ownership/07-powder-scale-storage | #130 | `83f75d0`, simplified and documented before review: the scale factor is a member of each component. The integrated pattern and backgrounds compare their own clock. 102 unit, 6 integration, 1 regression pass, ordinary, ASan/UBSan and `debug=1`. |
 | PowderPattern component ownership | ownership/08-powder-components | #131 | `d11f540`, with the review of #126, #127 and #128: 104 unit, 6 integration, CLI regression pass. Before, at `63da70e`: 100 unit, 6 integration, CLI regression, Fox-nogui build passed ordinary and strict ASan/UBSan. All four non-GUI CI jobs and both Fox CI builds passed (51550434585, 51550434462). |
 | Profile and Le Bail ownership | ownership/09-powder-profiles | #132 | `5e4b710`, with the review of #127 and #128: 107 unit tests pass. Before, at `c78d59c`: 103 unit, 6 integration, CLI regression and Fox-nogui build passed on fresh ordinary and strict ASan/UBSan. All four non-GUI CI jobs and both Fox CI builds passed (51552423331, 51552423423). |
 | Owning XML result and scoped lookup | ownership/10-owned-xml | #133 | `df85c6d`; 105 unit, 6 integration, CLI regression, Fox-nogui build and 3 real fixture probes passed ordinary and strict ASan/UBSan. Both Fox and all four non-GUI CI jobs passed (51555208603, 51555208546). |
@@ -48,8 +48,8 @@ Suggested effort, for any agent family:
 | Fast access to parameter values | ownership/23-parameter-access-speed | #147 | `9728b68`, with the review of #127 and #128: 151 unit tests pass. Before, at `9b87801`: 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan; 259 pyobjcryst tests pass. |
 | Access to the references of the optimizers | ownership/24-refined-obj-owner | #149 | `c91fc97`; 147 unit, 10 integration, CLI regression pass ordinary and ASan/UBSan. |
 | Optimizers visible to the garbage collector | intrusive/06-optimizer-cycles, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#8](https://github.com/vincefn/pyobjcryst/pull/8) | `c229255`, with ObjCryst `0315684` (#150); 271 tests pass ordinary and ASan/UBSan. |
-| Merge of master `1ad697b` | ownership/25-sync-master | #150 | `1980e64`, with the review of the lower PRs; 153 unit, 10 integration, CLI regression and 286 pyobjcryst tests pass ordinary and ASan/UBSan; same results and speed for Fox-nogui; scripted tests of Fox.app pass, ordinary and ASan. |
-| Merge of pyobjcryst `main` `d7def92` | intrusive/07-sync-main, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#9](https://github.com/vincefn/pyobjcryst/pull/9) | `be3b4df`, with ObjCryst `1980e64` (#150), the registry fix of diffpy/pyobjcryst#140 and diffpy/pyobjcryst#142; 286 tests pass ordinary and ASan/UBSan. |
+| Merge of master `1ad697b` | ownership/25-sync-master | #150 | `08131c5`, with the review of the lower PRs; 153 unit, 10 integration, CLI regression and 286 pyobjcryst tests pass ordinary and ASan/UBSan; same results and speed for Fox-nogui; scripted tests of Fox.app pass, ordinary and ASan. |
+| Merge of pyobjcryst `main` `d7def92` | intrusive/07-sync-main, in the vincefn/pyobjcryst fork | [vincefn/pyobjcryst#9](https://github.com/vincefn/pyobjcryst/pull/9) | `19e9ad9`, with ObjCryst `08131c5` (#150), the registry fix of diffpy/pyobjcryst#140 and diffpy/pyobjcryst#142; 286 tests pass ordinary and ASan/UBSan. |
 
 From master, included in the stack by #150: #148 fixes the crash of `DiffractionDataSingleCrystal::FitScaleFactorForRw()`, `FitScaleFactorForR()`, `GetRw()` and `GetR()` before the intensities are calculated.
 
@@ -331,7 +331,7 @@ After the validation, and not before the maintainer decides it:
 2. Merge `refactor/intrusive-ownership` in master with a single PR. The intermediate steps are not fit for master: Fox does not compile in #127 and #128, and 36 unit tests abort in #121 on macOS and Windows (the CI stops at the first one, `crystallography_workflow`). The destructor of `RefinableObj` uses embedded sub-objects which are already deleted, also in master where it goes unnoticed; #124 fixes this.
 3. Merge the pyobjcryst drafts of the fork (vincefn/pyobjcryst#4, vincefn/pyobjcryst#5, vincefn/pyobjcryst#7, vincefn/pyobjcryst#8, vincefn/pyobjcryst#9), move the submodule to the final commit of master, and open one PR upstream.
 
-Rehearsed locally after the merge of #129, with #130 at `58350ab`, #131 at `d11f540`, #132 at `5e4b710`, #134 at `5f14352`, #135 at `6e1aa5f`, #137 at `0e940ef`, #142 at `7ad2877`, #143 at `93f0654`, #144 at `e11a0e0` and #150 at `1980e64`: 19 merges without conflict, the same code as #150, and no conflict with master `1ad697b`. The files changed in the review of #130 compile at each step.
+Rehearsed locally after the merge of #129, with #130 at `83f75d0`, #131 at `d11f540`, #132 at `5e4b710`, #134 at `5f14352`, #135 at `6e1aa5f`, #137 at `0e940ef`, #142 at `7ad2877`, #143 at `93f0654`, #144 at `e11a0e0` and #150 at `08131c5`: 19 merges without conflict, the same code as #150, and no conflict with master `1ad697b`. The files changed in the review of #130 compile at each step.
 
 #121 and #124 were reviewed, accepted and merged together on 26 December 2026. All the tests of the integration branch pass at `7675885`, ordinary and ASan/UBSan. #127, #128 and #129 were accepted and merged together on 26 December 2026 (`5ca947f`); #147 is now based on #145. Each following PR is merged once it is reviewed and accepted.
 
@@ -359,9 +359,10 @@ The stack still adds undocumented functions and members in the PRs after #127. N
 
 ## Next checkpoint: 21, full validation
 
-- The submodule of pyobjcryst is at `1980e64` in vincefn/pyobjcryst#9. It must follow #150 during the review.
+- The submodule of pyobjcryst is at `08131c5` in vincefn/pyobjcryst#9. It must follow #150 during the review.
 - Linux: [done](#leaksanitizer-on-linux), except the Fox GUI.
 - Windows and other Python versions for pyobjcryst.
+- At the end, run all the tests both without and with debugging (`debug=1` for the makefiles, `-DCMAKE_BUILD_TYPE=Debug` for pyobjcryst), which defines `__DEBUG__`. First done on macOS at `08131c5`: 153 unit, 10 integration, CLI regression and 286 pyobjcryst tests pass in both. The GitHub jobs do not test it.
 - Scientific results and speed: compared with master on macOS only.
 
 No worker or task is in progress, and nothing is unpublished.
