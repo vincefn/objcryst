@@ -592,7 +592,7 @@ void PowderPatternBackground::CalcPowderPattern_FullDeriv(std::set<RefinablePar*
 
 void PowderPatternBackground::CalcPowderPatternIntegrated() const
 {
-   if(mClockPowderPatternCalc>mClockMaster) return;
+   if(mClockPowderPatternIntegratedCalc>mClockMaster) return;
 
    this->CalcPowderPattern();// :TODO: Optimize
    if(  (mClockPowderPatternIntegratedCalc>mClockPowderPatternCalc)
@@ -937,7 +937,7 @@ void PowderPatternBackgroundHist::CalcPowderPattern_FullDeriv(std::set<Refinable
 
 void PowderPatternBackgroundHist::CalcPowderPatternIntegrated() const
 {
-   if(mClockPowderPatternCalc>mClockMaster) return;
+   if(mClockPowderPatternIntegratedCalc>mClockMaster) return;
 
    this->CalcPowderPattern();
    if(  (mClockPowderPatternIntegratedCalc>mClockPowderPatternCalc)
@@ -2903,10 +2903,9 @@ mIsXAscending(true),mNbPoint(0),
 mRadiation(make_ref<Radiation>()),
 mXZero(0.),m2ThetaDisplacement(0.),m2ThetaTransparency(0.),m2ThetaFlatDetDispRatio(0.),
 mDIFC(48277.14),mDIFA(-6.7),
-mScaleFactor(20),mMuR(0), mUseFastLessPreciseFunc(false),
+mMuR(0), mUseFastLessPreciseFunc(false),
 mStatisticsExcludeBackground(false),mMaxSinThetaOvLambda(10),mNbPointUsed(0)
 {
-   mScaleFactor=1;
    mSubObjRegistry.SetName("SubObjRegistry for a PowderPattern object");
    mPowderPatternComponentRegistry.SetName("Powder Pattern Components");
    this->AddSubRefObj(*mRadiation);
@@ -2932,7 +2931,7 @@ m2ThetaTransparency(old.m2ThetaTransparency),
 m2ThetaFlatDetDispRatio(old.m2ThetaFlatDetDispRatio),
 mDIFC(old.mDIFC),mDIFA(old.mDIFA),
 mPowderPatternComponentRegistry(old.mPowderPatternComponentRegistry),
-mScaleFactor(old.mScaleFactor),mMuR(old.mMuR),
+mMuR(old.mMuR),
 mUseFastLessPreciseFunc(old.mUseFastLessPreciseFunc),
 mStatisticsExcludeBackground(old.mStatisticsExcludeBackground),
 mMaxSinThetaOvLambda(old.mMaxSinThetaOvLambda),mNbPointUsed(old.mNbPointUsed)
@@ -2972,6 +2971,7 @@ const string& PowderPattern::GetClassName() const
 
 void PowderPattern::AddPowderPatternComponent(PowderPatternComponent &comp)
 {
+   if(mPowderPatternComponentRegistry.Find(comp)>=0) return;
    VFN_DEBUG_ENTRY("PowderPattern::AddPowderPatternComponent():"<<comp.GetName(),5)
    comp.SetParentPowderPattern(*this);
    this->AddSubRefObj(comp);
@@ -2979,13 +2979,11 @@ void PowderPattern::AddPowderPatternComponent(PowderPatternComponent &comp)
    mClockPowderPatternCalc.Reset();
    mClockIntegratedFactorsPrep.Reset();
    mPowderPatternComponentRegistry.Register(comp);
-   //:TODO: check if there are enough scale factors
-   //mScaleFactor.resizeAndPreserve(mPowderPatternComponentRegistry.GetNb());
-   mScaleFactor(mPowderPatternComponentRegistry.GetNb()-1)=1.;
+   comp.mScaleFactor=1.;
    mClockScaleFactor.Click();
    if(comp.IsScalable())
    {//Init refinable parameter
-      RefinablePar tmp("Scale_"+comp.GetName(),mScaleFactor.data()+mPowderPatternComponentRegistry.GetNb()-1,
+      RefinablePar tmp("Scale_"+comp.GetName(),&comp.mScaleFactor,
                         1e-10,1e10,gpRefParTypeScattDataScale,REFPAR_DERIV_STEP_RELATIVE,
                         false,true,true,false,1.);
       tmp.SetGlobalOptimStep(0.);
@@ -2999,27 +2997,20 @@ void PowderPattern::AddPowderPatternComponent(PowderPatternComponent &comp)
 
 void PowderPattern::RemovePowderPatternComponent(PowderPatternComponent &comp)
 {
+   if(mPowderPatternComponentRegistry.Find(comp)<0) return;
    VFN_DEBUG_ENTRY("PowderPattern::RemovePowderPatternComponent():"<<comp.GetName(),5)
-   if(comp.IsScalable())
+   const long scale=this->FindPar(&comp.mScaleFactor);
+   if(scale>=0)
    {
-      // Remove one scale factor parameter
-      cout<<"PowderPattern::RemovePowderPatternComponent: removing 1 scale paramater"<<endl;
-      this->Print();
-      this->RemovePar(&this->GetPar(mScaleFactor.data()+mPowderPatternComponentRegistry.GetNb()-1));
-      this->Print();
+      // The component may be deleted, but not the pattern
+      this->GetPar(scale).InvalidateValue();
+      this->RemovePar(&this->GetPar(scale));
    }
-
    this->RemoveSubRefObj(comp);
    comp.DeRegisterClient(*this);
    mClockPowderPatternCalc.Reset();
    mClockIntegratedFactorsPrep.Reset();
    mPowderPatternComponentRegistry.DeRegister(comp);
-
-   // Shift scale factors
-   unsigned int i=0;
-   for(unsigned int i=0;i<this->GetNbPowderPatternComponent();i++)
-      if(&comp == &this->GetPowderPatternComponent(i)) break;
-   for(unsigned int j=i;j<this->GetNbPowderPatternComponent()-1;j++) mScaleFactor(j) = mScaleFactor(j+1);
 
    mClockScaleFactor.Click();
    this->UpdateDisplay();
@@ -3063,31 +3054,30 @@ PowderPatternComponent& PowderPattern::GetPowderPatternComponent
    return mPowderPatternComponentRegistry.GetObj(i);
 }
 
-REAL PowderPattern::GetScaleFactor(const int i)const{return mScaleFactor(i);}
+REAL PowderPattern::GetScaleFactor(const int i)const
+{
+   return mPowderPatternComponentRegistry.GetObj(i).mScaleFactor;
+}
 
 REAL PowderPattern::GetScaleFactor(const PowderPatternComponent &comp)const
 {
-   unsigned int i=0;
-   for(;i<mPowderPatternComponentRegistry.GetNb();++i)
-   {
-      if(&(mPowderPatternComponentRegistry.GetObj(i))==&comp) break;
-   }
-   if(i==mPowderPatternComponentRegistry.GetNb())
+   if(mPowderPatternComponentRegistry.Find(comp)<0)
       throw ObjCrystException("PowderPattern::GetScaleFactor(comp) : no such component");
-   return mScaleFactor(i);
+   return comp.mScaleFactor;
 }
-void PowderPattern::SetScaleFactor(const int i, REAL s){ mScaleFactor(i)=s;}
+
+void PowderPattern::SetScaleFactor(const int i, REAL s)
+{
+   mPowderPatternComponentRegistry.GetObj(i).mScaleFactor=s;
+   mClockScaleFactor.Click();
+}
 
 void PowderPattern::SetScaleFactor(const PowderPatternComponent &comp, REAL s)
 {
-   unsigned int i=0;
-   for(;i<mPowderPatternComponentRegistry.GetNb();++i)
-   {
-      if(&(mPowderPatternComponentRegistry.GetObj(i))==&comp) break;
-   }
-   if(i==mPowderPatternComponentRegistry.GetNb())
-      throw ObjCrystException("PowderPattern::GetScaleFactor(comp) : no such component");
-   mScaleFactor(i)=s;
+   if(mPowderPatternComponentRegistry.Find(comp)<0)
+      throw ObjCrystException("PowderPattern::SetScaleFactor(comp) : no such component");
+   comp.mScaleFactor=s;
+   mClockScaleFactor.Click();
 }
 
 void PowderPattern::SetPowderPatternPar(const REAL min,
@@ -5019,15 +5009,15 @@ void PowderPattern::FitScaleFactorForR()const
                         .mPowderPatternCalc.data();
       REAL * p0 = mPowderPatternCalc.data();
       const REAL s = mFitScaleFactorX(i)
-                       -mScaleFactor(mScalableComponentIndex(i));
+                       -this->GetScaleFactor(mScalableComponentIndex(i));
       if(ISNAN_OR_INF(s))
       {
          (*fpObjCrystInformUser)("Warning:FitScaleFactorForR: working around NaN scale factor...");
          continue;
       }
       for(unsigned long j=0;j<mNbPointUsed;j++) *p0++ += s * *p1++;
-      VFN_DEBUG_MESSAGE("-> Old:"<<mScaleFactor(mScalableComponentIndex(i)) <<" Change:"<<mFitScaleFactorX(i),2);
-      mScaleFactor(mScalableComponentIndex(i)) = mFitScaleFactorX(i);
+      VFN_DEBUG_MESSAGE("-> Old:"<<this->GetScaleFactor(mScalableComponentIndex(i)) <<" Change:"<<mFitScaleFactorX(i),2);
+      mPowderPatternComponentRegistry.GetObj(mScalableComponentIndex(i)).mScaleFactor = mFitScaleFactorX(i);
       mClockScaleFactor.Click();
       mClockPowderPatternCalc.Click();//we *did* correct the spectrum
    }
@@ -5168,15 +5158,15 @@ void PowderPattern::FitScaleFactorForIntegratedR()const
                         .mPowderPatternCalc.data();
       REAL * p0 = mPowderPatternCalc.data();
       const REAL s = mFitScaleFactorX(i)
-                       -mScaleFactor(mScalableComponentIndex(i));
+                       -this->GetScaleFactor(mScalableComponentIndex(i));
       if(ISNAN_OR_INF(s))
       {
          (*fpObjCrystInformUser)("Warning:FitScaleFactorForIntegratedR: working around NaN scale factor...");
          continue;
       }
       for(unsigned long j=0;j<mNbPointUsed;j++) *p0++ += s * *p1++;
-      VFN_DEBUG_MESSAGE("-> Old:"<<mScaleFactor(mScalableComponentIndex(i)) <<" New:"<<mFitScaleFactorX(i),3);
-      mScaleFactor(mScalableComponentIndex(i)) = mFitScaleFactorX(i);
+      VFN_DEBUG_MESSAGE("-> Old:"<<this->GetScaleFactor(mScalableComponentIndex(i)) <<" New:"<<mFitScaleFactorX(i),3);
+      mPowderPatternComponentRegistry.GetObj(mScalableComponentIndex(i)).mScaleFactor = mFitScaleFactorX(i);
       mClockScaleFactor.Click();
       mClockPowderPatternCalc.Click();//we *did* correct the spectrum
    }
@@ -5344,15 +5334,15 @@ void PowderPattern::FitScaleFactorForRw()const
                         .mPowderPatternCalc.data();
       REAL * p0 = mPowderPatternCalc.data();
       const REAL s = mFitScaleFactorX(i)
-                       -mScaleFactor(mScalableComponentIndex(i));
+                       -this->GetScaleFactor(mScalableComponentIndex(i));
       if(ISNAN_OR_INF(s))
       {
          (*fpObjCrystInformUser)("Warning:FitScaleFactorForRw working around NaN scale factor...");
          continue;
       }
       for(unsigned long j=0;j<mNbPointUsed;j++) *p0++ += s * *p1++;
-      VFN_DEBUG_MESSAGE("-> Old:"<<mScaleFactor(mScalableComponentIndex(i)) <<" Change:"<<mFitScaleFactorX(i),3);
-      mScaleFactor(mScalableComponentIndex(i)) = mFitScaleFactorX(i);
+      VFN_DEBUG_MESSAGE("-> Old:"<<this->GetScaleFactor(mScalableComponentIndex(i)) <<" Change:"<<mFitScaleFactorX(i),3);
+      mPowderPatternComponentRegistry.GetObj(mScalableComponentIndex(i)).mScaleFactor = mFitScaleFactorX(i);
       mClockScaleFactor.Click();
       mClockPowderPatternCalc.Click();//we *did* correct the spectrum
    }
@@ -5433,10 +5423,10 @@ void PowderPattern::FitScaleFactorForIntegratedRw()const
          newscale=(REAL)((-b+sqrt(b*b-4*a*c))/(2*a));
       }
       {// Store new scale, and correct old calculated pattern
-         const REAL s = newscale-mScaleFactor(mScalableComponentIndex(0));
+         const REAL s = newscale-this->GetScaleFactor(mScalableComponentIndex(0));
          const REAL s2 = newscale*newscale
-                         -mScaleFactor(mScalableComponentIndex(0))
-                         *mScaleFactor(mScalableComponentIndex(0));
+                         -this->GetScaleFactor(mScalableComponentIndex(0))
+                         *this->GetScaleFactor(mScalableComponentIndex(0));
          REAL * RESTRICT p0 = mPowderPatternIntegratedCalc.data();
          const REAL * RESTRICT p1=mPowderPatternComponentRegistry.GetObj(mScalableComponentIndex(0))
                            .GetPowderPatternIntegratedCalc().first->data();
@@ -5451,7 +5441,7 @@ void PowderPattern::FitScaleFactorForIntegratedRw()const
             if(*p0v <=0) {*p0w++ =0;p0v++;}else *p0w++ = 1. / *p0v++;
          }
       }
-      mScaleFactor(mScalableComponentIndex(0)) = newscale;
+      mPowderPatternComponentRegistry.GetObj(mScalableComponentIndex(0)).mScaleFactor = newscale;
       mClockScaleFactor.Click();
       mClockPowderPatternIntegratedCalc.Click();//we *did* correct the spectrum
    }
@@ -5554,8 +5544,8 @@ void PowderPattern::FitScaleFactorForIntegratedRw()const
                   //                    .GetPowderPatternIntegratedCalcVariance().first->sum());
                   REAL * RESTRICT p0 = mPowderPatternVarianceIntegrated.data();
                   const REAL s2 = mFitScaleFactorX(i)*mFitScaleFactorX(i)
-                                   -mScaleFactor(mScalableComponentIndex(i))
-                                    *mScaleFactor(mScalableComponentIndex(i));
+                                   -this->GetScaleFactor(mScalableComponentIndex(i))
+                                    *this->GetScaleFactor(mScalableComponentIndex(i));
                   for(unsigned long j=mNbIntegrationUsed;j>0;j--) *p0++ += s2 * *p1++;
                }
             }
@@ -5576,7 +5566,7 @@ void PowderPattern::FitScaleFactorForIntegratedRw()const
                            .GetPowderPatternIntegratedCalc().first->data();
          REAL * RESTRICT p0 = mPowderPatternIntegratedCalc.data();
          const REAL s = mFitScaleFactorX(i)
-                          -mScaleFactor(mScalableComponentIndex(i));
+                          -this->GetScaleFactor(mScalableComponentIndex(i));
          if(ISNAN_OR_INF(s))
          {
             (*fpObjCrystInformUser)("Warning:FitScaleFactorForIntegratedRw: working around NaN scale factor...");
@@ -5587,21 +5577,21 @@ void PowderPattern::FitScaleFactorForIntegratedRw()const
             if(abs(s/mFitScaleFactorX(i))>0.001)
             {
                again=true;
-                  //cout<<"log(scale) :"<<log(mScaleFactor(mScalableComponentIndex(i)))
+                  //cout<<"log(scale) :"<<log(this->GetScaleFactor(mScalableComponentIndex(i)))
                   //    <<"->"<<log(mFitScaleFactorX(i))<<" Again="<<ctagain++<<endl;
             }
             if((!again)&&(ctagain>0))
             {
-               VFN_DEBUG_MESSAGE("log(scale) :"<<log(mScaleFactor(mScalableComponentIndex(i)))
+               VFN_DEBUG_MESSAGE("log(scale) :"<<log(this->GetScaleFactor(mScalableComponentIndex(i)))
                    <<"->"<<log(mFitScaleFactorX(i))<<" Again="<<ctagain,5);
             }
          }
          for(unsigned long j=mNbIntegrationUsed;j>0;j--) *p0++ += s * *p1++;
          if(ctagain>5)
          {
-           VFN_DEBUG_MESSAGE("->log(scale) Old :"<<log(mScaleFactor(mScalableComponentIndex(i))) <<" New:"<<log(mFitScaleFactorX(i)),10);
+           VFN_DEBUG_MESSAGE("->log(scale) Old :"<<log(this->GetScaleFactor(mScalableComponentIndex(i))) <<" New:"<<log(mFitScaleFactorX(i)),10);
          }
-         mScaleFactor(mScalableComponentIndex(i)) = mFitScaleFactorX(i);
+         mPowderPatternComponentRegistry.GetObj(mScalableComponentIndex(i)).mScaleFactor = mFitScaleFactorX(i);
       }
 
       mClockScaleFactor.Click();
@@ -5811,7 +5801,7 @@ std::map<RefinablePar*, CrystVector_REAL>& PowderPattern::GetLSQ_FullDeriv(const
       std::map<RefinablePar*, CrystVector_REAL> fullderiv_old;
       std::vector<const CrystVector_REAL*> v;
       int n=0;
-      //cout<<"PowderPattern::GetLSQ_FullDeriv(integrated):scales:"<<mScaleFactor<<endl;
+      //cout<<"PowderPattern::GetLSQ_FullDeriv(integrated):scales:"<<this->GetScaleFactor()<<endl;
       cout<<"PowderPattern::GetLSQ_FullDeriv(integrated):parameters:"<<endl;
       for(std::set<RefinablePar*>::iterator par=vPar.begin();par!=vPar.end();++par)
       {
@@ -6121,9 +6111,12 @@ PeakList PowderPattern::FindPeaks(const float dmin,const float maxratio,const un
    return pl;
 }
 
-const CrystVector_REAL& PowderPattern::GetScaleFactor() const{return mScaleFactor;}
-
-CrystVector_REAL& PowderPattern::GetScaleFactor(){return mScaleFactor;}
+CrystVector_REAL PowderPattern::GetScaleFactor() const
+{
+   CrystVector_REAL scales(mPowderPatternComponentRegistry.GetNb());
+   for(long i=0;i<scales.numElements();++i) scales(i)=this->GetScaleFactor(i);
+   return scales;
+}
 
 //Local structures to export atoms, bond and angle restraints
 struct exportAtom
@@ -6501,7 +6494,7 @@ void PowderPattern::CalcPowderPattern() const
             const REAL * p1=mPowderPatternComponentRegistry.GetObj(i)
                                  .mPowderPatternCalc.data();
             REAL * p0 = mPowderPatternCalc.data();
-            const REAL s = mScaleFactor(i);
+            const REAL s = this->GetScaleFactor(i);
             for(unsigned long j=0;j<mNbPointUsed;j++) *p0++ = s * *p1++;
             if(!(this->IsBeingRefined())) for(unsigned long j=mNbPointUsed;j<mNbPoint;j++) *p0++ = 0;
          }
@@ -6510,7 +6503,7 @@ void PowderPattern::CalcPowderPattern() const
             const REAL * p1=mPowderPatternComponentRegistry.GetObj(i)
                                  .mPowderPatternCalc.data();
             REAL * p0 = mPowderPatternCalc.data();
-            const REAL s = mScaleFactor(i);
+            const REAL s = this->GetScaleFactor(i);
             for(unsigned long j=0;j<mNbPointUsed;j++) *p0++ += s * *p1++;
          }
           TAU_PROFILE_STOP (timer2);
@@ -6578,7 +6571,7 @@ void PowderPattern::CalcPowderPattern() const
 
             if(true==mPowderPatternComponentRegistry.GetObj(i).IsScalable())
             {
-               const REAL s2 = mScaleFactor(i) * mScaleFactor(i);
+               const REAL s2 = this->GetScaleFactor(i) * this->GetScaleFactor(i);
                for(unsigned long j=0;j<mNbPointUsed;j++) *p0++ += s2 * *p1++;
             }
             else for(unsigned long j=0;j<mNbPointUsed;j++) *p0++ += *p1++;
@@ -6610,7 +6603,7 @@ void PowderPattern::CalcPowderPattern_FullDeriv(std::set<RefinablePar*> &vPar)
       if(*par==0) continue;
       for(int i=0;i<mPowderPatternComponentRegistry.GetNb();i++)
       {
-         if((*par)->GetPointer()==mScaleFactor.data()+i)
+         if((*par)->GetPointer()==&mPowderPatternComponentRegistry.GetObj(i).mScaleFactor)
          {
             mPowderPattern_FullDeriv[*par]=mPowderPatternComponentRegistry.GetObj(i).GetPowderPatternCalc();
             continue;
@@ -6626,7 +6619,7 @@ void PowderPattern::CalcPowderPattern_FullDeriv(std::set<RefinablePar*> &vPar)
                mPowderPattern_FullDeriv[*par].resize(mNbPoint);// :TODO: only use mNbPointUsed
                const REAL * p1=(*comps[i])[*par].data();
                REAL * p0 = mPowderPattern_FullDeriv[*par].data();
-               const REAL s = mScaleFactor(i);
+               const REAL s = this->GetScaleFactor(i);
                for(unsigned long j=0;j<mNbPointUsed;j++) *p0++ = s * *p1++;
                for(unsigned long j=mNbPointUsed;j<mNbPoint;j++) *p0++ = 0;// :TODO: only use mNbPointUsed
             }
@@ -6634,7 +6627,7 @@ void PowderPattern::CalcPowderPattern_FullDeriv(std::set<RefinablePar*> &vPar)
             {
                const REAL * p1=(*comps[i])[*par].data();
                REAL * p0 = mPowderPattern_FullDeriv[*par].data();
-               const REAL s = mScaleFactor(i);
+               const REAL s = this->GetScaleFactor(i);
                for(unsigned long j=0;j<mNbPointUsed;j++) *p0++ += s * *p1++;
             }
          }
@@ -6721,14 +6714,14 @@ void PowderPattern::CalcPowderPatternIntegrated() const
    }
    TAU_PROFILE_STOP(timer1);
    bool b=false;
-   if(mClockPowderPatternCalc<mClockScaleFactor)
+   if(mClockPowderPatternIntegratedCalc<mClockScaleFactor)
    {
       b=true;
    }
    else
       for(vector< pair<const CrystVector_REAL*,const RefinableObjClock*> >::iterator
           pos=comps.begin();pos!=comps.end();++pos)
-         if(mClockPowderPatternCalc < *(pos->second) )
+         if(mClockPowderPatternIntegratedCalc < *(pos->second) )
          {
             b=true;
             break;
@@ -6753,14 +6746,14 @@ void PowderPattern::CalcPowderPatternIntegrated() const
          {
             const REAL * RESTRICT p1= comps[i].first->data();
             REAL * RESTRICT p0 = mPowderPatternIntegratedCalc.data();
-            const REAL s = mScaleFactor(i);
+            const REAL s = this->GetScaleFactor(i);
             for(unsigned long j=mNbIntegrationUsed;j>0;j--) *p0++ = s * *p1++;
          }
          else
          {
             const REAL * RESTRICT p1= comps[i].first->data();
             REAL * RESTRICT p0 = mPowderPatternIntegratedCalc.data();
-            const REAL s = mScaleFactor(i);
+            const REAL s = this->GetScaleFactor(i);
             for(unsigned long j=mNbIntegrationUsed;j>0;j--) *p0++ += s * *p1++;
          }
           TAU_PROFILE_STOP (timer2);
@@ -6837,7 +6830,7 @@ void PowderPattern::CalcPowderPatternIntegrated() const
 
             if(true==mPowderPatternComponentRegistry.GetObj(i).IsScalable())
             {
-               const REAL s2 = mScaleFactor(i) * mScaleFactor(i);
+               const REAL s2 = this->GetScaleFactor(i) * this->GetScaleFactor(i);
                for(unsigned long j=mNbIntegrationUsed;j>0;j--) *p0++ += s2 * *p1++;
             }
             else for(unsigned long j=mNbIntegrationUsed;j>0;j--) *p0++ += *p1++;
@@ -6905,7 +6898,7 @@ void PowderPattern::CalcPowderPatternIntegrated_FullDeriv(std::set<RefinablePar 
       if(*par==0) continue; //:TODO: store the calculated (non-derived) pattern here ?
       for(int i=0;i<mPowderPatternComponentRegistry.GetNb();i++)
       {
-         if((*par)->GetPointer()==mScaleFactor.data()+i)
+         if((*par)->GetPointer()==&mPowderPatternComponentRegistry.GetObj(i).mScaleFactor)
          {
             //scalePar=*par;
             mPowderPatternIntegrated_FullDeriv[*par]=*(mPowderPatternComponentRegistry.GetObj(i).GetPowderPatternIntegratedCalc().first);
@@ -6923,7 +6916,7 @@ void PowderPattern::CalcPowderPatternIntegrated_FullDeriv(std::set<RefinablePar 
                mPowderPatternIntegrated_FullDeriv[*par].resize(mNbIntegrationUsed);
                const REAL * RESTRICT p1= (*(comps[i]))[*par].data();
                REAL * RESTRICT p0 = mPowderPatternIntegrated_FullDeriv[*par].data();
-               const REAL s = mScaleFactor(i);
+               const REAL s = this->GetScaleFactor(i);
                for(unsigned long j=mNbIntegrationUsed;j>0;j--)
                {
                   #if 1
@@ -6939,7 +6932,7 @@ void PowderPattern::CalcPowderPatternIntegrated_FullDeriv(std::set<RefinablePar 
             {
                const REAL * RESTRICT p1= (*(comps[i]))[*par].data();
                REAL * RESTRICT p0 = mPowderPatternIntegrated_FullDeriv[*par].data();
-               const REAL s = mScaleFactor(i);
+               const REAL s = this->GetScaleFactor(i);
                for(unsigned long j=mNbIntegrationUsed;j>0;j--)
                {
                   #if 1
@@ -6989,7 +6982,7 @@ void PowderPattern::CalcPowderPatternIntegrated_FullDeriv(std::set<RefinablePar 
          #if 0
          if((*par)->GetName()=="Cimetidine_C11_x")
          cout<<"PowderPattern::CalcPowderPatternIntegrated_FullDeriv():"
-             <<(*par)->GetName()<<":s="<<mScaleFactor(i)<<", d[0]="<<(*(comps[i]))[*par](0)
+             <<(*par)->GetName()<<":s="<<this->GetScaleFactor(i)<<", d[0]="<<(*(comps[i]))[*par](0)
              <<", integ="<<mPowderPatternIntegrated_FullDeriv[*par](0)<<endl;
          #endif
       }

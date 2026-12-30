@@ -186,6 +186,12 @@ class PowderPatternComponent : virtual public RefinableObj
 
       /// Scalable ? (crystal phase = scalable, background= not scalable)
       bool mIsScalable;
+      /// The scale factor of this component in its PowderPattern, which uses and changes it.
+      /// It is only used if the component is scalable.
+      ///
+      /// This is mutable because generally we use the 'best' scale factor, but
+      /// it should not be...
+      mutable REAL mScaleFactor=1;
 
       //Clocks
          /// When was the powder pattern last computed ?
@@ -1075,10 +1081,9 @@ class PowderPattern : public RefinableObj
          REAL STOL2Pixel(const REAL stol)const;
       /// Find peaks in the pattern
       PeakList FindPeaks(const float dmin=2.0,const float maxratio=0.01,const unsigned int maxpeak=100);
-      /// Access the scale factors (see PowderPattern::mScaleFactor)
-      const CrystVector_REAL &GetScaleFactor() const;
-      /// Access the scale factors (see PowderPattern::mScaleFactor)
-      CrystVector_REAL &GetScaleFactor();
+      /// The scale factors of all components, in the same order.
+      /// This is a copy: use SetScaleFactor() to change them.
+      CrystVector_REAL GetScaleFactor() const;
       /** Export powder pattern & crystal structure in Fullprof format.
       *
       * This will create two files - the .pcr file (including the crystal structure
@@ -1204,12 +1209,6 @@ class PowderPattern : public RefinableObj
       // Components of the powder pattern
          /// The components (crystalline phases, background,...) of the powder pattern
          ObjRegistry<PowderPatternComponent> mPowderPatternComponentRegistry;
-         /// The scale factors for each component. For unscalable phases,
-         /// this is set to 1 (constant).
-         ///
-         /// This is mutable because generally we use the 'best' scale factor, but
-         /// it should not be...
-         mutable CrystVector_REAL mScaleFactor;
 
       /// Mu*R parameter for cylinder absorption correction
       REAL mMuR;
