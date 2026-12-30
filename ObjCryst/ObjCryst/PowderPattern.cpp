@@ -7454,7 +7454,8 @@ SPGScore SpaceGroupExplorer::Run(const cctbx::sgtbx::space_group &spg, const boo
    TAU_PROFILE_TIMER(timer1,"SpaceGroupExplorer::Run()LSQ-P1","", TAU_FIELD);
    TAU_PROFILE_TIMER(timer2,"SpaceGroupExplorer::Run()LSQ1","", TAU_FIELD);
    TAU_PROFILE_TIMER(timer3,"SpaceGroupExplorer::Run()LSQ2","", TAU_FIELD);
-   mpDiff->GetParentPowderPattern(); // This throws if the phase was removed, before the crystal is changed
+   if(!mpDiff->IsInPowderPattern())
+      throw ObjCrystException("SpaceGroupExplorer: the PowderPatternDiffraction was removed from its PowderPattern");
    Crystal *pCrystal=&(mpDiff->GetCrystal());
    // Keep initial lattice parameters & spg
    const REAL a=pCrystal->GetLatticePar(0),
