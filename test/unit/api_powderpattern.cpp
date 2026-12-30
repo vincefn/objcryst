@@ -237,8 +237,8 @@ void TestPowderPatternDiffraction()
 
 void TestPowderPatternScaleFactorIntegrated()
 {
-   // A new scale factor must be used by the integrated pattern, even if the full pattern was
-   // calculated in between
+   // A new scale factor or background must be used by the integrated pattern, even if the full
+   // pattern was calculated in between
    using namespace ObjCryst;
    auto c = make_ref<Crystal>(5.64, 5.64, 5.64, "Fm-3m");
    auto* na = new ScatteringPowerAtom("Na", "Na", 0.5);
@@ -259,6 +259,27 @@ void TestPowderPatternScaleFactorIntegrated()
    p->SetScaleFactor(0, 3.);
    p->GetPowderPatternCalc();
    CheckNearAbs(p->GetLSQCalc(1).sum()/sum, 3., 1e-3, "The integrated pattern uses the new scale factor");
+
+   // Same thing for the two kinds of background, as strong as the diffraction (single precision)
+   CrystVector_REAL x(2),y(2),hist(4000);
+   x(0)=0;x(1)=100*DEG2RAD;
+   y=1e6;hist=1e6;
+   auto* points = new PowderPatternBackground;
+   points->SetInterpPoints(x,y);
+   p->AddPowderPatternComponent(*points);
+   auto* histogram = new PowderPatternBackgroundHist;
+   histogram->SetHistogram(hist);
+   p->AddPowderPatternComponent(*histogram);
+   const REAL sum1=p->GetLSQCalc(1).sum(), change=(sum1-3*sum)/2;
+   Check(change>0, "The integrated pattern includes the backgrounds");
+   y=2e6;
+   points->SetInterpPoints(x,y);
+   p->GetPowderPatternCalc();
+   CheckNearAbs((p->GetLSQCalc(1).sum()-sum1)/change, 1., 1e-3, "The integrated pattern uses the new background points");
+   hist=2e6;
+   histogram->SetHistogram(hist);
+   p->GetPowderPatternCalc();
+   CheckNearAbs((p->GetLSQCalc(1).sum()-sum1)/change, 2., 1e-3, "The integrated pattern uses the new background histogram");
 }
 
 void TestPowderPatternScaleFactorLifetime()
