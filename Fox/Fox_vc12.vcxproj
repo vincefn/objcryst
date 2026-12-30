@@ -264,6 +264,7 @@
     <ClCompile Include="..\ObjCryst\RefinableObj\IO.cpp" />
     <ClCompile Include="..\ObjCryst\RefinableObj\LSQNumObj.cpp" />
     <ClCompile Include="..\ObjCryst\RefinableObj\RefinableObj.cpp" />
+    <ClCompile Include="..\ObjCryst\RefinableObj\IntrusiveRef.cpp" />
     <ClCompile Include="..\ObjCryst\RefinableObj\Simplex.cpp" />
     <ClCompile Include="..\ObjCryst\RefinableObj\Tracker.cpp" />
     <ClCompile Include="..\ObjCryst\wxCryst\MC.cpp" />
@@ -285,6 +286,7 @@
     <ClCompile Include="..\ObjCryst\wxCryst\wxTrackerGraph.cpp" />
     <ClCompile Include="..\ObjCryst\wxCryst\wxZScatterer.cpp" />
     <ClCompile Include="src\Fox.cpp" />
+    <ClCompile Include="src\FoxProject.cpp" />
     <ClCompile Include="src\foxgrid\FoxGridMaster.cpp" />
     <ClCompile Include="src\foxgrid\FoxGridSlave.cpp" />
     <ClCompile Include="src\foxgrid\GridClient.cpp" />

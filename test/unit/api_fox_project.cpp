@@ -187,6 +187,25 @@ void TestReplace()
    Check(Counts() == baseline, "Replace leaked an object");
 }
 
+void TestAdoptOptimizer()
+{
+   const auto baseline = Counts();
+   {
+      FoxProject project;
+      CheckThrows([&] {project.Adopt(std::unique_ptr<OptimizationObj>());}, "An empty optimizer should be rejected");
+      const auto crystal = make_ref<Crystal>();
+      project.Adopt(crystal);
+      std::unique_ptr<OptimizationObj> optimizer(new MonteCarloObj("new"));
+      optimizer->AddRefinableObj(*crystal);
+      project.Adopt(std::move(optimizer));
+      Check(!optimizer && project.GetNbOptimizerRoots() == 1, "The project should own the optimizer");
+      Check(gOptimizationObjRegistry.GetNb() == baseline[3]+1, "The optimizer should be listed once");
+      project.Clear();
+      Check(gOptimizationObjRegistry.GetNb() == baseline[3], "Clear should remove the optimizer");
+   }
+   Check(Counts() == baseline, "An adopted optimizer leaked an object");
+}
+
 const char *const singleCrystalCIF =
    "\ndata_reflections\nloop_\n_refln_index_h\n_refln_index_k\n_refln_index_l\n"
    "_refln_F_squared_meas\n_refln_F_squared_sigma\n1 0 0 10. 1.\n0 1 0 20. 1.\n0 0 1 30. 1.\n";
@@ -239,6 +258,7 @@ try
    else if(test == "external-owners") TestExternalOwners();
    else if(test == "duplicate-adoption") TestDuplicateAdoption();
    else if(test == "replace") TestReplace();
+   else if(test == "adopt-optimizer") TestAdoptOptimizer();
    else if(test == "cif") TestCIF(argv[2]);
    else if(test == "cif-diffraction-only") TestCIFDiffractionOnly();
    else Check(false, "Unknown Fox project test name");

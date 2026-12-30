@@ -104,6 +104,14 @@ void FoxProject::Adopt(const ObjCryst::ref<RefinableObj> &root)
    if(!this->Owns(root.get())) this->Commit({root},{});
 }
 
+void FoxProject::Adopt(std::unique_ptr<OptimizationObj> optimizer)
+{
+   if(!optimizer) throw std::invalid_argument("FoxProject: cannot adopt an empty optimizer");
+   std::vector<std::unique_ptr<OptimizationObj>> optimizers;
+   optimizers.push_back(std::move(optimizer));
+   this->Commit({},std::move(optimizers));
+}
+
 void FoxProject::Commit(const std::vector<ObjCryst::ref<RefinableObj>> &roots,
                         std::vector<std::unique_ptr<OptimizationObj>> optimizers)
 {
@@ -165,6 +173,11 @@ void FoxProject::LoadCIF(std::istream &in, bool verbose, bool connectAtoms, bool
       auto &crystal = dynamic_cast<Crystal&>(*root);
       crystal.MergeEqualScatteringPowers(oneScatteringPowerPerElement);
       if(connectAtoms) crystal.ConnectAtoms();
+      #ifdef __WX__CRYST__
+      if(crystal.GetNbScatterer()>20)
+         (*fpObjCrystInformUser)("CIF: the display of "+std::to_string(crystal.GetNbScatterer())
+                                 +" independent scatterers could take a while...");
+      #endif
    }
    const auto patterns = CreateOwnedPowderPatternsFromCIF(cif);
    // Single crystal data use the last Crystal, from this CIF if possible

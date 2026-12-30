@@ -111,6 +111,9 @@
     <ClCompile Include="..\ObjCryst\RefinableObj\RefinableObj.cpp">
       <Filter>Source Files\RefinableObj</Filter>
     </ClCompile>
+    <ClCompile Include="..\ObjCryst\RefinableObj\IntrusiveRef.cpp">
+      <Filter>Source Files\RefinableObj</Filter>
+    </ClCompile>
     <ClCompile Include="..\ObjCryst\RefinableObj\Simplex.cpp">
       <Filter>Source Files\RefinableObj</Filter>
     </ClCompile>
@@ -202,6 +205,9 @@
       <Filter>Source Files\ObjCryst</Filter>
     </ClCompile>
     <ClCompile Include="src\Fox.cpp">
+      <Filter>Source Files\Fox</Filter>
+    </ClCompile>
+    <ClCompile Include="src\FoxProject.cpp">
       <Filter>Source Files\Fox</Filter>
     </ClCompile>
     <ClCompile Include="..\ObjCryst\ObjCryst\Undo.cpp">

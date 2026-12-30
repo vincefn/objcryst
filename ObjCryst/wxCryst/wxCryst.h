@@ -25,6 +25,7 @@
 #ifndef _VFN_WX_CRYST_H_
 #define _VFN_WX_CRYST_H_
 
+#include <functional>
 #include <string>
 #include <iostream>
 #include <set>
@@ -40,6 +41,7 @@
 #endif
 
 #include "ObjCryst/CrystVector/CrystVector.h"
+#include "ObjCryst/RefinableObj/IntrusiveRef.h"
 
 namespace ObjCryst
 {
@@ -63,6 +65,22 @@ class wxMultiChoiceDialog_ListBox:public wxDialog
     wxListBox mListBox;
 };
 #endif
+class RefinableObj;
+/** Lets an application own the Crystal or diffraction data created by the windows of this library,
+* for example after indexing a powder pattern. The function is used until this object is destroyed,
+* and must keep a reference to its argument. There can only be one such object at a time.
+*/
+class WXRootAdoption
+{
+   public:
+      explicit WXRootAdoption(std::function<void(const ref<RefinableObj>&)> adopt);
+      ~WXRootAdoption();
+      WXRootAdoption(const WXRootAdoption&) = delete;
+      WXRootAdoption& operator=(const WXRootAdoption&) = delete;
+};
+/// Give a new Crystal or diffraction data to the application, see WXRootAdoption.
+void WXAdoptRoot(const ref<RefinableObj> &root);
+
 ////////////////////////////////////////////////////////////////////////
 //
 // Unique ID for menus incrementer
@@ -295,6 +313,7 @@ class WXField: public WXCrystObjBasic
       *
       */
       WXField(wxWindow *parent,const string& label,const int field_id);
+      ~WXField();
       /// Change the field's label.
       void SetLabel(const string&);
       /// After a user entry, this allows to go back to the last value, if for some reason

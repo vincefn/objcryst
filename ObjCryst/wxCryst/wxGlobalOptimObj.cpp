@@ -514,6 +514,7 @@ WXMonteCarloObj::~WXMonteCarloObj()
       delete mpGlobalOptimRunThread;
       mpGlobalOptimRunThread=0;
    }
+   mpMonteCarloObj->WXNotifyDelete();
 }
 
 

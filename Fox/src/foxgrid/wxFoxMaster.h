@@ -35,10 +35,13 @@
 
 #define __FOX_SERVER__
 
+class FoxProject;
+
 class WXFoxMaster : public wxWindow
 {
 public:
-   WXFoxMaster(wxWindow* parent, wxString workingDir);
+   /// The project must outlive this window
+   WXFoxMaster(wxWindow* parent, wxString workingDir, FoxProject &project);
    ~WXFoxMaster(void);
    void Clear();
 
@@ -71,6 +74,7 @@ private:
    bool isJobLoaded(long ID);
    void loadMultipleJobs(wxArrayString jobfiles);
 
+   FoxProject        & mrProject;
    wxWindow          * m_parent;
    wxGrid            * m_ResultTable;
    vector<MasterResult> m_Results;
