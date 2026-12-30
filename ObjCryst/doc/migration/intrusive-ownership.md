@@ -168,7 +168,7 @@ assert(structures.GetRefinableRoots().size() == 1);
 
 ## Children and parents
 
-A removed object keeps its own data. What it needs from its parent throws an `ObjCrystException`, except for a `Scatterer` and for the parts of a `Molecule`: as before, these still know their `Crystal` or `Molecule` as long as it exists. `Scatterer::IsInCrystal()` tells if it is in the list of the crystal.
+A removed object keeps its own data. What it needs from its parent throws an `ObjCrystException`, except for a `Scatterer`, a `PowderPatternComponent` and the parts of a `Molecule`: as before, these still know their `Crystal`, `PowderPattern` or `Molecule` as long as it exists. `Scatterer::IsInCrystal()` and `PowderPatternComponent::IsInPowderPattern()` tell if the object is in the list of its parent.
 
 | Object | Test | Throws without a parent, or once it is deleted |
 | --- | --- | --- |
