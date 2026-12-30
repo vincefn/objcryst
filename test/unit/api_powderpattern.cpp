@@ -446,7 +446,11 @@ void TestPowderPatternComponentMove()
       // The second pattern is older than what is calculated with the first one
       first->AddPowderPatternComponent(*moved);
       Check(calc(*first).max()>0,"The first pattern must be calculated");
+      Check(first->GetLSQObs(1).numElements()>0 && first->GetLSQObs(1).numElements()==first->GetLSQCalc(1).numElements(),
+            "The integrated pattern must be calculated");
       first->RemovePowderPatternComponent(*moved);
+      Check(first->GetLSQObs(1).numElements()==0 && first->GetLSQWeight(1).numElements()==0
+            && first->GetLSQCalc(1).numElements()==0,"Nothing can be integrated without a phase");
       if(deleted) first.reset();
       second->AddPowderPatternComponent(*moved);
       const CrystVector_REAL c0=calc(*expected), c1=calc(*second);

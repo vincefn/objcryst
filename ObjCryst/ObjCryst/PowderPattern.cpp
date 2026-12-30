@@ -7112,6 +7112,10 @@ void PowderPattern::PrepareIntegratedRfactor()const
       {
          mIntegratedPatternMin.resize(0);
          mIntegratedPatternMax.resize(0);
+         mIntegratedObs.resize(0);
+         mIntegratedWeight.resize(0);
+         mIntegratedWeightObs.resize(0);
+         mIntegratedVarianceObs.resize(0);
          mNbIntegrationUsed=0;
          mClockIntegratedFactorsPrep.Click();
          return;
