@@ -42,22 +42,14 @@ namespace ObjCryst
 {
 
 //:TODO: Move this to wxCryst.h
-template<class T> T const* WXDialogChooseFromVector(const vector<T*> &reg,wxWindow*parent,
-                                                const string &message,int &choice)
-{
-   wxString *choices = new wxString[reg.size()];
-   for(unsigned int i=0;i<reg.size();i++)
-      choices[i]= wxString::FromAscii((reg[i]->GetName()).c_str());
-   wxSingleChoiceDialog dialog
-         (parent,message.c_str(),"Choose",reg.size(),choices,NULL,wxOK | wxCANCEL);
-   dialog.SetSize(300,300);
-   if(wxID_OK!=dialog.ShowModal()) return 0;
-   choice=dialog.GetSelection();
-   delete[] choices;
-   return reg[choice];
-}
-
-template<class T> T * WXDialogChooseFromVector(vector<T*> &reg,wxWindow*parent,
+/** Choose an object in a list
+ *
+ * \param reg: the list of objects
+ * \param message: the text of the dialog
+ * \param choice: on return, the index of the chosen object
+ * \return the chosen object, or a null pointer if the user canceled
+ */
+template<class T> T * WXDialogChooseFromVector(const vector<T*> &reg,wxWindow*parent,
                                                 const string &message,int &choice)
 {
    wxString *choices = new wxString[reg.size()];
@@ -77,7 +69,13 @@ template<class T> T * WXDialogChooseFromVector(vector<T*> &reg,wxWindow*parent,
    return reg[choice];
 }
 
-template<class T> list<T *> WXDialogChooseMultipleFromVector(vector<T*> &reg,wxWindow*parent,
+/** Choose several objects in a list
+ *
+ * \param reg: the list of objects
+ * \param message: the text of the dialog
+ * \return the list of the selected objects
+ */
+template<class T> list<T *> WXDialogChooseMultipleFromVector(const vector<T*> &reg,wxWindow*parent,
                                                 const string &message)
 {
    wxString *choices = new wxString[reg.size()];
@@ -88,21 +86,6 @@ template<class T> list<T *> WXDialogChooseMultipleFromVector(vector<T*> &reg,wxW
    dialog.ShowModal();
    wxArrayInt choice=dialog.GetSelections();
    list<T*> vChoice;
-   for(unsigned int i=0;i<choice.GetCount();++i) vChoice.push_back(reg[choice.Item(i)]);
-   delete[] choices;
-   return vChoice;
-}
-template<class T> list<T const*> WXDialogChooseMultipleFromVector(const vector<T*> &reg,wxWindow*parent,
-                                                const string &message)
-{
-   wxString *choices = new wxString[reg.size()];
-   for(unsigned int i=0;i<reg.size();i++)
-      choices[i]= wxString::FromAscii((reg[i]->GetName()).c_str());
-   wxMultiChoiceDialog_ListBox dialog
-         (parent, wxString::FromAscii(message.c_str()),_T("Choose"),reg.size(),choices);
-   dialog.ShowModal();
-   wxArrayInt choice=dialog.GetSelections();
-   list<T const*> vChoice;
    for(unsigned int i=0;i<choice.GetCount();++i) vChoice.push_back(reg[choice.Item(i)]);
    delete[] choices;
    return vChoice;
@@ -336,8 +319,7 @@ void WXMolBond::OnChangeAtom(wxCommandEvent &event)
    VFN_DEBUG_ENTRY("WXMolBond::OnChangeAtom()",6)
    WXCrystValidateAllUserInput();
    int choice;
-   vector<MolAtom*> atoms=mpMolBond->GetMolecule().GetAtomList();
-   MolAtom *const at=WXDialogChooseFromVector(atoms,
+   MolAtom *const at=WXDialogChooseFromVector(mpMolBond->GetMolecule().GetAtomList(),
                                (wxWindow*)this,"Choose a new Atom",choice);
    if(0==at) return;
    if((long)ID_MOLBOND_ATOM1==event.GetId())
@@ -472,8 +454,7 @@ void WXMolBondAngle::OnChangeAtom(wxCommandEvent &event)
    VFN_DEBUG_ENTRY("WXMolBondAngle::OnChangeAtom()",6)
    WXCrystValidateAllUserInput();
    int choice;
-   vector<MolAtom*> atoms=mpMolBondAngle->GetMolecule().GetAtomList();
-   MolAtom *const at=WXDialogChooseFromVector(atoms,
+   MolAtom *const at=WXDialogChooseFromVector(mpMolBondAngle->GetMolecule().GetAtomList(),
                                (wxWindow*)this,"Choose a new Atom",choice);
    if(0==at) return;
    if((long)ID_MOLBONDANGLE_ATOM1==event.GetId())
@@ -619,8 +600,7 @@ void WXMolDihedralAngle::OnChangeAtom(wxCommandEvent &event)
    VFN_DEBUG_ENTRY("WXMolDihedralAngle::OnChangeAtom()",6)
    WXCrystValidateAllUserInput();
    int choice;
-   vector<MolAtom*> atoms=mpMolDihedralAngle->GetMolecule().GetAtomList();
-   MolAtom *const at=WXDialogChooseFromVector(atoms,
+   MolAtom *const at=WXDialogChooseFromVector(mpMolDihedralAngle->GetMolecule().GetAtomList(),
                                (wxWindow*)this,"Choose a new Atom",choice);
    if(0==at) return;
    if((long)ID_MOLDIHEDRALANGLE_ATOM1==event.GetId())
@@ -1169,8 +1149,7 @@ void WXMolecule::OnMenuAddRigidGroup(wxCommandEvent & WXUNUSED(event))
 {
    VFN_DEBUG_ENTRY("WXMolecule::OnMenuAddRigidGroup()",6)
    WXCrystValidateAllUserInput();
-   vector<MolAtom*> atoms=mpMolecule->GetAtomList();
-   list<MolAtom*> l=WXDialogChooseMultipleFromVector(atoms,this,
+   list<MolAtom*> l=WXDialogChooseMultipleFromVector(mpMolecule->GetAtomList(),this,
                                                      "Choose atoms in the rigid group");
    RigidGroup s;
    for(list<MolAtom*>::const_iterator pos=l.begin();pos!=l.end();++pos) s.insert(*pos);
@@ -2290,6 +2269,11 @@ class WXMoleculeRotationDihed:public wxWindow
          mpAngle->SetValue(wxString::Format(_T("%6.2f"),pDihed->GetAngle()*RAD2DEG));
       }
    private:
+      /** The dihedral angle chosen in the list.
+       *
+       * \return a null pointer if there is none, or if the bonds or atoms of the molecule have changed
+       * since the window was created. In this case the window is also closed.
+       */
       MolDihedralAngle* GetSelectedDihedral()
       {
          const int selection=mpDihed->GetSelection();
@@ -2306,8 +2290,11 @@ class WXMoleculeRotationDihed:public wxWindow
          return nullptr;
       }
 
+      /// Value of the clock of the list of bonds when this window was created
       const RefinableObjClock mBondListClock;
+      /// Value of the clock of the list of parameters when this window was created
       const RefinableObjClock mRefParListClock;
+      /// All the dihedral angles which can be chosen. They are not restraints of the molecule.
       vector<ref<MolDihedralAngle>> mvDihed;
       wxChoice *mpDihed;
       wxListBox *mpRotatedAtoms;
@@ -2943,7 +2930,7 @@ void WXMolecule::OnChangeCenterAtom(wxCommandEvent &event)
 {
    WXCrystValidateAllUserInput();
    int choice;
-   const MolAtom *const at=WXDialogChooseFromVector(mpMolecule->GetAtomList(),
+   MolAtom *const at=WXDialogChooseFromVector(mpMolecule->GetAtomList(),
                                (wxWindow*)this,"Choose a new Atom",choice);
    if(0==at) return;
    mpMolecule->SetCenterAtom(*at);
