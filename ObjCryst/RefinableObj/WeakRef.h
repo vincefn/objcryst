@@ -20,6 +20,8 @@
 
 #include <memory>
 
+#include "ObjCryst/ObjCryst/General.h"
+
 namespace ObjCryst
 {
 /** Member of an object which can be the target of weak references, see weak_ref.
@@ -71,6 +73,18 @@ template<class T> class weak_ref
        * The pointer should be used immediately and not stored, as it does not keep the object alive.
        */
       T* get() const noexcept {return mToken.expired() ? nullptr : mpObj;}
+      /** The object
+       *
+       * \throws ObjCrystException if there is none, or if it was deleted.
+       */
+      T& operator*() const
+      {
+         T *p=this->get();
+         if(p==nullptr) throw ObjCrystException("weak_ref: the object (e.g. the parent) was not set, or was deleted");
+         return *p;
+      }
+      /// Access the members of the object, with the same check as operator*().
+      T* operator->() const {return &**this;}
       /// True if this is a reference to an object which was deleted. False for a null reference.
       bool expired() const noexcept {return mpObj!=nullptr && mToken.expired();}
       /// True if the object still exists
