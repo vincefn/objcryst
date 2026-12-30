@@ -645,7 +645,7 @@ void PowderPatternBackground::CalcPowderPattern_FullDeriv(std::set<RefinablePar*
 
 void PowderPatternBackground::CalcPowderPatternIntegrated() const
 {
-   if(mClockPowderPatternCalc>mClockMaster) return;
+   if(mClockPowderPatternIntegratedCalc>mClockMaster) return;
 
    this->CalcPowderPattern();// :TODO: Optimize
    if(  (mClockPowderPatternIntegratedCalc>mClockPowderPatternCalc)
@@ -982,7 +982,7 @@ void PowderPatternBackgroundHist::CalcPowderPattern_FullDeriv(std::set<Refinable
 
 void PowderPatternBackgroundHist::CalcPowderPatternIntegrated() const
 {
-   if(mClockPowderPatternCalc>mClockMaster) return;
+   if(mClockPowderPatternIntegratedCalc>mClockMaster) return;
 
    this->CalcPowderPattern();
    if(  (mClockPowderPatternIntegratedCalc>mClockPowderPatternCalc)
