@@ -77,17 +77,37 @@ class PowderPatternComponent : virtual public RefinableObj
       virtual ~PowderPatternComponent();
       virtual const string& GetClassName() const;
 
-      /// Get the current PowderPattern, or throw if there is no live parent.
-      /// This allows to know the observed powder pattern to evaluate
-      /// the background.
+      /** Get the PowderPattern object which uses this component.
+      *
+      * This allows to know the observed powder pattern to evaluate
+      * the background.
+      *
+      * A component removed from its PowderPattern still knows it, see IsInPowderPattern().
+      * \throws ObjCrystException if there was no PowderPattern, or if it was deleted.
+      */
       const PowderPattern& GetParentPowderPattern()const;
-      /// Get the current PowderPattern, or throw if there is no live parent.
-      /// This allows to know the observed powder pattern to evaluate
-      /// the background.
+      /// Get the PowderPattern object which uses this component, see the const version.
       PowderPattern& GetParentPowderPattern();
-      /// Set the PowderPattern object which uses this component.
-      /// This borrows a context for calculations before registration. A live
-      /// different parent is rejected. AddPowderPatternComponent owns the component.
+      /// True if this component has a PowderPattern, which still exists. It may not be in the list
+      /// of components of this pattern, see IsInPowderPattern().
+      bool HasParentPowderPattern() const;
+      /** True if this component was added to its PowderPattern, with
+      * PowderPattern::AddPowderPatternComponent().
+      *
+      * This is false if the pattern was only given with SetParentPowderPattern(), or if this
+      * component was removed from the pattern.
+      */
+      bool IsInPowderPattern() const;
+      /** Set the PowderPattern object which uses this component.
+      * This sets all necessary pattern parameters (2theta/tof range,
+      * wavelength, radiation type...) accordingly.
+      *
+      * This does not add the component to the pattern, nor keep the pattern alive. It is called
+      * by PowderPattern::AddPowderPatternComponent(). A derived class which overrides this must
+      * call the version of PowderPatternComponent.
+      *
+      * \throws ObjCrystException if this component was already added to another pattern.
+      */
       virtual void SetParentPowderPattern(PowderPattern&);
       /// Get the calculated powder pattern for this component.
       /// Note that the pattern is \e not scaled.
@@ -104,8 +124,6 @@ class PowderPatternComponent : virtual public RefinableObj
       */
       virtual pair<const CrystVector_REAL*,const RefinableObjClock*> GetPowderPatternIntegratedCalc()const=0;
       virtual std::map<RefinablePar*,CrystVector_REAL>& GetPowderPatternIntegrated_FullDeriv(std::set<RefinablePar *> &vPar);
-      /// Is this component part of a PowderPattern ?
-      bool HasParentPowderPattern() const;
       /** \brief Is this component scalable ?
       *
       * This is used by the PowderPattern class, which fits all
@@ -204,7 +222,9 @@ class PowderPatternComponent : virtual public RefinableObj
          /// When was the 'integrated' powder pattern variance last computed ?
          mutable RefinableObjClock mClockPowderPatternIntegratedVarianceCalc;
 
-      virtual void ResetParentDependentCaches();
+      /// The PowderPattern object in which this component is included. This does not keep it alive,
+      /// and using it throws an exception if it was deleted.
+      weak_ref<PowderPattern> mpParentPowderPattern;
       /// Get last time the Bragg Limits were changed
       mutable RefinableObjClock mClockBraggLimits;
 
@@ -213,10 +233,7 @@ class PowderPatternComponent : virtual public RefinableObj
 
       mutable std::map<RefinablePar*,CrystVector_REAL> mPowderPattern_FullDeriv;
       mutable std::map<RefinablePar*,CrystVector_REAL> mPowderPatternIntegrated_FullDeriv;
-   private:
-      void ClearParentPowderPattern();
-      PowderPattern *mpParentPowderPattern = nullptr;
-      std::weak_ptr<const int> mParentLifetime;
+      //Eventually this should be removed (?)
       friend class PowderPattern;
 };
 /// Global registry for all PowderPatternComponent objects
@@ -275,7 +292,6 @@ class PowderPatternBackground : public PowderPatternComponent
       */
       void FixParametersBeyondMaxresolution(RefinableObj &obj);
    protected:
-      void ResetParentDependentCaches() override;
       virtual void CalcPowderPattern() const;
       virtual void CalcPowderPattern_FullDeriv(std::set<RefinablePar *> &vPar);
       virtual void CalcPowderPatternIntegrated() const;
@@ -538,7 +554,6 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
       /// using the sum of pattern and phase flat-detector ratios.
       REAL X2XCorrPhase(const REAL x) const;
    protected:
-      void ResetParentDependentCaches() override;
       virtual void CalcPowderPattern() const;
       virtual void CalcPowderPattern_FullDeriv(std::set<RefinablePar *> &vPar);
       virtual void CalcPowderPatternIntegrated() const;
@@ -701,14 +716,24 @@ class PowderPattern : public RefinableObj
       PowderPattern& operator=(const PowderPattern&) = delete;
       ~PowderPattern();
       virtual const string& GetClassName() const;
+      /// Weak reference to this PowderPattern, which becomes null when it is deleted.
+      /// This is used by the components, see PowderPatternComponent::SetParentPowderPattern().
+      weak_ref<PowderPattern> GetWeakRef();
       /** Add a component (phase, backround) to this pattern.
       *
-      * The pattern retains a reference to the heap-allocated component. The pattern parameters (2theta min,
-      * step, nbpoints, wavelength, radiation type) of the component
+      * It must have been allocated in the heap, and is kept alive by this pattern. The pattern
+      * parameters (2theta min, step, nbpoints, wavelength, radiation type) of the component
       * are automatically changed to that of the PowderPattern object.
+      *
+      * Nothing is done if the component is already in this pattern.
+      * \throws ObjCrystException if the component is in another pattern.
       */
       void AddPowderPatternComponent(PowderPatternComponent &);
-      /// Detach the component and release the pattern's reference to it.
+      /** Remove a powder pattern component
+      *
+      * It is deleted if nothing else uses it. Otherwise it still knows this pattern, see
+      * PowderPatternComponent::IsInPowderPattern().
+      */
       void RemovePowderPatternComponent(PowderPatternComponent &);
       /// Remove a powder pattern component
       void RemovePowderPatternComponent(const int i);
@@ -1222,12 +1247,12 @@ class PowderPattern : public RefinableObj
       friend LoadedObjects XMLCrystFileLoadOwnedObjects(
          std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots);
       friend LoadedObjects CreateOwnedPowderPatternsFromCIF(CIF &cif);
-      friend class PowderPatternComponent;
-      std::shared_ptr<const int> mComponentContext = std::make_shared<const int>(0);
-      void UnlinkPowderPatternComponent(PowderPatternComponent &comp);
+      std::map<PowderPatternComponent*, ref<PowderPatternComponent>> mOwnedComponents;
+      friend LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
    protected:
       // Components of the powder pattern
-         /// The components (crystalline phases, background,...) of the powder pattern
+         /// The components (crystalline phases, background,...) of the powder pattern,
+         /// which are kept alive by this list.
          OwningObjRegistry<PowderPatternComponent> mPowderPatternComponentRegistry;
 
       /// Mu*R parameter for cylinder absorption correction
