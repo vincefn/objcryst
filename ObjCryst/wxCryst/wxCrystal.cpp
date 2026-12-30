@@ -4161,7 +4161,7 @@ void WXGLCrystalCanvas::OnUpdate(wxCommandEvent & WXUNUSED(event))
 static ScatteringData* GetFourierMapData(RefinableObj &client)
 {
    const auto *phase=dynamic_cast<const PowderPatternDiffraction*>(&client);
-   if((phase!=nullptr) && !phase->HasParentPowderPattern()) return nullptr;
+   if((phase!=nullptr) && !phase->IsInPowderPattern()) return nullptr;
    return dynamic_cast<ScatteringData*>(&client);
 }
 
