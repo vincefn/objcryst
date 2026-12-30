@@ -80,7 +80,8 @@ template<class T> class weak_ref
       T& operator*() const
       {
          T *p=this->get();
-         if(p==nullptr) throw ObjCrystException("weak_ref: the object (e.g. the parent) was not set, or was deleted");
+         if(p==nullptr)
+            throw ObjCrystException("This needs another object (e.g. its parent) which was deleted, or was never set");
          return *p;
       }
       /// Access the members of the object, with the same check as operator*().
