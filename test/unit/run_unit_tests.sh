@@ -110,6 +110,7 @@ run_test "unit::powderpattern-diffraction" "$SCRIPT_DIR/api_powderpattern" "powd
 run_test "unit::powderpattern-scale-factor-integrated" "$SCRIPT_DIR/api_powderpattern" "powderpattern-scale-factor-integrated"
 run_test "unit::powderpattern-scale-factor-lifetime" "$SCRIPT_DIR/api_powderpattern" "powderpattern-scale-factor-lifetime"
 run_test "unit::powderpattern-component-ownership" "$SCRIPT_DIR/api_powderpattern" "powderpattern-component-ownership"
+run_test "unit::powderpattern-component-move" "$SCRIPT_DIR/api_powderpattern" "powderpattern-component-move"
 run_test "unit::powderpattern-component-copy" "$SCRIPT_DIR/api_powderpattern" "powderpattern-component-copy"
 run_test "unit::powderpattern-component-xml-reload" "$SCRIPT_DIR/api_powderpattern" "powderpattern-component-xml-reload"
 run_test "unit::powderpattern-fit-scale-begin-optimization" "$SCRIPT_DIR/api_powderpattern" "powderpattern-fit-scale-begin-optimization"
