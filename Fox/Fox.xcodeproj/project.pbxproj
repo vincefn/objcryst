@@ -105,6 +105,7 @@
 		BF1DDE090D228E3700A3939D /* ScatteringData.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BFFCD8AC0890426600044EBA /* ScatteringData.cpp */; };
 		BF1DDE0A0D228E3700A3939D /* ScatteringPower.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BFFCD8AD0890426600044EBA /* ScatteringPower.cpp */; };
 		BF1DDE0B0D228E3700A3939D /* ScatteringPowerSphere.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BFFCD8AE0890426600044EBA /* ScatteringPowerSphere.cpp */; };
+		BF52C1A22F00A10000A3939D /* IntrusiveRef.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BF52C1A12F00A10000A3939D /* IntrusiveRef.cpp */; };
 		BF1DDE0C0D228E3700A3939D /* Simplex.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BFFCD8AF0890426600044EBA /* Simplex.cpp */; };
 		BF1DDE0D0D228E3700A3939D /* SpaceGroup.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BFFCD8B00890426600044EBA /* SpaceGroup.cpp */; };
 		BF1DDE0E0D228E3700A3939D /* test.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BFFCD8B10890426600044EBA /* test.cpp */; };
@@ -1918,6 +1919,7 @@
 		BFFCD8AC0890426600044EBA /* ScatteringData.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; name = ScatteringData.cpp; path = ../ObjCryst/ObjCryst/ScatteringData.cpp; sourceTree = SOURCE_ROOT; };
 		BFFCD8AD0890426600044EBA /* ScatteringPower.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; name = ScatteringPower.cpp; path = ../ObjCryst/ObjCryst/ScatteringPower.cpp; sourceTree = SOURCE_ROOT; };
 		BFFCD8AE0890426600044EBA /* ScatteringPowerSphere.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; name = ScatteringPowerSphere.cpp; path = ../ObjCryst/ObjCryst/ScatteringPowerSphere.cpp; sourceTree = SOURCE_ROOT; };
+		BF52C1A12F00A10000A3939D /* IntrusiveRef.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; name = IntrusiveRef.cpp; path = ../ObjCryst/RefinableObj/IntrusiveRef.cpp; sourceTree = "<group>"; };
 		BFFCD8AF0890426600044EBA /* Simplex.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; name = Simplex.cpp; path = ../ObjCryst/RefinableObj/Simplex.cpp; sourceTree = "<group>"; };
 		BFFCD8B00890426600044EBA /* SpaceGroup.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; name = SpaceGroup.cpp; path = ../ObjCryst/ObjCryst/SpaceGroup.cpp; sourceTree = SOURCE_ROOT; };
 		BFFCD8B10890426600044EBA /* test.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; name = test.cpp; path = ../ObjCryst/ObjCryst/test.cpp; sourceTree = "<group>"; };
@@ -2026,6 +2028,7 @@
 				BF11E7B72440AA42009C104D /* LSQNumObj.h */,
 				BFFCD8A80890426600044EBA /* RefinableObj.cpp */,
 				BF11E7B62440AA41009C104D /* RefinableObj.h */,
+				BF52C1A12F00A10000A3939D /* IntrusiveRef.cpp */,
 				BFFCD8AF0890426600044EBA /* Simplex.cpp */,
 				BF11E7B52440AA40009C104D /* Simplex.h */,
 				BFFCD8B20890426600044EBA /* Tracker.cpp */,
@@ -4674,6 +4677,7 @@
 				BF1DDE090D228E3700A3939D /* ScatteringData.cpp in Sources */,
 				BF1DDE0A0D228E3700A3939D /* ScatteringPower.cpp in Sources */,
 				BF1DDE0B0D228E3700A3939D /* ScatteringPowerSphere.cpp in Sources */,
+				BF52C1A22F00A10000A3939D /* IntrusiveRef.cpp in Sources */,
 				BF1DDE0C0D228E3700A3939D /* Simplex.cpp in Sources */,
 				99B133702C74794400B909C6 /* wxFoxSlave.cpp in Sources */,
 				BF1DDE0D0D228E3700A3939D /* SpaceGroup.cpp in Sources */,
