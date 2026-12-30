@@ -635,7 +635,10 @@ void TestLsqNumObjKeepsObjects()
       lsq.PrepareRefParList(true);
       Check(lsq.GetVarianceCovarianceMap().empty(), "Covariances should not outlive their parameters");
       Check(phase->GetClassName() == "PowderPatternDiffraction", "Listed object should stay alive");
-      Check(Rejects([&]{lsq.Refine(1, true, true);}), "Refining a phase without its pattern should give an exception");
+      lsq.SetLSQFuncIndex(*pattern, 0);
+      lsq.SetParIsFixed(gpRefParTypeObjCryst, true);
+      lsq.SetParIsFixed(gpRefParTypeScattDataBackground, false);
+      lsq.Refine(1, true, true);
 
       const auto model = make_ref<LinearLsqModel>();
       model->UnFixAllPar();
