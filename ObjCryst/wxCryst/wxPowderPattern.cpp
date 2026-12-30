@@ -2347,7 +2347,7 @@ wxWindow(parent,-1),mpGraph(graph),mpPeakList(&peaklist),mpCellExplorer(0)
 
 WXCellExplorer::~WXCellExplorer()
 {
-   if(mpDiff && mpDiff->HasParentPowderPattern())
+   if(mpDiff && mpDiff->IsInPowderPattern())
    {
       mpDiff->SetExtractionMode(false,false);
       mpDiff->UpdateDisplay();

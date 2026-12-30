@@ -189,9 +189,7 @@ Radiation()
 }
 
 Radiation::~Radiation()
-{
-   InvalidateOwnedParValues();
-}
+{}
 
 const string& Radiation::GetClassName() const
 {
@@ -494,7 +492,6 @@ ScatteringData()// The destructor is then called if there is an exception below
 
 ScatteringData::~ScatteringData()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ScatteringData::~ScatteringData()",10)
    if(mpCrystal) this->UnlinkCrystal(*mpCrystal);
 }
@@ -1329,6 +1326,7 @@ void ScatteringData::CalcTemperatureFactor()const
 void ScatteringData::CalcResonantScattFactor()const
 {
    if(  (mClockScattFactorResonant>mpCrystal->GetMasterClockScatteringPower())
+      &&(mClockScattFactorResonant>mClockHKL)
       &&(mClockScattFactorResonant>this->GetRadiation().GetClockWavelength())) return;
    VFN_DEBUG_ENTRY("ScatteringData::CalcResonantScattFactor()",4)
    TAU_PROFILE("ScatteringData::CalcResonantScattFactor()","void (bool)",TAU_DEFAULT);
