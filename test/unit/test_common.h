@@ -77,10 +77,11 @@ inline void Trace(const std::string& message)
 }
 
 /// Build the reference PbSO4 crystal structure (Pnma) shared by most tests.
-inline ObjCryst::Crystal MakePbso4Crystal()
+inline ObjCryst::ref<ObjCryst::Crystal> MakePbso4Crystal()
 {
    using namespace ObjCryst;
-   Crystal c(8.516, 5.399, 6.989, "Pnma");
+   const auto owner = make_ref<Crystal>(8.516, 5.399, 6.989, "Pnma");
+   Crystal& c = *owner;
    auto* pb = new ScatteringPowerAtom("Pb", "Pb", 1.48);
    auto* s = new ScatteringPowerAtom("S", "S", 0.74);
    auto* o = new ScatteringPowerAtom("O", "O", 1.2);
@@ -92,7 +93,7 @@ inline ObjCryst::Crystal MakePbso4Crystal()
    c.AddScatterer(new Atom(.5950, .750, .100, "O1", o, 1.));
    c.AddScatterer(new Atom(.3190, .750, .043, "O2", o, 1.));
    c.AddScatterer(new Atom(.4150, .974, .306, "O3", o, 1.));
-   return c;
+   return owner;
 }
 
 /// Build the reference anisotropic pseudo-Voigt profile used for the
@@ -204,7 +205,8 @@ inline void CompareSingleCrystalSimulationToGroundTruth(const ObjCryst::Radiatio
                                                         const REAL relTol)
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    DiffractionDataSingleCrystal sc(c, false);
    sc.SetRadiationType(radiation);
    sc.SetWavelength(wavelength);
@@ -222,7 +224,8 @@ inline void ComparePowderSimulationToGroundTruth(const ObjCryst::RadiationType r
 {
    using namespace ObjCryst;
    Trace(std::string(testLabel) + ": creating crystal");
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
 
    Trace(std::string(testLabel) + ": preparing powder pattern");
    PowderPattern p;

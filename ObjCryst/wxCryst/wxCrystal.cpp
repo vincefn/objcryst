@@ -4156,6 +4156,14 @@ void WXGLCrystalCanvas::OnUpdate(wxCommandEvent & WXUNUSED(event))
    VFN_DEBUG_EXIT("WXGLCrystalCanvas::OnUpdate()",4)
 }
 
+/// Is this one of the live diffraction data of the crystal ? The data may already be deleted, so it is not used.
+static bool IsClient(const Crystal &crystal, const ScatteringData *data)
+{
+   for(auto *client : crystal.GetClientRegistry())
+      if(dynamic_cast<const ScatteringData*>(client)==data) return data!=nullptr;
+   return false;
+}
+
 void WXGLCrystalCanvas::CrystUpdate()
 {
    // This can only be called from the main (graphical) thread
@@ -4174,14 +4182,14 @@ void WXGLCrystalCanvas::CrystUpdate()
             <<mpWXCrystal->GetCrystal().GetScatteringComponentList().GetNbComponent()<<","
             <<(*pos)->GetData()->GetFhklObsSq().numElements()<<endl;
          */
-         if(mpWXCrystal->GetCrystal().GetClientRegistry().Find((RefinableObj*)(*pos)->GetData())>=0)
+         if(IsClient(mpWXCrystal->GetCrystal(),(*pos)->GetData()))
             if(mpWXCrystal->GetCrystal().GetScatteringComponentList().GetNbComponent()>0)
                if((*pos)->GetData()->GetFhklObsSq().numElements()>0)
                   keep=true;
       }
       if((*pos)->GetType()==1)
       {
-         if(mpWXCrystal->GetCrystal().GetClientRegistry().Find((RefinableObj*)(*pos)->GetData())>=0)
+         if(IsClient(mpWXCrystal->GetCrystal(),(*pos)->GetData()))
             if(mpWXCrystal->GetCrystal().GetScatteringComponentList().GetNbComponent()>0)
                keep=true;
       }

@@ -78,7 +78,7 @@ class WXRootAdoption
       WXRootAdoption(const WXRootAdoption&) = delete;
       WXRootAdoption& operator=(const WXRootAdoption&) = delete;
 };
-/// Give a new Crystal or diffraction data to the application, see WXRootAdoption.
+/// Give a new Crystal or diffraction data to the application, see WXRootAdoption. This does nothing if there is none.
 void WXAdoptRoot(const ref<RefinableObj> &root);
 
 ////////////////////////////////////////////////////////////////////////

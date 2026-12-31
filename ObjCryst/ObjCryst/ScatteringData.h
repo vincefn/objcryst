@@ -380,8 +380,9 @@ class ScatteringData: virtual public RefinableObj
       /// Get the radiation object for this data
       virtual const Radiation& GetRadiation()const=0;
 
-      /**Set the crystal for this experiment
-      *
+      /** Set the crystal for this experiment. This keeps a reference to it, so the Crystal must be
+      * owned by a ref, e.g. created with make_ref<Crystal>(). An exception is thrown otherwise
+      * (e.g. for a local variable), and nothing is changed.
       */
       virtual void SetCrystal(Crystal &crystal);
       /// Const access to the data's crystal
@@ -628,7 +629,7 @@ class ScatteringData: virtual public RefinableObj
       *  This gives an access to the UB matrix for the crystal,
       * as well as to the list of Scatterer.
       */
-      Crystal *mpCrystal;
+      ref<Crystal> mpCrystal;
 
       /** Global Biso, affecting the overall structure factor for all
       * reflections (but not the structure factors of individual atoms or
@@ -744,6 +745,9 @@ class ScatteringData: virtual public RefinableObj
       mutable CrystVector_REAL mFhklObsSq;
       /// Last time observed squared structure factors were altered
       mutable RefinableObjClock mClockFhklObsSq;
+   private:
+      /// Remove the links (client, sub-object and clocks) with a crystal
+      void UnlinkCrystal(Crystal &crystal);
    #ifdef __WX__CRYST__
       //to access mMaxSinThetaOvLambda
       friend class WXDiffractionSingleCrystal;

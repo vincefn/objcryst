@@ -46,8 +46,7 @@ class FoxProject
       /// Replace the whole project by new objects, which cannot use those of the current one.
       void Replace(ObjCryst::LoadedObjects &&loaded);
       /** Remove all objects from the project and the registries: optimizers, then diffraction data, then
-      * crystals. An object which is also owned elsewhere survives, but diffraction data still only
-      * borrow their Crystal, so an external owner must keep both.
+      * crystals. An object which is also owned elsewhere survives, with the Crystal that it uses.
       */
       void Clear();
 

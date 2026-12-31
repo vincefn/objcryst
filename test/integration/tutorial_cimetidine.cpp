@@ -48,9 +48,9 @@ namespace
 // Step 1-2: create the Crystal (unit cell + spacegroup) and import the
 // Cimetidine molecule from the Fenske-Hall Z-matrix file, mirroring
 // WXCrystal::OnMenuImportMoleculeFromFenskeHallZMatrix() in wxCrystal.cpp.
-Crystal* CreateCimetidineCrystal(const std::string& fhzPath)
+ObjCryst::ref<Crystal> CreateCimetidineCrystal(const std::string& fhzPath)
 {
-   Crystal* cryst = new Crystal(10.394, 18.819, 6.825, 90 * DEG2RAD, 106.44 * DEG2RAD, 90 * DEG2RAD, "P121/a1");
+   const auto cryst = make_ref<Crystal>(10.394, 18.819, 6.825, 90 * DEG2RAD, 106.44 * DEG2RAD, 90 * DEG2RAD, "P121/a1");
    cryst->SetName("Cimetidine");
 
    std::ifstream fin(fhzPath.c_str());
@@ -260,10 +260,10 @@ void RunTutorial(const std::string& rootDir)
    const std::string fhzPath = rootDir + "/Fox/example/tutorial-cimetidine/cime.fhz";
    const std::string dataPath = rootDir + "/Fox/example/tutorial-cimetidine/cime.dat";
 
-   Crystal* cryst = CreateCimetidineCrystal(fhzPath);
+   const auto cryst = CreateCimetidineCrystal(fhzPath);
    Check(cryst->GetNbScatterer() > 0, "Cimetidine crystal should have a scatterer after Z-matrix import");
 
-   PowderPattern* pattern = CreateCimetidinePowderPattern(*cryst, dataPath);
+   const ObjCryst::ref<PowderPattern> pattern(CreateCimetidinePowderPattern(*cryst, dataPath));
    Check(pattern->GetNbPoint() > 0, "Powder pattern should have been imported with a non-zero number of points");
 
    // Step 6: Global Optimization -- Parallel Tempering (the MonteCarloObj

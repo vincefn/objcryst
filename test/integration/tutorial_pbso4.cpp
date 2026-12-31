@@ -51,9 +51,9 @@ namespace
 // types, the Pb atom, and the SO4 tetrahedron, mirroring
 // WXCrystal::OnMenuAddScatterer() (cases ID_CRYSTAL_MENU_SCATT_ADDATOM and
 // ID_CRYSTAL_MENU_SCATT_ADDTETRAHEDRON) in wxCrystal.cpp.
-Crystal* CreatePbSO4Crystal()
+ObjCryst::ref<Crystal> CreatePbSO4Crystal()
 {
-   Crystal* cryst = new Crystal(8.482, 5.398, 6.959, "Pnma");
+   const auto cryst = make_ref<Crystal>(8.482, 5.398, 6.959, "Pnma");
    cryst->SetName("PbSO4");
 
    cryst->AddScatteringPower(new ScatteringPowerAtom("Pb", "Pb"));
@@ -189,11 +189,11 @@ void RunTutorial(const std::string& rootDir)
    const std::string xrayPath = rootDir + "/Fox/example/tutorial-pbso4/xray.dat";
    const std::string neutronPath = rootDir + "/Fox/example/tutorial-pbso4/neutron.dat";
 
-   Crystal* cryst = CreatePbSO4Crystal();
+   const auto cryst = CreatePbSO4Crystal();
    Check(cryst->GetNbScatterer() == 2, "PbSO4 crystal should have 2 scatterers: the Pb atom and the SO4 tetrahedron");
 
-   PowderPattern* xrayPattern = CreateXRayPattern(*cryst, xrayPath);
-   PowderPattern* neutronPattern = CreateNeutronPattern(*cryst, neutronPath);
+   const ObjCryst::ref<PowderPattern> xrayPattern(CreateXRayPattern(*cryst, xrayPath));
+   const ObjCryst::ref<PowderPattern> neutronPattern(CreateNeutronPattern(*cryst, neutronPath));
    Check(xrayPattern->GetNbPoint() > 0, "X-ray powder pattern should have been imported with a non-zero number of points");
    Check(neutronPattern->GetNbPoint() > 0,
          "Neutron powder pattern should have been imported with a non-zero number of points");

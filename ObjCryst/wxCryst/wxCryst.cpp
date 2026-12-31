@@ -65,7 +65,6 @@ WXRootAdoption::~WXRootAdoption() {sAdoptRoot=nullptr;}
 void WXAdoptRoot(const ref<RefinableObj> &root)
 {
    if(sAdoptRoot) sAdoptRoot(root);
-   else root->inc_ref();// No owner: keep it until the end, since diffraction data only borrow their Crystal
 }
 
 wxMultiChoiceDialog_ListBox::wxMultiChoiceDialog_ListBox(wxWindow* parent, const wxString& message, const wxString& caption,

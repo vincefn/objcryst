@@ -42,7 +42,8 @@ using namespace ObjCryst;
 void fluorine()
 {
    //Create crystal structure
-      Crystal caf2(5.46,5.46,5.46,"Fm3m");
+      const auto caf2Owner = make_ref<Crystal>(5.46,5.46,5.46,"Fm3m");
+      Crystal& caf2 = *caf2Owner;
       caf2.SetName("CaF2");
       // Create atom types
       ScatteringPowerAtom *ScattPowCa=new ScatteringPowerAtom("Ca","Pb",0.6);

@@ -36,7 +36,8 @@ SpeedTestReport SpeedTest(const unsigned int nbAtom, const int nbAtomType,const 
                           const RadiationType radiation, const unsigned long nbReflections,
                           const unsigned int dataType,const REAL time)
 {
-   Crystal cryst(9,11,15,1.2,1.3,1.7,spacegroup);
+   const auto crystOwner = make_ref<Crystal>(9,11,15,1.2,1.3,1.7,spacegroup);
+   Crystal& cryst = *crystOwner;
    for(int i=0;i<nbAtomType;++i)
    {
       cryst.AddScatteringPower(new ScatteringPowerAtom("O","O",1.5));

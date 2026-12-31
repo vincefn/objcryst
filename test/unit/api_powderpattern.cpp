@@ -214,7 +214,8 @@ void TestPowderPatternObsInitialized()
 void TestPowderPatternDiffraction()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
 
    PowderPattern p;
    p.SetRadiationType(RAD_XRAY);
@@ -285,7 +286,8 @@ void TestPowderPatternScaleFactorIntegrated()
 void TestPowderPatternScaleFactorLifetime()
 {
    using namespace ObjCryst;
-   Crystal crystal = MakePbso4Crystal();
+   const auto crystalOwner = MakePbso4Crystal();
+   Crystal& crystal = *crystalOwner;
    auto pattern = make_ref<PowderPattern>();
    std::vector<PowderPatternComponent*> components;
    std::vector<ObjCryst::ref<RefinablePar>> scales;
@@ -367,9 +369,10 @@ void TestPowderPatternComponentOwnership()
       Check(background->ref_count()==1,"Setting the parent must not keep the component");
    }
    Check(!background->HasParentPowderPattern(),"A component must not keep its pattern");
-   bool expired=false;
-   try { background->GetParentPowderPattern(); } catch(const ObjCrystException&) { expired=true; }
-   Check(expired,"Using a deleted pattern must throw an exception");
+   string message;
+   try { background->GetParentPowderPattern(); } catch(const ObjCrystException &e) { message=e.message; }
+   Check(message=="This PowderPatternBackground needs its PowderPattern, which was deleted or never set",
+         "Using a deleted pattern must throw an exception");
 
    PowderPattern other;
    other.SetPowderPatternPar(0,.01,24);
@@ -399,15 +402,22 @@ void TestPowderPatternComponentOwnership()
       Check(background->GetPowderPatternCalc().size()==24,"Reattachment must recalculate on the new grid");
    }
    Check(&background->GetParentPowderPattern()==&other,"Former host destruction must preserve the new parent");
+   auto crystal=make_ref<Crystal>(5.64,5.64,5.64,"Fm-3m");
    auto phase=make_ref<PowderPatternDiffraction>();
+   phase->SetName("NaCl");
+   phase->SetCrystal(*crystal);
    {
       PowderPattern owner;
+      owner.SetWavelength("CuA1");
+      owner.SetPowderPatternPar(10*DEG2RAD,.04*DEG2RAD,1000);
       owner.AddPowderPatternComponent(*phase);
+      owner.Prepare();
    }
    Check(phase->ref_count()==1,"An outside reference must survive owner destruction");
-   bool detached=false;
-   try { phase->GetPowderPatternCalc(); } catch(const ObjCrystException&) { detached=true; }
-   Check(detached,"A phase cannot be calculated after its pattern was deleted");
+   message.clear();
+   try { phase->GetPowderPatternCalc(); } catch(const ObjCrystException &e) { message=e.message; }
+   Check(message=="This PowderPatternDiffraction:NaCl needs its PowderPattern, which was deleted or never set",
+         "A phase cannot be calculated after its pattern was deleted, and the exception names it");
 }
 
 void TestPowderPatternComponentMove()
@@ -446,7 +456,11 @@ void TestPowderPatternComponentMove()
       // The second pattern is older than what is calculated with the first one
       first->AddPowderPatternComponent(*moved);
       Check(calc(*first).max()>0,"The first pattern must be calculated");
+      Check(first->GetLSQObs(1).numElements()>0 && first->GetLSQObs(1).numElements()==first->GetLSQCalc(1).numElements(),
+            "The integrated pattern must be calculated");
       first->RemovePowderPatternComponent(*moved);
+      Check(first->GetLSQObs(1).numElements()==0 && first->GetLSQWeight(1).numElements()==0
+            && first->GetLSQCalc(1).numElements()==0,"Nothing can be integrated without a phase");
       if(deleted) first.reset();
       second->AddPowderPatternComponent(*moved);
       const CrystVector_REAL c0=calc(*expected), c1=calc(*second);
@@ -460,7 +474,8 @@ void TestPowderPatternComponentMove()
 void TestPowderPatternComponentCopy()
 {
    using namespace ObjCryst;
-   Crystal crystal=MakePbso4Crystal();
+   const auto crystalOwner = MakePbso4Crystal();
+   Crystal& crystal = *crystalOwner;
    PowderPattern source;
    source.SetWavelength("CuA1");
    source.SetPowderPatternPar(10*DEG2RAD,.04*DEG2RAD,2000);
@@ -568,7 +583,8 @@ void TestPowderPatternFitScaleBeginOptimization()
    // BeginOptimization() fits the scale factors (even fixed ones) unless the
    // "Fit Scale Factors at Beginning of Optimization" option is set to "No".
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
 
    PowderPattern p;
    p.SetRadiationType(RAD_XRAY);
@@ -613,8 +629,10 @@ void TestPowderPatternFitScaleExcludedRegionsMultiPhase()
    // skipped the excluded region indexed by the phase number instead of
    // all excluded regions.
    using namespace ObjCryst;
-   Crystal c1 = MakePbso4Crystal();
-   Crystal c2(5.64, 5.64, 5.64, "Fm-3m");
+   const auto c1Owner = MakePbso4Crystal();
+   Crystal& c1 = *c1Owner;
+   const auto c2Owner = make_ref<Crystal>(5.64, 5.64, 5.64, "Fm-3m");
+   Crystal& c2 = *c2Owner;
    auto* na = new ScatteringPowerAtom("Na", "Na", 1.0);
    auto* cl = new ScatteringPowerAtom("Cl", "Cl", 1.0);
    c2.AddScatteringPower(na);
@@ -667,7 +685,8 @@ void TestPowderPatternFitScaleExcludedRegionsMultiPhase()
 void TestPowderPatternDiffractionMuRAbsorption()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
 
    PowderPattern p;
    p.SetRadiationType(RAD_XRAY);
@@ -712,7 +731,8 @@ ObjCryst::PowderPattern* MakePolarRatePattern(ObjCryst::Crystal& c, const REAL p
 void TestPowderPatternLinearPolarRateRecalc()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
 
    PowderPattern* p = MakePolarRatePattern(c, 0, false);
    const CrystVector_REAL before = p->GetPowderPatternCalc();
@@ -743,7 +763,8 @@ void TestPowderPatternLinearPolarRateRecalc()
 void TestPowderPatternDiffractionIntensityCorrMaxSinThetaOvLambda()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
 
    PowderPattern* p = MakePolarRatePattern(c, 0, false);
    auto& phase = dynamic_cast<PowderPatternDiffraction&>(p->GetPowderPatternComponent(0));
@@ -882,7 +903,8 @@ void CheckPatternRecalculated(const CrystVector_REAL& before, const CrystVector_
 void TestPowderPatternTextureMarchDollaseRecalc()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    PowderPatternDiffraction *diff, *diffFresh;
 
    PowderPattern* fresh1 = MakeTexturePattern(c, diffFresh, 1);
@@ -919,7 +941,8 @@ bool HasPar(const ObjCryst::RefinableObj& obj, const std::string& name)
 void TestTextureMarchDollaseDeletePhase()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    PowderPatternDiffraction *diff, *diffFresh;
 
    PowderPattern* fresh0 = MakeTexturePattern(c, diffFresh, 0);
@@ -982,7 +1005,8 @@ void TestTextureMarchDollaseDeletePhase()
 void TestPowderPatternDiffractionLeBailFhklObsSq()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
 
    PowderPattern p;
    p.SetRadiationType(RAD_XRAY);
@@ -1040,7 +1064,8 @@ void TestPowderPatternDiffractionLeBailFhklObsSq()
 void TestPowderPatternDiffractionSetFhklObsSqRecalc()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
 
    PowderPattern p;
    p.SetRadiationType(RAD_XRAY);
@@ -1077,7 +1102,8 @@ void TestPowderPatternDiffractionSetFhklObsSqRecalc()
 void TestPowderPatternDiffractionSetFhklObsSqInvalid()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
 
    PowderPattern p;
    p.SetRadiationType(RAD_XRAY);
@@ -1134,7 +1160,8 @@ void TestPowderPatternDiffractionSetFhklObsSqInvalid()
 void TestPowderPatternDiffractionFhklObsSqNewReflections()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
 
    PowderPattern p;
    p.SetRadiationType(RAD_XRAY);
@@ -1195,7 +1222,8 @@ void TestPowderPatternDiffractionFhklObsSqNewReflections()
 void TestPowderPatternDiffractionReflProfiles()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
 
    PowderPattern p;
    p.SetRadiationType(RAD_XRAY);
@@ -1291,7 +1319,8 @@ void TestPowderPatternImport()
 void TestScatteringCorrSubclasses()
 {
    using namespace ObjCryst;
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    DiffractionDataSingleCrystal sc(c, false);
    sc.SetRadiationType(RAD_XRAY);
    sc.SetWavelength(1.54056);
@@ -1393,7 +1422,8 @@ void TestReflectionProfileDoubleExponentialPseudoVoigt()
    using namespace ObjCryst;
    // This profile needs a unit cell to compute d_hkl for each reflection;
    // without one, the instrument parameters divide by a zero d-spacing.
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    ReflectionProfileDoubleExponentialPseudoVoigt profile(c);
    Check(!profile.IsAnisotropic(), "DoubleExponentialPseudoVoigt should not be anisotropic by default");
 
@@ -1423,40 +1453,79 @@ void TestReflectionProfileCellLifetime()
       Check(std::isfinite(after) && std::abs(after-before) > 1e-6,
             "A borrowed cell must still supply live lattice changes");
       {
-         PowderPatternDiffraction first, second;
-         first.SetProfile(profile.get());
-         bool rejected=false;
-         try { second.SetProfile(profile.get()); } catch(const ObjCrystException&) { rejected=true; }
-         Check(rejected && profile->ref_count()==2 && &second.GetProfile()!=profile.get(),
-               "Two diffraction phases must not share the mutable TOF cell context");
-         first.SetProfile(new ReflectionProfilePseudoVoigt);
-         second.SetProfile(profile.get());
+         PowderPatternDiffraction noCrystal;
+         noCrystal.SetProfile(profile.get());
       }
-      PowderPatternDiffraction reattached;
-      reattached.SetProfile(profile.get());
       CheckNearAbs(profile->GetProfile(x,0.,1.,0.,0.)(100),after,0.,
-                   "Attaching or detaching a profile must preserve the supplied cell");
+                   "A phase without crystal must not change the cell of its profile");
    }
    ObjCryst::ref<ReflectionProfileDoubleExponentialPseudoVoigt> copy(profile->CreateCopy());
-   bool expired=false, widthExpired=false;
-   try { copy->GetProfile(x,0.,1.,0.,0.); } catch(const ObjCrystException&) { expired=true; }
-   try { profile->GetFullProfileWidth(.04,0.,1.,0.,0.); } catch(const ObjCrystException&) { widthExpired=true; }
-   Check(expired && widthExpired,"Both calculations must reject a destroyed cell, including after a copy");
+   string message, widthMessage;
+   try { copy->GetProfile(x,0.,1.,0.,0.); } catch(const ObjCrystException &e) { message=e.message; }
+   try { profile->GetFullProfileWidth(.04,0.,1.,0.,0.); } catch(const ObjCrystException &e) { widthMessage=e.message; }
+   Check(message=="This ReflectionProfileDoubleExponentialPseudoVoigt needs its UnitCell, which was deleted or never set"
+         && widthMessage==message,"Both calculations must reject a deleted cell, including after a copy");
 
-   Crystal crystal(7.,6.,5.,"P 1");
-   PowderPatternDiffraction rebound;
-   rebound.SetProfile(profile.get());
-   rebound.SetCrystal(crystal);
-   Check(std::isfinite(profile->GetProfile(x,0.,1.,0.,0.)(100)),
-         "Setting the phase crystal must rebind the TOF profile to a live cell");
+   // The phase gives its crystal to the profile, whatever is set first
+   const auto crystalOwner = make_ref<Crystal>(7.,6.,5.,"P 1");
+   Crystal& crystal = *crystalOwner;
+   const REAL expected=ReflectionProfileDoubleExponentialPseudoVoigt(crystal).GetProfile(x,0.,1.,0.,0.)(100);
+   PowderPatternDiffraction phase;
+   phase.SetProfile(profile.get());
+   phase.SetCrystal(crystal);
+   CheckNearAbs(profile->GetProfile(x,0.,1.,0.,0.)(100),expected,0.,"SetCrystal() must give the cell to the profile");
+   auto other=make_ref<ReflectionProfileDoubleExponentialPseudoVoigt>();
+   phase.SetProfile(other.get());
+   CheckNearAbs(other->GetProfile(x,0.,1.,0.,0.)(100),expected,0.,"SetProfile() must give the cell to the profile");
+}
+
+void TestPowderCrystalLifetime()
+{
+   using namespace ObjCryst;
+   const long nbObject=gRefinableObjRegistry.GetNb();
+   {
+      auto pattern=make_ref<PowderPattern>();
+      pattern->SetWavelength("CuA1");
+      pattern->SetPowderPatternPar(10*DEG2RAD,.04*DEG2RAD,2000);
+      auto phase=make_ref<PowderPatternDiffraction>();
+      auto crystal=MakePbso4Crystal();
+      const Crystal *const pCrystal=crystal.get();
+      phase->SetCrystal(*crystal);
+      phase->SetProfile(make_ref<ReflectionProfileDoubleExponentialPseudoVoigt>(*crystal).get());
+      crystal.reset();
+      pattern->AddPowderPatternComponent(*phase);
+      pattern->Prepare();
+      CrystVector_REAL intensities(phase->GetNbReflBelowMaxSinThetaOvLambda());
+      intensities=23.;
+      phase->SetFhklObsSq(intensities);
+      Check(pCrystal->ref_count()==2,"The phase and its extracted data should keep the crystal");
+      Check(std::isfinite(pattern->GetPowderPatternCalc().max()),"The pattern should remain usable");
+
+      auto copy=make_ref<PowderPatternDiffraction>(*phase);
+      Check(pCrystal->ref_count()==3 && &copy->GetCrystal()==pCrystal,"A copied phase should keep the crystal");
+      pattern.reset();
+      phase.reset();
+      Check(pCrystal->ref_count()==1 && pCrystal->GetClientRegistry().GetNb()==1,"Only the copy should use the crystal");
+
+      // The profile uses the unit cell, so the last crystal must live until it is updated
+      auto next=make_ref<Crystal>(7.,6.,5.,"P 1");
+      const long nbCrystal=gCrystalRegistry.GetNb();
+      copy->SetCrystal(*next);
+      Check(gCrystalRegistry.GetNb()==nbCrystal-1,"The previous crystal should be deleted");
+      const auto x=MakePowderPatternXGrid(-1.,.01,201);
+      Check(std::isfinite(copy->GetProfile().GetProfile(x,0.,1.,0.,0.)(100)),"The profile should use the new unit cell");
+   }
+   Check(gRefinableObjRegistry.GetNb()==nbObject,"Some objects are still alive");
 }
 
 void TestPowderLeBailOwnershipAndXML()
 {
    using namespace ObjCryst;
-   Crystal crystal=MakePbso4Crystal();
+   const auto crystalOwner = MakePbso4Crystal();
+   Crystal& crystal = *crystalOwner;
    crystal.SetName("Le Bail XML PbSO4");
-   Crystal nextCrystal(7.,6.,5.,"P 1");
+   const auto nextCrystalOwner = make_ref<Crystal>(7.,6.,5.,"P 1");
+   Crystal& nextCrystal = *nextCrystalOwner;
    const auto total=gDiffractionDataSingleCrystalRegistry.GetNb();
    ObjCryst::ref<DiffractionDataSingleCrystal> extracted;
    {
@@ -1503,13 +1572,14 @@ void TestPowderLeBailOwnershipAndXML()
       Check(clients.GetNb()==2,"Destroying an XML-loaded phase must remove its extracted data and phase from the crystal");
       pattern.RemovePowderPatternComponent(*phase);
       phase->SetCrystal(nextCrystal);
-      Check(!phase->HasFhklObsSq() && extracted->ref_count()==1,
-            "Changing phase crystal must drop the previous crystal's extracted dataset");
+      Check(phase->HasFhklObsSq() && extracted->ref_count()==2 && &extracted->GetCrystal()==&nextCrystal,
+            "The extracted data must be kept, and use the new crystal of the phase");
    }
    CheckNearAbs(extracted->GetFhklObsSq()(0),23.,0.,"An independently retained dataset must survive its former phase");
-   Check(crystal.GetClientRegistry().GetNb()==1,"Only the retained dataset should still be registered with its crystal");
+   Check(crystal.GetClientRegistry().GetNb()==0 && nextCrystal.GetClientRegistry().GetNb()==1,
+         "Only the retained dataset should still be registered, with the new crystal");
    extracted.reset();
-   Check(crystal.GetClientRegistry().GetNb()==0 && gDiffractionDataSingleCrystalRegistry.GetNb()==total,
+   Check(nextCrystal.GetClientRegistry().GetNb()==0 && gDiffractionDataSingleCrystalRegistry.GetNb()==total,
          "Final release must remove the dataset from the live crystal's clients");
 }
 
@@ -1532,7 +1602,8 @@ void TestReflectionProfilePseudoVoigtAnisotropicDirect()
    const REAL xMax = xMin + step * static_cast<REAL>(nbPoint - 1);
    const CrystVector_REAL patternX = MakePowderPatternXGrid(xMin, step, nbPoint);
 
-   Crystal c = MakePbso4Crystal();
+   const auto cOwner = MakePbso4Crystal();
+   Crystal& c = *cOwner;
    DiffractionDataSingleCrystal sc(c, false);
    sc.SetRadiationType(RAD_XRAY);
    sc.SetWavelength(wavelength);
@@ -1666,6 +1737,19 @@ void TestPowderPatternProfileOwnership()
       Check(phase.GetClockMaster()>before,"The installed profile must update the phase clock");
    }
    Check(replacement->ref_count()==1,"A retained profile must survive its phase");
+   {
+      PowderPatternDiffraction first;
+      first.SetProfile(replacement.get());
+      {
+         PowderPatternDiffraction second;
+         second.SetProfile(replacement.get());
+         Check(replacement->ref_count()==3,"Two phases can share a profile");
+      }
+      const RefinableObjClock before=first.GetClockMaster();
+      replacement->GetPar("W").SetValue(.00005);
+      Check(replacement->ref_count()==2 && first.GetClockMaster()>before,
+            "A shared profile must still work after the other phase was deleted");
+   }
    replacement->GetPar("W").SetValue(.00004);
    CheckNearAbs(replacement->GetPar("W").GetValue(),.00004,1e-10,"Retained profile parameters must remain usable");
 }
@@ -1728,6 +1812,7 @@ int main(int argc, char* argv[])
    else if(testName == "texture-march-dollase-delete-phase") TestTextureMarchDollaseDeletePhase();
    else if(testName == "powderpattern-profile-ownership") TestPowderPatternProfileOwnership();
    else if(testName == "reflectionprofile-cell-lifetime") TestReflectionProfileCellLifetime();
+   else if(testName == "powderpattern-crystal-lifetime") TestPowderCrystalLifetime();
    else if(testName == "powderpattern-lebail-ownership-xml") TestPowderLeBailOwnershipAndXML();
    else if(testName == "powderpattern-release-hook") TestPowderPatternReleaseHook();
    else if(testName == "powderpattern-diffraction-lebail-fhklobs") TestPowderPatternDiffractionLeBailFhklObsSq();
