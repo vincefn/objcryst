@@ -23,13 +23,11 @@
 #include <iomanip>
 
 #include "ObjCryst/RefinableObj/GlobalOptimObj.h"
-#include "ObjCryst/ObjCryst/ProjectRootRegistration.h"
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/Quirks/VFNStreamFormat.h"
 #include "ObjCryst/Quirks/VFNDebug.h"
 #include "ObjCryst/Quirks/Chronometer.h"
 #include "ObjCryst/ObjCryst/IO.h"
-#include "ObjCryst/ObjCryst/XMLLoadContext.h"
 #include "ObjCryst/RefinableObj/LSQNumObj.h"
 
 #include "ObjCryst/ObjCryst/Molecule.h"
@@ -605,33 +603,7 @@ void OptimizationObj::AddOption(RefObjOpt *opt)
 //       MonteCarloObj
 //
 //#################################################################################
-MonteCarloObj::MonteCarloObj():
-MonteCarloObj(detail::StagedRoot{})
-{
-   gOptimizationObjRegistry.Register(*this);
-}
-
-MonteCarloObj::MonteCarloObj(detail::StagedRoot):
-OptimizationObj(""),
-mCurrentCost(-1),
-mTemperatureMax(1e6),mTemperatureMin(.001),mTemperatureGamma(1.0),
-mMutationAmplitudeMax(8.),mMutationAmplitudeMin(.125),mMutationAmplitudeGamma(1.0),
-mNbTrialRetry(0),mMinCostRetry(0)
-#ifdef __WX__CRYST__
-,mpWXCrystObj(0)
-#endif
-{
-   VFN_DEBUG_ENTRY("MonteCarloObj::MonteCarloObj()",5)
-   this->InitOptions();
-   mGlobalOptimType.SetChoice(GLOBAL_OPTIM_PARALLEL_TEMPERING);
-   mAnnealingScheduleTemp.SetChoice(ANNEALING_SMART);
-   mAnnealingScheduleMutation.SetChoice(ANNEALING_EXPONENTIAL);
-   mXMLAutoSave.SetChoice(5);//Save after each Run
-   mAutoLSQ.SetChoice(0);
-   VFN_DEBUG_EXIT("MonteCarloObj::MonteCarloObj()",5)
-}
-
-MonteCarloObj::MonteCarloObj(const string name):
+MonteCarloObj::MonteCarloObj(const string name, const bool regist):
 OptimizationObj(name),
 mCurrentCost(-1),
 mTemperatureMax(1e6),mTemperatureMin(.001),mTemperatureGamma(1.0),
@@ -648,7 +620,7 @@ mNbTrialRetry(0),mMinCostRetry(0)
    mAnnealingScheduleMutation.SetChoice(ANNEALING_EXPONENTIAL);
    mXMLAutoSave.SetChoice(5);//Save after each Run
    mAutoLSQ.SetChoice(0);
-   gOptimizationObjRegistry.Register(*this);
+   if(regist) gOptimizationObjRegistry.Register(*this);
    VFN_DEBUG_EXIT("MonteCarloObj::MonteCarloObj()",5)
 }
 
@@ -671,27 +643,6 @@ mNbTrialRetry(old.mNbTrialRetry),mMinCostRetry(old.mMinCostRetry)
 
    gOptimizationObjRegistry.Register(*this);
    VFN_DEBUG_EXIT("MonteCarloObj::MonteCarloObj(&old)",5)
-}
-
-MonteCarloObj::MonteCarloObj(const bool internalUseOnly):
-OptimizationObj(""),
-mCurrentCost(-1),
-mTemperatureMax(.03),mTemperatureMin(.003),mTemperatureGamma(1.0),
-mMutationAmplitudeMax(16.),mMutationAmplitudeMin(.125),mMutationAmplitudeGamma(1.0),
-mNbTrialRetry(0),mMinCostRetry(0)
-#ifdef __WX__CRYST__
-,mpWXCrystObj(0)
-#endif
-{
-   VFN_DEBUG_ENTRY("MonteCarloObj::MonteCarloObj(bool)",5)
-   this->InitOptions();
-   mGlobalOptimType.SetChoice(GLOBAL_OPTIM_PARALLEL_TEMPERING);
-   mAnnealingScheduleTemp.SetChoice(ANNEALING_SMART);
-   mAnnealingScheduleMutation.SetChoice(ANNEALING_EXPONENTIAL);
-   mXMLAutoSave.SetChoice(5);//Save after each Run
-   mAutoLSQ.SetChoice(0);
-   if(false==internalUseOnly) gOptimizationObjRegistry.Register(*this);
-   VFN_DEBUG_EXIT("MonteCarloObj::MonteCarloObj(bool)",5)
 }
 
 MonteCarloObj::~MonteCarloObj()
@@ -2274,9 +2225,7 @@ void MonteCarloObj::XMLInput(istream &is,const XMLCrystTag &tagg)
             if("ObjectName"==tag.GetAttributeName(i)) name=tag.GetAttributeValue(i);
             if("ObjectType"==tag.GetAttributeName(i)) type=tag.GetAttributeValue(i);
          }
-         auto *obj = detail::FindXMLReferencedRoot(is,name,type);
-         if(obj == nullptr) obj = &gRefinableObjRegistry.GetObj(name,type);
-         this->AddRefinableObj(*obj);
+         this->AddRefinableObj(detail::FindXMLObject(name,type));
          continue;
       }
    }

@@ -160,7 +160,7 @@ void ZAtom::WXNotifyDelete()
 //######################################################################
 ZMoveMinimizer::ZMoveMinimizer(ZScatterer &scatt):
 RefinableObj(true),
-mpZScatt(&scatt),mOptimObj(true)
+mpZScatt(&scatt),mOptimObj("",false)
 {
    mOptimObj.SetAlgorithmSimulAnnealing(ANNEALING_EXPONENTIAL,.1,.001,
                                             ANNEALING_EXPONENTIAL,16,.25);

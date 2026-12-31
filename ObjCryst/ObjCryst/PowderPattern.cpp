@@ -30,7 +30,6 @@
 #include "cctbx/sgtbx/space_group.h" // For fullprof export
 
 #include "ObjCryst/ObjCryst/PowderPattern.h"
-#include "ObjCryst/ObjCryst/ProjectRootRegistration.h"
 #include "ObjCryst/ObjCryst/Molecule.h" // For fullprof export
 #include "ObjCryst/ObjCryst/PowderPatternBackgroundBayesianMinimiser.h"
 #include "ObjCryst/RefinableObj/Simplex.h"
@@ -132,7 +131,7 @@ ObjRegistry<PowderPatternComponent>
    gPowderPatternComponentRegistry("List of all PowderPattern Components");
 
 PowderPatternComponent::PowderPatternComponent():
-mIsScalable(false)
+mIsScalable(false),mpParentPowderPattern(*this,"PowderPattern")
 {
    gPowderPatternComponentRegistry.Register(*this);
    mClockMaster.AddChild(mClockBraggLimits);
@@ -195,7 +194,8 @@ void PowderPatternComponent::SetParentPowderPattern(PowderPattern &pattern)
 {
    if(mpParentPowderPattern.get()==&pattern) return;
    if(this->IsInPowderPattern())
-      throw ObjCrystException("Powder pattern component is already in another PowderPattern");
+      throw ObjCrystException("This "+this->GetClassAndName()+" is already in another "
+                              +mpParentPowderPattern->GetClassAndName());
    if(mpParentPowderPattern)
    {
       mClockMaster.RemoveChild(mpParentPowderPattern->GetIntegratedProfileLimitsClock());
@@ -1105,7 +1105,7 @@ PowderPatternDiffraction::~PowderPatternDiffraction()
    this->RemoveSubRefObj(*mCorrTextureEllipsoid);
    mCorrTextureMarchDollase->DetachData();
    mCorrTextureEllipsoid->DetachData();
-   this->DetachProfile();
+   this->RemoveSubRefObj(*mpReflectionProfile);
 }
 const string& PowderPatternDiffraction::GetClassName() const
 {
@@ -1116,6 +1116,13 @@ const string& PowderPatternDiffraction::GetClassName() const
 PowderPatternDiffraction* PowderPatternDiffraction::CreateCopy()const
 {
    return new PowderPatternDiffraction(*this);
+}
+
+void PowderPatternDiffraction::SetParentPowderPattern(PowderPattern &pattern)
+{
+   this->PowderPatternComponent::SetParentPowderPattern(pattern);
+   // The wavelength clock of the new pattern can be older than f' and f"
+   mClockScattFactorResonant.Reset();
 }
 
 const CrystVector_REAL& PowderPatternDiffraction::GetPowderPatternCalc()const
@@ -1136,48 +1143,27 @@ void PowderPatternDiffraction::SetReflectionProfilePar(const ReflectionProfileTy
                                                        const REAL eta0, const REAL eta1)
 {
    VFN_DEBUG_MESSAGE("PowderPatternDiffraction::SetReflectionProfilePar()",5)
-   auto p=make_ref<ReflectionProfilePseudoVoigt>();
+   ReflectionProfilePseudoVoigt* p=new ReflectionProfilePseudoVoigt();
    p->SetProfilePar(w,u,v,eta0,eta1);
-   this->SetProfile(p.get());
+   this->SetProfile(p);
 }
 
 void PowderPatternDiffraction::SetProfile(ReflectionProfile *p)
 {
-   if(!p) throw ObjCrystException("PowderPatternDiffraction::SetProfile(): null profile");
+   if(p==nullptr) throw ObjCrystException("This "+this->GetClassAndName()+" needs a reflection profile");
    if(p==mpReflectionProfile.get()) return;
-
-   ref<ReflectionProfile> next(p);
-   auto *tof=dynamic_cast<ReflectionProfileDoubleExponentialPseudoVoigt*>(p);
-   if(tof && tof->mpAttachedPhase)
-      throw ObjCrystException("Double-exponential pseudo-Voigt profile already belongs to a powder phase");
-
-   // Keep the existing profile attached until the new sub-object and clock
-   // link are in place. AddSubRefObj can fail after modifying the registry.
-   try
+   if(mpReflectionProfile)
    {
-      this->AddSubRefObj(*next);
+      this->RemoveSubRefObj(*mpReflectionProfile);
+      #ifdef __WX__CRYST__
+      mpReflectionProfile->WXDelete();// It may be kept elsewhere
+      #endif
    }
-   catch(...)
-   {
-      this->RemoveSubRefObj(*next);
-      throw;
-   }
-   this->DetachProfile();
-   if(tof) tof->mpAttachedPhase=this;
-   mpReflectionProfile=std::move(next);
+   mpReflectionProfile=p;
+   if(mpCrystal) mpReflectionProfile->SetUnitCell(*mpCrystal);
+   this->AddSubRefObj(*mpReflectionProfile);
+   // The clocks of the new profile can be older than the last calculation
    mClockProfilePar.Click();
-}
-
-void PowderPatternDiffraction::DetachProfile()
-{
-   if(!mpReflectionProfile) return;
-   this->RemoveSubRefObj(*mpReflectionProfile);
-   if(auto *tof=dynamic_cast<ReflectionProfileDoubleExponentialPseudoVoigt*>(mpReflectionProfile.get()))
-      tof->mpAttachedPhase=nullptr;
-   #ifdef __WX__CRYST__
-   auto *widget=mpReflectionProfile->WXGet();
-   if(widget && widget->GetParent()==this->WXGet()) mpReflectionProfile->WXDelete();
-   #endif
 }
 
 const ReflectionProfile& PowderPatternDiffraction::GetProfile()const
@@ -1319,13 +1305,10 @@ bool PowderPatternDiffraction::HasPowderPatternCalcVariance()const
 
 void PowderPatternDiffraction::SetCrystal(Crystal &crystal)
 {
-   const ref<Crystal> old=mpCrystal;// Kept until everything uses the new one
-   const bool reprep=(old!=nullptr);
-   const bool changed=reprep && old!=&crystal;
+   const bool reprep=(mpCrystal!=nullptr);
    this->ScatteringData::SetCrystal(crystal);
-   if(changed) mpLeBailData.reset();
-   if(auto *tof=dynamic_cast<ReflectionProfileDoubleExponentialPseudoVoigt*>(mpReflectionProfile.get()))
-      tof->SetUnitCell(crystal);
+   mpReflectionProfile->SetUnitCell(crystal);
+   if(mpLeBailData) mpLeBailData->SetCrystal(crystal);
    mClockHKL.Reset();
    if(reprep && mpParentPowderPattern) this->Prepare();
 }
@@ -2918,13 +2901,7 @@ WXCrystObjBasic* PowderPatternDiffraction::WXCreate(wxWindow* parent)
 ObjRegistry<PowderPattern>
    gPowderPatternRegistry("List of all PowderPattern objects");
 
-PowderPattern::PowderPattern():
-PowderPattern(detail::StagedRoot{})
-{
-   detail::RegisterProjectRoot(*this,gPowderPatternRegistry);
-}
-
-PowderPattern::PowderPattern(detail::StagedRoot):
+PowderPattern::PowderPattern(const bool regist):
 mIsXAscending(true),mNbPoint(0),
 mRadiation(make_ref<Radiation>()),
 mXZero(0.),m2ThetaDisplacement(0.),m2ThetaTransparency(0.),m2ThetaFlatDetDispRatio(0.),
@@ -2934,7 +2911,13 @@ mMuR(0), mUseFastLessPreciseFunc(false),
 mStatisticsExcludeBackground(false),mMaxSinThetaOvLambda(10),mNbPointUsed(0)
 {
    mSubObjRegistry.SetName("SubObjRegistry for a PowderPattern object");
+   this->AddSubRefObj(*mRadiation);
    this->Init();
+   if(regist)
+   {
+      gPowderPatternRegistry.Register(*this);
+      gTopRefinableObjRegistry.Register(*this);
+   }
    mClockMaster.AddChild(mClockPowderPatternPar);
    mClockMaster.AddChild(mClockNbPointUsed);
    mClockMaster.AddChild(mClockPowderPatternXCorr);
@@ -2944,15 +2927,6 @@ mStatisticsExcludeBackground(false),mMaxSinThetaOvLambda(10),mNbPointUsed(0)
    mClockPowderPatternRadiation.AddChild(mRadiation->GetClockMaster());
    mClockMaster.AddChild(mClockPowderPatternRadiation);
    mClockMaster.AddChild(mClockCorrAbs);
-   try
-   {
-      this->AddSubRefObj(*mRadiation);
-   }
-   catch(...)
-   {
-      this->RemoveSubRefObj(*mRadiation);
-      throw;
-   }
 }
 
 PowderPattern::PowderPattern(const PowderPattern &old):
