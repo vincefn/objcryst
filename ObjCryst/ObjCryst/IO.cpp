@@ -305,15 +305,15 @@ LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is)
          }
          if(type=="GlobalOptimObj")
          {
-            auto optimizer=std::make_unique<MonteCarloObj>();
+            auto optimizer=std::make_unique<MonteCarloObj>("",false);
             optimizer->XMLInput(is,tag);
             document.Add(std::move(optimizer));
             continue;
          }
          ref<RefinableObj> obj;
-         if(type=="Crystal") obj=make_ref<Crystal>();
-         else if(type=="PowderPattern") obj=make_ref<PowderPattern>();
-         else if(type=="DiffractionDataSingleCrystal") obj=make_ref<DiffractionDataSingleCrystal>();
+         if(type=="Crystal") obj=make_ref<Crystal>(false);
+         else if(type=="PowderPattern") obj=make_ref<PowderPattern>(false);
+         else if(type=="DiffractionDataSingleCrystal") obj=make_ref<DiffractionDataSingleCrystal>(false);
          else continue;
          obj->XMLInput(is,tag);
          (*fpObjCrystInformUser)("XML: finished reading "+obj->GetClassAndName());

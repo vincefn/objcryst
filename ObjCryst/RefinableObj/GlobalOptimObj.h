@@ -380,16 +380,14 @@ class OptimizationObj
 class MonteCarloObj:public OptimizationObj
 {
    public:
-      /// Default Constructor
-      MonteCarloObj();
-      /// Constructor
-      MonteCarloObj(const string name);
+      /** \brief Constructor
+      *  \param name: the name of the optimizer
+      *  \param regist: if false, the optimizer is not listed in gOptimizationObjRegistry: it is
+      *  not displayed, nor saved by XMLCrystFileSaveGlobal().
+      */
+      MonteCarloObj(const string name="", const bool regist=true);
       /// Copy constructor
       MonteCarloObj(const MonteCarloObj &old);
-      /// Constructor. Using internalUseOnly=true will avoid registering the
-      /// the object to any registry, and thus (for example) no display will be created,
-      /// nor will this object be automatically be saved.
-      MonteCarloObj(const bool internalUseOnly);
       /// Destructor
       virtual ~MonteCarloObj();
 

@@ -55,48 +55,16 @@ long NiftyStaticGlobalObjectsInitializer_Crystal::mCount=0;
 ////////////////////////////////////////////////////////////////////////
 ObjRegistry<Crystal> gCrystalRegistry("List of all Crystals");
 
-Crystal::Crystal():
-mScattererRegistry("List of Crystal Scatterers"),
-mBumpMergeCost(0.0),mBumpMergeScale(1.0),
-mDistTableMaxDistance(1.0),
-mDistTableForInterMolMaxDistance(1.0),
-mDistMaxMultiplier(2),
-mScatteringPowerRegistry("List of Crystal ScatteringPowers"),
-mBondValenceCost(0.0),mBondValenceCostScale(1.0),
-mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolDistListNeedsInit(true)
-{
-   VFN_DEBUG_MESSAGE("Crystal::Crystal()",10)
-   this->InitOptions();
-   this->Init(10,11,12,M_PI/2+.1,M_PI/2+.2,M_PI/2+.3,"P 1","");
-   gCrystalRegistry.Register(*this);
-   gTopRefinableObjRegistry.Register(*this);
-   mClockMaster.AddChild(mLatticeClock);
-   mClockMaster.AddChild(this->mScattererRegistry.GetRegistryClock());
-   mClockMaster.AddChild(this->mScatteringPowerRegistry.GetRegistryClock());
-}
+Crystal::Crystal(const bool regist):
+Crystal(10,11,12,M_PI/2+.1,M_PI/2+.2,M_PI/2+.3,"P 1",regist)
+{}
 
 Crystal::Crystal(const REAL a, const REAL b, const REAL c, const string &SpaceGroupId):
-mScattererRegistry("List of Crystal Scatterers"),
-mBumpMergeCost(0.0),mBumpMergeScale(1.0),
-mDistTableMaxDistance(1.0),
-mDistTableForInterMolMaxDistance(1.0),
-mDistMaxMultiplier(2),
-mScatteringPowerRegistry("List of Crystal ScatteringPowers"),
-mBondValenceCost(0.0),mBondValenceCostScale(1.0),
-mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolDistListNeedsInit(true)
-{
-   VFN_DEBUG_MESSAGE("Crystal::Crystal(a,b,c,Sg)",10)
-   this->Init(a,b,c,M_PI/2,M_PI/2,M_PI/2,SpaceGroupId,"");
-   this->InitOptions();
-   gCrystalRegistry.Register(*this);
-   gTopRefinableObjRegistry.Register(*this);
-   mClockMaster.AddChild(mLatticeClock);
-   mClockMaster.AddChild(this->mScattererRegistry.GetRegistryClock());
-   mClockMaster.AddChild(this->mScatteringPowerRegistry.GetRegistryClock());
-}
+Crystal(a,b,c,M_PI/2,M_PI/2,M_PI/2,SpaceGroupId)
+{}
 
 Crystal::Crystal(const REAL a, const REAL b, const REAL c, const REAL alpha,
-              const REAL beta, const REAL gamma,const string &SpaceGroupId):
+              const REAL beta, const REAL gamma,const string &SpaceGroupId, const bool regist):
 mScattererRegistry("List of Crystal Scatterers"),
 mBumpMergeCost(0.0),mBumpMergeScale(1.0),
 mDistTableMaxDistance(1.0),
@@ -109,34 +77,20 @@ mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolD
    VFN_DEBUG_MESSAGE("Crystal::Crystal(a,b,c,alpha,beta,gamma,Sg)",10)
    this->Init(a,b,c,alpha,beta,gamma,SpaceGroupId,"");
    this->InitOptions();
-   gCrystalRegistry.Register(*this);
-   gTopRefinableObjRegistry.Register(*this);
+   if(regist)
+   {
+      gCrystalRegistry.Register(*this);
+      gTopRefinableObjRegistry.Register(*this);
+   }
    mClockMaster.AddChild(mLatticeClock);
    mClockMaster.AddChild(this->mScattererRegistry.GetRegistryClock());
    mClockMaster.AddChild(this->mScatteringPowerRegistry.GetRegistryClock());
 }
 
 Crystal::Crystal(const Crystal &old):
-mScattererRegistry("List of Crystal Scatterers"),
-mBumpMergeCost(0.0),mBumpMergeScale(1.0),
-mDistTableMaxDistance(1.0),
-mDistTableForInterMolMaxDistance(1.0),
-mDistMaxMultiplier(2),
-mScatteringPowerRegistry("List of Crystal ScatteringPowers"),
-mBondValenceCost(0.0),mBondValenceCostScale(1.0),
-mInterMolDistCostScale(1.0),mInterMolDistCost(0.0),mCostCalcMethod(0),mInterMolDistListNeedsInit(true)
+Crystal()
 {
-   VFN_DEBUG_MESSAGE("Crystal::Crystal()",10)
    // Only create a default crystal, then copy old using XML
-   this->InitOptions();
-   this->Init(10,11,12,M_PI/2+.1,M_PI/2+.2,M_PI/2+.3,"P 1","");
-   gCrystalRegistry.Register(*this);
-   gTopRefinableObjRegistry.Register(*this);
-   mClockMaster.AddChild(mLatticeClock);
-   mClockMaster.AddChild(mClockScattererList); // Is that a duplicate with the next line ?
-   mClockMaster.AddChild(this->mScattererRegistry.GetRegistryClock());
-   mClockMaster.AddChild(this->mScatteringPowerRegistry.GetRegistryClock());
-
    stringstream sst;
    old.XMLOutput(sst);
    XMLCrystTag tag(sst);

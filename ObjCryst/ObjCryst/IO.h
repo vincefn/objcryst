@@ -64,7 +64,8 @@ class [[nodiscard]] LoadedObjects
 * GlobalOptimObj) from an XML file, as written by XMLCrystFileSaveGlobal().
 *
 * The objects belong to the result, and all are deleted if an exception is thrown. They are
-* still listed in the global registries (e.g. gCrystalRegistry).
+* not listed in gTopRefinableObjRegistry nor in the registry of their class (e.g.
+* gCrystalRegistry), so XMLCrystFileSaveGlobal() does not save them.
 *
 * An object which uses another one (e.g. the Crystal of a powder diffraction phase) can only
 * use those which are before it in the file, and never those which already existed. If several

@@ -2901,7 +2901,7 @@ WXCrystObjBasic* PowderPatternDiffraction::WXCreate(wxWindow* parent)
 ObjRegistry<PowderPattern>
    gPowderPatternRegistry("List of all PowderPattern objects");
 
-PowderPattern::PowderPattern():
+PowderPattern::PowderPattern(const bool regist):
 mIsXAscending(true),mNbPoint(0),
 mRadiation(make_ref<Radiation>()),
 mXZero(0.),m2ThetaDisplacement(0.),m2ThetaTransparency(0.),m2ThetaFlatDetDispRatio(0.),
@@ -2913,8 +2913,11 @@ mStatisticsExcludeBackground(false),mMaxSinThetaOvLambda(10),mNbPointUsed(0)
    mSubObjRegistry.SetName("SubObjRegistry for a PowderPattern object");
    this->AddSubRefObj(*mRadiation);
    this->Init();
-   gPowderPatternRegistry.Register(*this);
-   gTopRefinableObjRegistry.Register(*this);
+   if(regist)
+   {
+      gPowderPatternRegistry.Register(*this);
+      gTopRefinableObjRegistry.Register(*this);
+   }
    mClockMaster.AddChild(mClockPowderPatternPar);
    mClockMaster.AddChild(mClockNbPointUsed);
    mClockMaster.AddChild(mClockPowderPatternXCorr);

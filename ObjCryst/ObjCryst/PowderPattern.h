@@ -716,7 +716,11 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
 class PowderPattern : public RefinableObj
 {
     public:
-      PowderPattern();
+      /** \brief Default constructor
+      *  \param regist: if false, the pattern is not listed in gPowderPatternRegistry nor in
+      *  gTopRefinableObjRegistry, so it is not saved by XMLCrystFileSaveGlobal().
+      */
+      explicit PowderPattern(const bool regist=true);
       /** Copy the observed data and clone built-in background and diffraction
       * components. The copy uses the same Crystal dependencies. Calculated
       * profiles and Le Bail extraction results are not copied.
