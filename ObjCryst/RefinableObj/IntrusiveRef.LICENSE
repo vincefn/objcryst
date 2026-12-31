@@ -1,5 +1,24 @@
+This license applies to parts of IntrusiveRef.h and IntrusiveRef.cpp, which are
+adapted from the intrusive reference counting of nanobind, by Wenzel Jakob:
+
+  https://github.com/wjakob/nanobind
+  include/nanobind/intrusive/counter.h, counter.inl and ref.h
+  Copyright (c) 2023 Wenzel Jakob
+
+These files are not exact copies:
+
+- The counter (IntrusiveCounter, IntrusiveBase, inc_ref(), dec_ref() and
+  intrusive_init()) follows the same algorithm and interface. It was rewritten
+  with std::atomic, and with more checks of errors.
+- ref<T> has the same purpose and a similar interface, but was mostly rewritten.
+- The type caster for the Python bindings is not included.
+
+The changes are distributed with the license of ObjCryst++, see LICENSE.txt.
+The original license of nanobind follows.
+
+-------------------------------------------------------------------------------
+
 Copyright (c) 2022 Wenzel Jakob <wenzel.jakob@epfl.ch>, All rights reserved.
-Copyright (c) 2023 Wenzel Jakob (intrusive counter/reference implementation).
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:

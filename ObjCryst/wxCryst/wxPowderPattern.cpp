@@ -2356,7 +2356,7 @@ wxWindow(parent,-1),mpGraph(graph),mpPeakList(&peaklist)
 
 WXCellExplorer::~WXCellExplorer()
 {
-   if(mpDiff && mpDiff->HasParentPowderPattern())
+   if(mpDiff && mpDiff->IsInPowderPattern())
    {
       mpDiff->SetExtractionMode(false,false);
       mpDiff->UpdateDisplay();
@@ -4162,13 +4162,9 @@ mFreezeLatticePar(false),mFrozenLatticePar(6),mNeedLayout(false)
       mpSizer->Add(pTexEllips);
    // Profile
 
-      auto &profile=mpPowderPatternDiffraction->GetProfile();
-      if(!profile.WXGet())
-      {
-         WXCrystObjBasic* widget=profile.WXCreate(this);
-         mpSizer->Add(widget);
-         mList.Add(widget);
-      }
+      WXCrystObjBasic* pWXProf=mpPowderPatternDiffraction->GetProfile().WXCreate(this);
+      mpSizer->Add(pWXProf);
+      mList.Add(pWXProf);
 
    this->CrystUpdate(true);
    VFN_DEBUG_EXIT("WXPowderPatternDiffraction::WXPowderPatternDiffraction()",6)
@@ -4473,7 +4469,7 @@ WXProfileFitting::~WXProfileFitting()
 {
    if(mpDiff) mvFittedDiff.push_back(mpDiff);
    for(auto &diff:mvFittedDiff)
-      if(diff->HasParentPowderPattern()) diff->SetExtractionMode(false);
+      if(diff->IsInPowderPattern()) diff->SetExtractionMode(false);
    mpPattern->UpdateDisplay();
 }
 
@@ -4484,7 +4480,7 @@ bool WXProfileFitting::SelectPhase()
       const int choice=mpList->GetSelection();
       if((choice>=0)&&(choice<(int)mvListedDiff.size())) mpDiff=mvListedDiff[choice];
    }
-   if(mpDiff && mpDiff->HasParentPowderPattern() && (&(mpDiff->GetParentPowderPattern())==mpPattern.get()))
+   if(mpDiff && mpDiff->IsInPowderPattern() && (&(mpDiff->GetParentPowderPattern())==mpPattern.get()))
    {
       mvFittedDiff.push_back(mpDiff);
       return true;

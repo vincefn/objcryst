@@ -325,7 +325,6 @@ ScatteringCorr(data),mNbReflUsed(0)
 
 TextureMarchDollase::~TextureMarchDollase()
 {
-   InvalidateOwnedParValues();
    // The texture owns its phases. Destroy their widgets before the base class
    // releases the associated RefinablePar objects (as in DeletePhase).
    while(mPhaseRegistry.GetNb()>0)
@@ -432,12 +431,10 @@ void TextureMarchDollase::DeletePhase(const unsigned int i)
                              ref<RefinablePar>(&GetPar(&phase->mL))};
    for(auto& par:pars)
    {
-      InvalidateOwnedParValue(par->GetPointer());
       par->InvalidateValue();
       RemovePar(par.get());
    }
-   // Delete the phase (and its widgets) before our local parameter handles
-   // release. Retained descriptors can inspect metadata, but not dead values.
+   // Delete the phase (and its widgets) before its parameters
    mPhaseRegistry.DeRegister(*phase);
    delete phase;
    // Rename the parameters of the following phases so that their
@@ -814,7 +811,6 @@ ScatteringCorr(data),mNbReflUsed(0)
 
 TextureEllipsoid::~TextureEllipsoid()
 {
-   InvalidateOwnedParValues();
    #ifdef __WX__CRYST__
    if(mpWXCrystObj!=0)
    {

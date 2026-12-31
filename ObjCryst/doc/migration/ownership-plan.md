@@ -1,6 +1,8 @@
 # ObjCryst #107 — Common C++/Python intrusive ownership migration
 
-**Agreed scope and execution plan — 23 December 2026**
+**Agreed scope and execution plan — 23 December 2026; execution policy updated 24 December 2026**
+
+**Live tracking:** [implementation-status.md](implementation-status.md) records the actual ordered draft-PR stack, tested commit IDs, handoffs and known failures. Issue #107 is the public master tracking point. The original proposed phase order below has been adjusted to the dependency order discovered in the source audit.
 
 Tracking issue: [vincefn/objcryst #107](https://github.com/vincefn/objcryst/issues/107).
 Related prior fixes: [ObjCryst #106](https://github.com/vincefn/objcryst/pull/106), [pyobjcryst #133](https://github.com/diffpy/pyobjcryst/pull/133).
@@ -96,7 +98,7 @@ RefinablePar retains its own metadata and identity, but borrows numerical storag
 
 ## 3. Agent roles and dependencies
 
-The following are logical roles, not eight agents running simultaneously. Use up to three specialized agents plus the architect at a time; rotate roles and isolate changes in worktrees/feature branches.
+The following are logical roles, not eight agents running simultaneously. Use a sequential, bounded specialist checkpoint by default (GPT-6.2 Sol/medium); escalate reasoning only for hard debugging or architecture review. Avoid parallel complex agent tasks and shared-file conflicts. Rotate roles and isolate changes in worktrees/feature branches. Commit implementation before lengthy tests so a quota interruption cannot erase progress.
 
 ```mermaid
 flowchart TD
@@ -160,7 +162,7 @@ gitGraph
   commit id: "unrelated production work"
 ```
 
-This diagram illustrates one repository (ObjCryst uses master, Python uses main). The pyobjcryst integration branch pins exact ObjCryst integration commits via the existing submodule. Keep production branches unchanged. Use feature PRs targeting integration, with focused commit messages. No automatic production merge. Temporary bridge mechanisms only where needed for testing; remove for final design. Do not create two competing ownership mechanisms during transitional phases.
+This diagram illustrates one repository (ObjCryst uses master, Python uses main). The pyobjcryst integration branch pins exact ObjCryst integration commits via the existing submodule. Keep production branches unchanged. Use a stacked series of draft feature PRs, each targeting its immediate predecessor (first targets integration), with focused commit messages. Review and integrate in dependency order; the actual current stack is in [implementation-status.md](implementation-status.md). No automatic production merge. Temporary bridge mechanisms only where needed for testing; remove for final design. Do not create two competing ownership mechanisms during transitional phases.
 
 ## 5. Execution phases
 
@@ -201,7 +203,7 @@ Every core change must pass make -C test all including ASan, ideally at each rev
 3. PowderPattern components, profiles, textures; parent pointer detach.
 4. ScatteringData strong Crystal refs and crystal replacement.
 5. Crystal ownership of scatterers and scattering powers; Atom/MolAtom/ZAtom dependencies; ConnectAtoms and MergeEqualScatteringPowers.
-6. XML/CIF loading, copying, replacement, ZScatterer/PDF/other discovered edges, undo/restoration and exception safety (some of these changes must accompany each affected feature rather than wait).
+6. XML/CIF loading, copying, replacement, ZScatterer/PDF/other discovered edges, normal project/configuration restoration and exception safety (some of these changes must accompany each affected feature rather than wait).
 7. Optimizer references and compiled parameter lists.
 8. Molecule children, geometry/restraints/rigid groups; lightweight counters; RefinablePar lifetime/invalidation.
 9. Remove RegisterClient, flags and del arguments; explicit non-owning hierarchy owner; wx Fourier-map lookup scans relevant registries; replace misleading deletion APIs.
@@ -212,7 +214,7 @@ Every core change must pass make -C test all including ASan, ideally at each rev
 - Owning vs observing registries, all constructor and destructor registration/deregistration paths.
 - AddSubRefObj and RemoveSubRefObj, clock children, cached pointers and optimizer alias lists.
 - Stack allocations, constructor failure, exception safety, copy/assignment/CreateCopy, polymorphic deletion.
-- All public accessors, factories, XML reload, CIF imports, Undo.cpp and Foo grid result loading.
+- All public accessors, factories, XML reload, CIF imports and Fox grid result loading. Experimental Undo.cpp is a lifetime-safety audit only; implementing Undo/Redo is out of scope.
 - ZScatterer/ZAtom/polyhedra, PDF, profile UnitCell dependencies, texture phases, stretch modes, indexing and other classes outside the first list in #107.
 - Python holder registration, wrapper cache and identity, virtual inheritance, embedded return values, ndarray/borrowed buffers, iterators and callbacks.
 - Explicit ownership changes in Remove/Replace APIs must unlink clocks, subobjects, attachment and registry entries before refs can vanish.
@@ -226,7 +228,8 @@ Acceptance checklist:
 - [ ] Replace profiles, remove Crystal while a diffraction object still depends on it.
 - [ ] XML load into existing session, repeated open/close/reload.
 - [ ] Least squares and global optimization.
-- [ ] Undo/redo, configuration restoration, Fourier map lookup/rendering.
+- [ ] Normal configuration load/replace, Fourier map lookup/rendering.
+- Experimental Undo/Redo is disabled in normal Fox builds (`__FOX_UNDO__`); implementing or enabling it is deferred. Do not make it an acceptance gate for #107. Make only changes necessary to keep dormant code compatible/safe after ownership API changes.
 - [ ] Fox grid results and no-GUI CLI workflows.
 - [ ] Close with multiple interdependent objects, queued wx events and windows.
 - [ ] Automated/headless tests where feasible; manual GUI tests when required. Report untested platforms/scenarios explicitly.

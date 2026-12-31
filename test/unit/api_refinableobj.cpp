@@ -163,6 +163,11 @@ void TestProxyCollisionFallback()
 class ParameterOwner : public ObjCryst::RefinableObj
 {
    public:
+      /// Use the second value for the parameter
+      void ChangeValueAddress()
+      {
+         this->GetPar(0L).Init("changed",&mValue2,-10.,10.,ObjCryst::gpRefParTypeObjCryst);
+      }
       ParameterOwner()
       {
          using namespace ObjCryst;
@@ -170,9 +175,8 @@ class ParameterOwner : public ObjCryst::RefinableObj
          p.AssignClock(mValueClock);
          AddPar(p);
       }
-      ~ParameterOwner() override { InvalidateOwnedParValues(); }
    private:
-      REAL mValue=1.5;
+      REAL mValue=1.5,mValue2=2.5;
       ObjCryst::RefinableObjClock mValueClock;
 };
 
@@ -226,11 +230,24 @@ void TestBorrowedParameterLifetime()
    }
 }
 
+void TestParameterInitAfterAddPar()
+{
+   using namespace ObjCryst;
+   auto source=make_ref<ParameterOwner>();
+   ObjCryst::ref<RefinablePar> par(&source->GetPar(0L)), copy=make_ref<RefinablePar>(*par);
+   source->ChangeValueAddress();
+   CheckNearAbs(par->GetValue(),2.5,1e-6,"The parameter uses its new value");
+   CheckNearAbs(copy->GetValue(),1.5,1e-6,"The previous copy still uses the first value");
+   RefinableObj other;
+   other.AddPar(par.get());
+   source.reset();
+   Check(!par->GetPointer() && !copy->GetPointer(),"Both values expire with their object, not with the last list");
+}
+
 void TestIndependentlyOwnedParameter()
 {
    using namespace ObjCryst;
-   auto original=make_ref<RefinablePar>();
-   original->InitOwnedValue("owned",2.,-10.,10.,gpRefParTypeObjCryst);
+   auto original=make_ref<RefinablePar>("owned",2.,-10.,10.,gpRefParTypeObjCryst);
    ObjCryst::ref<RefinablePar> copy, proxy;
    {
       RefinableObj first, second, aliases, copied;
@@ -396,6 +413,7 @@ int main(int argc, char* argv[])
    else if(testName == "proxy-deep-hierarchy") TestProxyDeepHierarchy();
    else if(testName == "proxy-collision-fallback") TestProxyCollisionFallback();
    else if(testName == "borrowed-parameter-lifetime") TestBorrowedParameterLifetime();
+   else if(testName == "parameter-init-after-addpar") TestParameterInitAfterAddPar();
    else if(testName == "owned-parameter-lifetime") TestIndependentlyOwnedParameter();
    else if(testName == "lsq-deriv-at-limit") TestLSQDerivAtLimit();
    else if(testName == "restraint-lifetime") TestRestraintLifetime();
