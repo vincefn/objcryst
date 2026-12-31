@@ -179,6 +179,7 @@ A removed object keeps its own data. What it needs from its parent throws an `Ob
 
 - A scatterer or a powder pattern component has one parent. Remove it from the first before adding it to another, otherwise an exception is thrown. The same scattering power can be used by several crystals.
 - Atoms, bonds, angles and rigid groups cannot be removed while the molecule is being optimized.
+- `PowderPatternDiffraction::SetProfile()` and `SetCrystal()` both give the crystal of the phase to the profile, for the double-exponential pseudo-Voigt profile (TOF) which needs a `UnitCell`. This profile does not keep the cell alive: a calculation without a cell throws. A profile can be shared by several phases, but not this one if they have different crystals.
 - The scatterer list of a `Crystal` and the component list of a `PowderPattern` cannot be changed with `Register()` or `DeRegister()`. Use the functions of the parent.
 - `RegisterClient()`, `AddSubRefObj()` and the clocks work as before. They own nothing.
 
