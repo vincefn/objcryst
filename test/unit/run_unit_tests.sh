@@ -15,6 +15,7 @@ run_test "unit::intrusive-ref" "$SCRIPT_DIR/api_intrusive_ref"
 run_test "unit::xml-owned-roots" "$SCRIPT_DIR/api_xml_load" "owned-roots"
 run_test "unit::xml-failed-loads" "$SCRIPT_DIR/api_xml_load" "failed-loads"
 run_test "unit::xml-legacy-registration" "$SCRIPT_DIR/api_xml_load" "legacy-registration"
+run_test "unit::xml-duplicate-names" "$SCRIPT_DIR/api_xml_load" "duplicate-names"
 
 # --- api_spacegroup ---
 run_test "unit::spacegroup" "$SCRIPT_DIR/api_spacegroup" "spacegroup"
