@@ -25,7 +25,6 @@
 
 #include "ObjCryst/ObjCryst/General.h"
 #include "ObjCryst/ObjCryst/IO.h"
-#include "ObjCryst/ObjCryst/ProjectRootRegistration.h"
 #include "ObjCryst/RefinableObj/IO.h"
 #include "ObjCryst/RefinableObj/GlobalOptimObj.h"
 //#include "ObjCryst/ObjCryst/SpaceGroup.h"
@@ -306,14 +305,14 @@ LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is)
          }
          if(type=="GlobalOptimObj")
          {
-            std::unique_ptr<MonteCarloObj> optimizer(new MonteCarloObj(detail::StagedRoot{}));
+            auto optimizer=std::make_unique<MonteCarloObj>("",false);
             optimizer->XMLInput(is,tag);
             document.Add(std::move(optimizer));
             continue;
          }
          ref<RefinableObj> obj;
-         if(type=="Crystal") obj=ref<Crystal>(new Crystal(detail::StagedRoot{}));
-         else if(type=="PowderPattern") obj=ref<PowderPattern>(new PowderPattern(detail::StagedRoot{}));
+         if(type=="Crystal") obj=make_ref<Crystal>(false);
+         else if(type=="PowderPattern") obj=make_ref<PowderPattern>(false);
          else if(type=="DiffractionDataSingleCrystal") obj=make_ref<DiffractionDataSingleCrystal>(false);
          else continue;
          obj->XMLInput(is,tag);

@@ -716,7 +716,11 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
 class PowderPattern : public RefinableObj
 {
     public:
-      PowderPattern();
+      /** \brief Default constructor
+      *  \param regist: if false, the pattern is not listed in gPowderPatternRegistry nor in
+      *  gTopRefinableObjRegistry, so it is not saved by XMLCrystFileSaveGlobal().
+      */
+      explicit PowderPattern(const bool regist=true);
       /** Copy the observed data and clone built-in background and diffraction
       * components. The copy uses the same Crystal dependencies. Calculated
       * profiles and Le Bail extraction results are not copied.
@@ -1249,10 +1253,6 @@ class PowderPattern : public RefinableObj
          /// Time Of Flight (TOF) parameters :
          ///\f$ t = DIFC*\frac{\sin(\theta)}{\lambda} + DIFA*\left(\frac{\sin(\theta)}{\lambda}\right)^2 + mXZero\f$
          REAL mDIFC,mDIFA;
-   private:
-      explicit PowderPattern(detail::StagedRoot);
-      friend LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
-   protected:
       // Components of the powder pattern
          /// The components (crystalline phases, background,...) of the powder pattern,
          /// which are kept alive by this list.
