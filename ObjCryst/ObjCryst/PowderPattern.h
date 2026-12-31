@@ -419,6 +419,13 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
       virtual PowderPatternDiffraction* CreateCopy()const;
       virtual const string& GetClassName() const;
 
+      /** Set the PowderPattern object which uses this component.
+      *
+      * The resonant scattering factors will be calculated again, for the wavelength of
+      * this pattern.
+      */
+      virtual void SetParentPowderPattern(PowderPattern&);
+
       virtual const CrystVector_REAL& GetPowderPatternCalc()const;
       virtual pair<const CrystVector_REAL*,const RefinableObjClock*>
          GetPowderPatternIntegratedCalc()const;

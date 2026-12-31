@@ -1118,6 +1118,13 @@ PowderPatternDiffraction* PowderPatternDiffraction::CreateCopy()const
    return new PowderPatternDiffraction(*this);
 }
 
+void PowderPatternDiffraction::SetParentPowderPattern(PowderPattern &pattern)
+{
+   this->PowderPatternComponent::SetParentPowderPattern(pattern);
+   // The wavelength clock of the new pattern can be older than f' and f"
+   mClockScattFactorResonant.Reset();
+}
+
 const CrystVector_REAL& PowderPatternDiffraction::GetPowderPatternCalc()const
 {
    this->CalcPowderPattern();
