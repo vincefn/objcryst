@@ -16,7 +16,6 @@
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/DiffractionDataSingleCrystal.h"
 #include "ObjCryst/ObjCryst/PowderPattern.h"
-#include "ObjCryst/ObjCryst/ProjectRootRegistration.h"
 #include "ObjCryst/RefinableObj/GlobalOptimObj.h"
 
 using namespace ObjCryst;
@@ -36,7 +35,10 @@ template<class F> void VisitRoot(RefinableObj &root, F function)
 struct Publish
 {
    template<class T> void operator()(T &root, ObjRegistry<T> &registry) const
-   {detail::RegisterProjectRoot(root,registry);}
+   {
+      registry.Register(root);
+      gTopRefinableObjRegistry.Register(root);
+   }
 };
 
 struct Unpublish
