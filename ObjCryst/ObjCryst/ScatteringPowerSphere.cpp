@@ -56,7 +56,6 @@ ScatteringPowerSphere::ScatteringPowerSphere(const ScatteringPowerSphere& old)
 
 ScatteringPowerSphere::~ScatteringPowerSphere()
 {
-   InvalidateOwnedParValues();
 }
 
 // Disable the base-class function.

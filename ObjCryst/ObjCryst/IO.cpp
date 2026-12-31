@@ -1114,11 +1114,6 @@ void Crystal::XMLInput(istream &is,const XMLCrystTag &tagg)
    while(mScattererRegistry.GetNb())
       RemoveScatterer(&mScattererRegistry.GetObj(mScattererRegistry.GetNb()-1));
 
-   std::list<ref<ScatteringPowerAtom>> vold_scattpow;
-   if(mReuseScatteringPowers)
-      for(auto* power : mScatteringPowerRegistry)
-         if(auto* atom=dynamic_cast<ScatteringPowerAtom*>(power))
-            vold_scattpow.emplace_back(atom);
    while(mScatteringPowerRegistry.GetNb())
       RemoveScatteringPower(&mScatteringPowerRegistry.GetObj(mScatteringPowerRegistry.GetNb()-1));
 
@@ -1314,34 +1309,6 @@ void Crystal::XMLInput(istream &is,const XMLCrystTag &tagg)
          VFN_DEBUG_MESSAGE("Crystal::XMLInput():reading a ScatteringPowerAtom",5)
          auto sc=make_ref<ScatteringPowerAtom>();
          sc->XMLInput(is,tag);
-         if(mReuseScatteringPowers)
-         {
-            // Can we re-use a previous scattering power since we did not delete them ?
-            for(auto pos= vold_scattpow.begin();
-                pos!=vold_scattpow.end();++pos)
-            {
-               if((*pos)->GetSymbol() != sc->GetSymbol()) continue;
-               if((*pos)->GetName() != sc->GetName()) continue;
-               if((*pos)->GetFormalCharge() != sc->GetFormalCharge()) continue;
-               if((*pos)->GetMaximumLikelihoodNbGhostAtom() != sc->GetMaximumLikelihoodNbGhostAtom()) continue;
-               if((*pos)->GetMaximumLikelihoodPositionError() != sc->GetMaximumLikelihoodPositionError()) continue;
-               if((*pos)->IsIsotropic() != sc->IsIsotropic()) continue;
-               if(fabs((*pos)->GetBiso() - sc->GetBiso()) > 1e-4f) continue;
-               if(!(*pos)->IsIsotropic())
-               {
-                  if(fabs((*pos)->GetBij(0) - sc->GetBij(0)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(1) - sc->GetBij(1)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(2) - sc->GetBij(2)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(3) - sc->GetBij(3)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(4) - sc->GetBij(4)) > 1e-4f) continue;
-                  if(fabs((*pos)->GetBij(5) - sc->GetBij(5)) > 1e-4f) continue;
-               }
-               VFN_DEBUG_MESSAGE("Crystal::XMLInput(): reusing scattering power: "<<sc->GetName(),5);
-               sc = *pos;
-               vold_scattpow.erase(pos);
-               break;
-            }
-         }
          this->AddScatteringPower(sc.get());
          VFN_DEBUG_EXIT("Crystal::XMLInput():reading a ScatteringPowerAtom",5)
          continue;
@@ -1913,6 +1880,7 @@ void PowderPatternBackground::XMLInput(istream &is,const XMLCrystTag &tagg)
          if(this->GetParentPowderPattern().GetRadiation().GetWavelengthType()!=WAVELENGTH_TOF)
             bckgd2Theta*= DEG2RAD;
          this->SetInterpPoints(bckgd2Theta,bckgd);
+         this->InitRefParList();
          //read closing tag
          XMLCrystTag junkEndTag(is);
       }
@@ -2493,25 +2461,16 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
    {
       if("Name"==tagg.GetAttributeName(i)) this->SetName(tagg.GetAttributeValue(i));
    }
-   // XML writes each component definition followed by ordered scale entries.
-   // Keep definitions local and alive even before they have a scale entry.
-   std::vector<ref<PowderPatternComponent>> definitions;
-   std::vector<std::pair<ref<PowderPatternComponent>,REAL>> components;
+   // The components are replaced
+   while(this->GetNbPowderPatternComponent()>0)
+      this->RemovePowderPatternComponent(this->GetNbPowderPatternComponent()-1);
+   // The components which were read, but are not yet in the pattern: their scale factor comes later
+   std::list<ref<PowderPatternComponent>> vComponent;
    while(true)
    {
       XMLCrystTag tag(is);
       if(("PowderPattern"==tag.GetName())&&tag.IsEndTag())
       {
-         while(this->GetNbPowderPatternComponent())
-         {
-            const int i=this->GetNbPowderPatternComponent()-1;
-            this->UnlinkPowderPatternComponent(this->GetPowderPatternComponent(i),i);
-         }
-         for(const auto &entry:components)
-         {
-            this->AddPowderPatternComponent(*entry.first);
-            this->SetScaleFactor(*entry.first,entry.second);
-         }
          this->UpdateDisplay();
          VFN_DEBUG_EXIT("PowderPattern::Exit():"<<this->GetName(),5)
          return;
@@ -2579,7 +2538,7 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
          auto comp=make_ref<PowderPatternBackground>();
          comp->SetParentPowderPattern(*this);
          comp->XMLInput(is,tag);
-         definitions.emplace_back(std::move(comp));
+         vComponent.emplace_back(std::move(comp));
          continue;
       }
       if("PowderPatternBackgroundHist"==tag.GetName())
@@ -2587,7 +2546,7 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
          auto comp=make_ref<PowderPatternBackgroundHist>();
          comp->SetParentPowderPattern(*this);
          comp->XMLInput(is,tag);
-         definitions.emplace_back(std::move(comp));
+         vComponent.emplace_back(std::move(comp));
          continue;
       }
       if("PowderPatternCrystal"==tag.GetName())
@@ -2595,7 +2554,7 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
          auto comp=make_ref<PowderPatternDiffraction>();
          comp->SetParentPowderPattern(*this);
          comp->XMLInput(is,tag);
-         definitions.emplace_back(std::move(comp));
+         vComponent.emplace_back(std::move(comp));
          continue;
       }
       if("PowderPatternComponent"==tag.GetName())
@@ -2612,14 +2571,13 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
             }
             if("Name"==tag.GetAttributeName(i)) name=tag.GetAttributeValue(i);
          }
-         const auto component=std::find_if(definitions.begin(),definitions.end(),
-            [&name](const ref<PowderPatternComponent> &definition)
-            {
-               return definition && definition->GetName()==name;
-            });
-         if(component==definitions.end())
-            throw ObjCrystException("Missing powder pattern component definition: "+name);
-         components.emplace_back(std::move(*component),scale);
+         const auto pos=std::find_if(vComponent.begin(),vComponent.end(),
+            [&name](const ref<PowderPatternComponent> &comp){return comp->GetName()==name;});
+         if(pos==vComponent.end())
+            throw ObjCrystException("PowderPattern::XMLInput(): no powder pattern component named "+name);
+         this->AddPowderPatternComponent(**pos);
+         this->SetScaleFactor(**pos,scale);
+         vComponent.erase(pos);
          VFN_DEBUG_MESSAGE("->Adding Component :"<<name<<"with scale="<<scale,8);
          continue;
       }

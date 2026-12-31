@@ -223,7 +223,6 @@ class CellExplorer:public RefinableObj
 {
    public:
       CellExplorer(const PeakList &dhkl, const CrystalSystem lattice, const unsigned int nbSpurious);
-      ~CellExplorer() override { InvalidateOwnedParValues(); }
       void Evolution(unsigned int ng,const bool randomize=true,const float f=0.7,const float cr=0.5,unsigned int np=100);
       void SetLengthMinMax(const float min,const float max);
       void SetAngleMinMax(const float min,const float max);

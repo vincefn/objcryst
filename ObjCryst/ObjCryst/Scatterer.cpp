@@ -66,7 +66,7 @@ long NiftyStaticGlobalObjectsInitializer_Scatterer::mCount=0;
 ////////////////////////////////////////////////////////////////////////
 ObjRegistry<Scatterer> gScattererRegistry("Global Scatterer Registry");
 
-Scatterer::Scatterer():mXYZ(3),mOccupancy(1.0),mColourName("White"),mpCryst(0)
+Scatterer::Scatterer():mXYZ(3),mOccupancy(1.0),mColourName("White")
 {
    VFN_DEBUG_MESSAGE("Scatterer::Scatterer()",5)
    mXYZ=0;
@@ -79,7 +79,7 @@ Scatterer::Scatterer(const Scatterer &old):
 //RefinableObj(),
 mXYZ(old.mXYZ),
 mOccupancy(old.mOccupancy),
-mColourName(old.mColourName),mpCryst(old.mpCryst),mCrystalLifetime(old.mCrystalLifetime)
+mColourName(old.mColourName),mCrystal(old.mCrystal)
 {
    VFN_DEBUG_MESSAGE("Scatterer::Scatterer(&old)",5)
    mName=old.GetName();
@@ -90,7 +90,6 @@ mColourName(old.mColourName),mpCryst(old.mpCryst),mCrystalLifetime(old.mCrystalL
 
 Scatterer::~Scatterer()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("Scatterer::~Scatterer():("<<mName<<")",5)
    gScattererRegistry.DeRegister(*this);
 }
@@ -136,25 +135,24 @@ RefinableObjClock& Scatterer::GetClockScatterer() {return mClockScatterer;}
 
 void Scatterer::SetCrystal(Crystal &cryst)
 {
-   if(mAttachedToCrystal && HasCrystal() && mpCryst!=&cryst)
+   if(this->IsInCrystal() && mCrystal.get()!=&cryst)
       throw ObjCrystException("Scatterer is already attached to another Crystal");
-   mpCryst=&cryst;
-   mCrystalLifetime=cryst.mContextLifetime;
+   mCrystal=cryst.GetWeakRef();
 }
 bool Scatterer::HasCrystal() const noexcept
 {
-   return mpCryst && !mCrystalLifetime.expired();
+   return bool(mCrystal);
 }
-void Scatterer::DetachCrystal() noexcept
+bool Scatterer::IsInCrystal() const
 {
-   mAttachedToCrystal=false;
-   mpCryst=nullptr;
-   mCrystalLifetime.reset();
+   const Crystal *pCryst=mCrystal.get();
+   return pCryst!=nullptr && pCryst->GetScattererRegistry().Find(*this)>=0;
 }
 const Crystal& Scatterer::GetCrystal() const
 {
-   if(!HasCrystal()) throw ObjCrystException("Scatterer has no live Crystal context");
-   return *mpCryst;
+   const Crystal *pCryst=mCrystal.get();
+   if(pCryst==nullptr) throw ObjCrystException("Scatterer has no live Crystal context");
+   return *pCryst;
 }
 Crystal& Scatterer::GetCrystal()
 {

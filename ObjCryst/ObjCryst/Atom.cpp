@@ -101,7 +101,6 @@ Atom* Atom::CreateCopy() const
 
 Atom::~Atom()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("Atom::~Atom():("<<mName<<")",5)
    if(mpScattPowAtom) mpScattPowAtom->DeRegisterClient(*this);
 }
