@@ -118,6 +118,9 @@ ostream& operator<< (ostream& os, const XMLCrystTag&tag)
 }
 istream& operator>> (istream& is, XMLCrystTag &tag)
 {
+   // The first read at the end of the file returns without a tag, so that is.eof() can be
+   // tested. Reading further means that the file is truncated, e.g. inside an object.
+   if(is.eof()) throw ObjCrystException("XMLCrystTag::>>   unexpected end of file");
    ios::fmtflags f=is.flags();
    is.unsetf(ios::skipws);//skip whitespaces
    tag.mIsEmptyTag=false;
@@ -127,28 +130,33 @@ istream& operator>> (istream& is, XMLCrystTag &tag)
    while ((tmp!='<') && !(is.eof()) && !(is.fail()) )is>>tmp;
    if(is.eof()) return is;
    if(is.fail()) {cout<<"throw:"<<__FILE__<<":"<<__LINE__<<":"<<tag<<endl;throw ObjCrystException("XMLCrystTag::>>   failed input");}
-   while ((tmp==' ')||(tmp=='<'))is>>tmp;
+   // Inside the tag, all characters must be read successfully
+   auto next=[&is,&tmp]()
+   {
+      is>>tmp;
+      if(is.fail()) throw ObjCrystException("XMLCrystTag::>>   failed input");
+   };
+   while ((tmp==' ')||(tmp=='<')) next();
 
    if('/'==tmp)
    {
       tag.mIsEndTag=true;
-      while ((tmp==' ')||(tmp=='/'))is>>tmp;
+      while ((tmp==' ')||(tmp=='/')) next();
    }
 
    string str="";
    do
    {
      str+=tmp;
-     is>>tmp;
+     next();
      VFN_DEBUG_MESSAGE(str,1);
-      if(is.fail()) {cout<<"throw:"<<__FILE__<<":"<<__LINE__<<":"<<tag<<endl;throw ObjCrystException("XMLCrystTag::>>   failed input");}
    } while ((tmp!=' ')&&(tmp!='>')&&(tmp!='/'));
    tag.mName=str;
 
    string str2;
    while(true)
    {
-      while(tmp==' ')is>>tmp;
+      while(tmp==' ') next();
       if(tmp=='>')
       {
          is.setf(f);
@@ -156,19 +164,19 @@ istream& operator>> (istream& is, XMLCrystTag &tag)
       }
       if(tmp=='/')
       {
-         is>>tmp;
+         next();
          //if(tmp!='>') ; :TODO:
          tag.mIsEmptyTag=true;
          is.setf(f);
          return is;
       }
       str="";
-      do {str+=tmp;is>>tmp;VFN_DEBUG_MESSAGE(str,1)} while ((tmp!=' ')&&(tmp!='='));
-      while(tmp!='"')is>>tmp;
+      do {str+=tmp;next();VFN_DEBUG_MESSAGE(str,1)} while ((tmp!=' ')&&(tmp!='='));
+      while(tmp!='"') next();
       str2="";
-      is>>tmp;
-      if(tmp!='"') do {str2+=tmp;is>>tmp;VFN_DEBUG_MESSAGE(str2,1)} while (tmp!='"');
-      is>>tmp;
+      next();
+      if(tmp!='"') do {str2+=tmp;next();VFN_DEBUG_MESSAGE(str2,1)} while (tmp!='"');
+      next();
 
       tag.AddAttribute(str,str2);
    }

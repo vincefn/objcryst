@@ -35,7 +35,7 @@ Fox/.vs*
 Fox/Debug*
 Fox/Release*
 *.pov
-boost_1_68_0
+boost_1_*
 /cctbx*
 cctbx/gnu.mak
 

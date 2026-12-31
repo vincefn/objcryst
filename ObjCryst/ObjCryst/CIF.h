@@ -115,7 +115,8 @@ class CIFData
       std::string mSpacegroupSymbolHall;
       /// Spacegroup Hermann-Mauguin symbol (or empty string) (_space_group_name_H-M_alt)
       std::string mSpacegroupHermannMauguin;
-      /// Map of _symmetry_equiv_pos_as_xyz strings
+      /// Set of symmetry operator strings, from _space_group_symop_operation_xyz,
+      /// _space_group_symop.operation_xyz or _symmetry_equiv_pos_as_xyz
       std::set<string> mvSymmetry_equiv_pos_as_xyz;
       /// Crystal name. Or empty string if none is available.
       std::string mName;
@@ -191,9 +192,10 @@ class PowderPattern;
 * Returns a null pointer if no crystal structure could be extracted
 * (the minimum data is the unit cell parameters).
 *
-* \param checkSymAsXYZ: if true, and the CIF file does not have a Hall symbol
-* but has a list of symmetry_equiv_pos_as_xyz, check we have the correct
-* setting by trying different ones using cctbx
+* \param checkSymAsXYZ: if true, and the CIF file does not have a (valid) Hall symbol
+* but has a list of symmetry operators, check we have the correct
+* setting by trying different ones using cctbx. If none matches the operators
+* (e.g. non-standard origin), the space group is built from the operators.
 */
 Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose=true,const bool checkSymAsXYZ=true);
 
@@ -201,9 +203,10 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose=true,const bool checkS
 * Returns a null pointer if no crystal structure could be extracted
 * (the minimum data is the unit cell parameters).
 *
-* \param checkSymAsXYZ: if true, and the CIF file does not have a Hall symbol
-* but has a list of symmetry_equiv_pos_as_xyz, check we have the correct
-* setting by trying different ones using cctbx
+* \param checkSymAsXYZ: if true, and the CIF file does not have a (valid) Hall symbol
+* but has a list of symmetry operators, check we have the correct
+* setting by trying different ones using cctbx. If none matches the operators
+* (e.g. non-standard origin), the space group is built from the operators.
 * \param oneScatteringPowerPerElement: if false (the default), then there will be as many
 * ScatteringPowerAtom created as there are different elements. If true,
 * only one will be created per element, avoiding a large number of scattering powers

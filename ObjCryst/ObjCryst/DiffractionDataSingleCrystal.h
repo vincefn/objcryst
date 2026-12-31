@@ -295,6 +295,11 @@ class DiffractionDataSingleCrystal:public ScatteringData
       virtual CrystVector_long SortReflectionBySinThetaOverLambda(const REAL maxTheta=-1.);
       /// Init options (currently only twinning).
       void InitOptions();
+      /// Put each reflection in its own group, for reflections without user-supplied groups
+      /// when GroupOption==2
+      void SetOneGroupPerReflection();
+      /// Remove all reflections and observed data, as in a newly created object.
+      void ClearHklIobs();
       /// Determine the index of reflections to be summed because of twinning (GroupOption==1)
       /// The reflections \e must have been sorted by increasing theta beforehand.
       void PrepareTwinningCalc() const;
