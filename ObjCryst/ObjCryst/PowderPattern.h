@@ -1256,8 +1256,6 @@ class PowderPattern : public RefinableObj
       friend LoadedObjects XMLCrystFileLoadOwnedObjects(
          std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots);
       friend LoadedObjects CreateOwnedPowderPatternsFromCIF(CIF &cif);
-      std::map<PowderPatternComponent*, ref<PowderPatternComponent>> mOwnedComponents;
-      friend LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
    protected:
       // Components of the powder pattern
          /// The components (crystalline phases, background,...) of the powder pattern,
