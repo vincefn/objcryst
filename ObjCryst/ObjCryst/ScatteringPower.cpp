@@ -115,7 +115,6 @@ mFormalCharge(old.mFormalCharge)
 }
 ScatteringPower::~ScatteringPower()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ScatteringPower::~ScatteringPower():"<<mName,5)
    gScatteringPowerRegistry.DeRegister(*this);
 }
@@ -329,7 +328,6 @@ ScatteringPowerAtom::ScatteringPowerAtom(const ScatteringPowerAtom& old)
 
 ScatteringPowerAtom::~ScatteringPowerAtom()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ScatteringPowerAtom::~ScatteringPowerAtom():"<<mName,5)
    gScatteringPowerAtomRegistry.DeRegister(*this);
 }
