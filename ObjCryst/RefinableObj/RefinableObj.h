@@ -962,6 +962,9 @@ class RefinableObj : public IntrusiveBase
       virtual const string& GetName() const;
       /// Name of the object
       virtual void SetName(const string &name);
+      /// Class and name of the object, e.g. "Crystal:NaCl", or only the class if it has no name.
+      /// This is used for the messages of exceptions.
+      string GetClassAndName() const;
       /** Defined not implemented... Should never be called
       */
       void operator=(const RefinableObj &old);

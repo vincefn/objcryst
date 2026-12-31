@@ -369,9 +369,10 @@ void TestPowderPatternComponentOwnership()
       Check(background->ref_count()==1,"Setting the parent must not keep the component");
    }
    Check(!background->HasParentPowderPattern(),"A component must not keep its pattern");
-   bool expired=false;
-   try { background->GetParentPowderPattern(); } catch(const ObjCrystException&) { expired=true; }
-   Check(expired,"Using a deleted pattern must throw an exception");
+   string message;
+   try { background->GetParentPowderPattern(); } catch(const ObjCrystException &e) { message=e.message; }
+   Check(message=="This PowderPatternBackground needs its PowderPattern, which was deleted or never set",
+         "Using a deleted pattern must throw an exception");
 
    PowderPattern other;
    other.SetPowderPatternPar(0,.01,24);
@@ -401,15 +402,22 @@ void TestPowderPatternComponentOwnership()
       Check(background->GetPowderPatternCalc().size()==24,"Reattachment must recalculate on the new grid");
    }
    Check(&background->GetParentPowderPattern()==&other,"Former host destruction must preserve the new parent");
+   auto crystal=make_ref<Crystal>(5.64,5.64,5.64,"Fm-3m");
    auto phase=make_ref<PowderPatternDiffraction>();
+   phase->SetName("NaCl");
+   phase->SetCrystal(*crystal);
    {
       PowderPattern owner;
+      owner.SetWavelength("CuA1");
+      owner.SetPowderPatternPar(10*DEG2RAD,.04*DEG2RAD,1000);
       owner.AddPowderPatternComponent(*phase);
+      owner.Prepare();
    }
    Check(phase->ref_count()==1,"An outside reference must survive owner destruction");
-   bool detached=false;
-   try { phase->GetPowderPatternCalc(); } catch(const ObjCrystException&) { detached=true; }
-   Check(detached,"A phase cannot be calculated after its pattern was deleted");
+   message.clear();
+   try { phase->GetPowderPatternCalc(); } catch(const ObjCrystException &e) { message=e.message; }
+   Check(message=="This PowderPatternDiffraction:NaCl needs its PowderPattern, which was deleted or never set",
+         "A phase cannot be calculated after its pattern was deleted, and the exception names it");
 }
 
 void TestPowderPatternComponentMove()

@@ -36,6 +36,11 @@
 
 namespace ObjCryst
 {
+void ThrowNullWeakRef(const RefinableObj *holder,const char *target)
+{
+   throw ObjCrystException("This "+(holder ? holder->GetClassAndName() : string("object"))+" needs its "+target+", which was deleted or never set");
+}
+
 //######################################################################
 //
 //      RefParType
@@ -1400,6 +1405,12 @@ const string& RefinableObj::GetClassName() const
 }
 
 const string& RefinableObj::GetName() const {return mName;}
+
+string RefinableObj::GetClassAndName() const
+{
+   if(this->GetName().empty()) return this->GetClassName();
+   return this->GetClassName()+":"+this->GetName();
+}
 void RefinableObj::SetName(const string &name)
 {
    VFN_DEBUG_MESSAGE("RefinableObj::SetName()to :"<<name,6)
