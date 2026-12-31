@@ -135,7 +135,7 @@ void Crystal::AddScatterer(Scatterer *scatt)
    VFN_DEBUG_EXIT("Crystal::AddScatterer(&scatt):Finished",5)
 }
 
-void Crystal::RemoveScatterer(Scatterer *scatt, const bool /*del*/)
+void Crystal::RemoveScatterer(Scatterer *scatt)
 {
    VFN_DEBUG_MESSAGE("Crystal::RemoveScatterer(&scatt)",5)
    if(mScattererRegistry.Find(scatt)<0) return;
@@ -182,14 +182,14 @@ void Crystal::AddScatteringPower(ScatteringPower *scattPow)
 {
    if(!scattPow) throw ObjCrystException("Cannot add a null ScatteringPower");
    if(!mScatteringPowerRegistry.Add(*scattPow)) return;
-   scattPow->RegisterClient(*this);//:TODO: Should register as (unique) 'owner'.
+   scattPow->RegisterClient(*this);
    this->AddSubRefObj(*scattPow);
    mClockMaster.AddChild(scattPow->GetClockMaster());
    mClockMaster.AddChild(scattPow->GetMaximumLikelihoodParClock());
    mMasterClockScatteringPower.AddChild(scattPow->GetClockMaster());
 }
 
-void Crystal::RemoveScatteringPower(ScatteringPower *scattPow, const bool /*del*/)
+void Crystal::RemoveScatteringPower(ScatteringPower *scattPow)
 {
    VFN_DEBUG_ENTRY("Crystal::RemoveScatteringPower()",2)
    if(mScatteringPowerRegistry.Find(scattPow)<0) return;

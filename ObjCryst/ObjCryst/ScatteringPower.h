@@ -420,7 +420,7 @@ class ScatteringPowerAtom:virtual public ScatteringPower
       /** Pointer to cctbx's gaussian describing the thomson x-ray
       * scattering factor.
       */
-      cctbx::eltbx::xray_scattering::gaussian *mpGaussian;
+      std::unique_ptr<cctbx::eltbx::xray_scattering::gaussian> mpGaussian;
 
       /** \brief Neutron Bond Coherent Scattering lengths
       *

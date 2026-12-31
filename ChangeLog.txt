@@ -40,6 +40,11 @@ IMPROVEMENTS
   * Clamp limited params to within their bounds before refinement
 
 BUG FIXES
+  * Remove ReleaseObj(), its hooks, ObjRegistry::DeleteAll(), SetDeleteRefParInDestructor() and the 'del' arguments of
+    Crystal::RemoveScatterer() and RemoveScatteringPower(): objects are deleted when their last owner releases them
+  * Replace Crystal::SetDeleteSubObjInDestructor() by SetReuseScatteringPowers(), with the opposite value
+  * Restraints and the phase of a SpaceGroupExplorer are kept alive: they must be created with make_ref<>()
+  * Fox: explore the space groups of the selected phase, instead of the first one
   * OptimizationObj and LSQNumObj keep the objects they refine alive: these must be created with make_ref<>()
   * Replace the non-const LSQNumObj::GetRefinedObjMap() by SetLSQFuncIndex()
   * Diffraction data keep their Crystal alive: ScatteringData::SetCrystal() needs one created with make_ref<Crystal>()

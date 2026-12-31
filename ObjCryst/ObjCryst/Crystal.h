@@ -142,9 +142,8 @@ class Crystal:public UnitCell
       * If it still exists, it can be added again to this or another crystal. Until then
       * Scatterer::GetCrystal() still gives this crystal, as long as it exists.
       * \param scatt: the scatterer. Nothing is done if it is not in this crystal.
-      * \param del: ignored, kept for compatibility.
       */
-      void RemoveScatterer(Scatterer *scatt, const bool del=true);
+      void RemoveScatterer(Scatterer *scatt);
 
       /// Number of scatterers in the crystal
       long GetNbScatterer()const;
@@ -181,8 +180,8 @@ class Crystal:public UnitCell
       /// Retain a heap-allocated ScatteringPower for this Crystal.
       void AddScatteringPower(ScatteringPower *scattPow);
       /// Release a registered ScatteringPower, rejecting removal while an attached
-      /// scatterer still uses it. The legacy del flag is ignored.
-      void RemoveScatteringPower(ScatteringPower *scattPow, const bool del=true);
+      /// scatterer still uses it. It survives if it is also owned elsewhere.
+      void RemoveScatteringPower(ScatteringPower *scattPow);
       /// Find a ScatteringPower from its name. Names must be unique in a given Crystal.
       ScatteringPower& GetScatteringPower(const string &name);
       /// Find a ScatteringPower from its name. Names must be unique in a given Crystal.

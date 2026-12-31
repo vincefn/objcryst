@@ -62,7 +62,7 @@ void TestCrystalScattererManagement()
    Crystal& c = *cOwner;
    const long nbBefore = c.GetNbScatterer();
    Scatterer& toRemove = const_cast<Scatterer&>(c.GetScatt("O3"));
-   c.RemoveScatterer(&toRemove, true);
+   c.RemoveScatterer(&toRemove);
    Check(c.GetNbScatterer() == nbBefore - 1, "Crystal::RemoveScatterer should decrement scatterer count");
 
    const CrystMatrix_REAL distTable = c.GetMinDistanceTable(0.1);
@@ -119,8 +119,7 @@ void TestOwningObjRegistry()
       try { view.DeRegister(*a); } catch(const ObjCrystException&) { ++rejected; }
       try { view.DeRegister("C1"); } catch(const ObjCrystException&) { ++rejected; }
       try { view.DeRegisterAll(); } catch(const ObjCrystException&) { ++rejected; }
-      try { view.DeleteAll(); } catch(const ObjCrystException&) { ++rejected; }
-      Check(rejected==5 && view.GetNb()==2, "Only the owner can change the list");
+      Check(rejected==4 && view.GetNb()==2, "Only the owner can change the list");
 
       ObjCryst::ref<ScatteringPower> removed=registry.Remove(*a);
       Check(removed.get()==a.get() && a->ref_count()==2 && registry.GetNb()==1, "Remove gives the reference");
@@ -158,7 +157,7 @@ void TestCrystalRetainedScatterer()
    try { other.AddScatterer(o3.get()); }
    catch(const ObjCrystException&) { rejected=true; }
    Check(rejected, "Cannot attach a scatterer to two crystals");
-   c->RemoveScatterer(o3.get(),false); // legacy flag now has no ownership semantics
+   c->RemoveScatterer(o3.get());
    Check(o3->ref_count()==1 && !o3->IsInCrystal(), "Remove releases just one ref");
    Check(&o3->GetCrystal()==c.get(), "A removed scatterer still knows its crystal");
    other.AddScatterer(o3.get());
@@ -212,6 +211,18 @@ void TestCrystalConnectAtomsRetained()
    c.reset();
    for(auto& a:atoms)
       Check(&a->GetScatteringPower()==spC.get(),"Detached atom retains dependency");
+}
+
+void TestScatteringPowerAtomUnknownSymbol()
+{
+   // The previous scattering factor used to be deleted twice
+   using namespace ObjCryst;
+   const auto power=make_ref<ScatteringPowerAtom>("C","C");
+   power->Init("unknown","Zz",1);
+   Check(power->GetSymbol()=="H","An unknown symbol should be replaced by H");
+   CheckNearAbs(power->GetForwardScatteringFactor(RAD_XRAY),1,1e-2,"Scattering factor of H");
+   power->Init("O","O",1);
+   CheckNearAbs(power->GetForwardScatteringFactor(RAD_XRAY),8,2e-2,"Scattering factor of O");
 }
 
 void TestCrystalXMLInputRetained()
@@ -396,6 +407,7 @@ int main(int argc, char* argv[])
    else if(testName == "weak-ref") TestWeakRef();
    else if(testName == "crystal-retained-scatterer") TestCrystalRetainedScatterer();
    else if(testName == "crystal-connectatoms-retained") TestCrystalConnectAtomsRetained();
+   else if(testName == "scatteringpoweratom-unknown-symbol") TestScatteringPowerAtomUnknownSymbol();
    else if(testName == "crystal-xmlinput-retained") TestCrystalXMLInputRetained();
    else if(testName == "crystal-context") TestCrystalContext();
    else if(testName == "crystal-parameter-teardown") TestCrystalParameterTeardown();
