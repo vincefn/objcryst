@@ -2219,8 +2219,7 @@ void MonteCarloObj::XMLInput(istream &is,const XMLCrystTag &tagg)
             if("ObjectName"==tag.GetAttributeName(i)) name=tag.GetAttributeValue(i);
             if("ObjectType"==tag.GetAttributeName(i)) type=tag.GetAttributeValue(i);
          }
-         RefinableObj* obj=& (gRefinableObjRegistry.GetObj(name,type));
-         this->AddRefinableObj(*obj);
+         this->AddRefinableObj(detail::FindXMLObject(name,type));
          continue;
       }
    }

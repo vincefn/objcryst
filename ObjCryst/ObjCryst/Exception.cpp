@@ -43,7 +43,8 @@ ObjCrystException::ObjCrystException(const string & _message)
 {
 
    message = _message;
-   if (!ObjCrystException::verbose)
+   // While loading a file, some objects are incomplete and cannot be saved
+   if (!ObjCrystException::verbose || detail::IsLoadingXML())
    {
        return;
    }
