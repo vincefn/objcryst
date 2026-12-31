@@ -189,9 +189,7 @@ Radiation()
 }
 
 Radiation::~Radiation()
-{
-   InvalidateOwnedParValues();
-}
+{}
 
 const string& Radiation::GetClassName() const
 {
@@ -510,7 +508,6 @@ mMaxSinThetaOvLambda(old.mMaxSinThetaOvLambda)
 
 ScatteringData::~ScatteringData()
 {
-   InvalidateOwnedParValues();
    VFN_DEBUG_MESSAGE("ScatteringData::~ScatteringData()",10)
 }
 
