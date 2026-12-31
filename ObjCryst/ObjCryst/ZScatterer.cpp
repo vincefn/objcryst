@@ -164,7 +164,7 @@ mpZScatt(&scatt),mOptimObj("",false)
 {
    mOptimObj.SetAlgorithmSimulAnnealing(ANNEALING_EXPONENTIAL,.1,.001,
                                             ANNEALING_EXPONENTIAL,16,.25);
-   mOptimObj.AddRefinableObj(*this);
+   mOptimObj.BorrowRefinableObj(*this);
 }
 ZMoveMinimizer::~ZMoveMinimizer(){}
 

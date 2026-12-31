@@ -4337,7 +4337,7 @@ void Molecule::OptimizeConformation(const long nbTrial,const REAL stopCost)
 {
    VFN_DEBUG_ENTRY("Molecule::OptimizeConformation()",5)
    MonteCarloObj globalOptObj("",false);
-   globalOptObj.AddRefinableObj(*this);
+   globalOptObj.BorrowRefinableObj(*this);
    globalOptObj.SetAlgorithmParallTempering(ANNEALING_EXPONENTIAL,10000.,1.,
                                             ANNEALING_EXPONENTIAL,10,.1);
 

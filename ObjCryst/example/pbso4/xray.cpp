@@ -95,7 +95,8 @@ void testPbSO4()
 
 
    //Create Diffraction data object
-      PowderPattern data;
+      const auto dataOwner = make_ref<PowderPattern>();
+      PowderPattern& data = *dataOwner;
       data.SetRadiationType(RAD_XRAY);
       data.SetWavelength("CuA1");
       data.SetName("PbSO4-RR");

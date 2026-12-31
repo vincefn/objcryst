@@ -178,9 +178,9 @@ void FitProfileLeBail(PowderPattern& pattern, PowderPatternDiffraction& diffData
 // profile/wavelength/polarization/sin(theta)/lambda parameters described in
 // the tutorial. Mirrors WXPowderPattern::OnMenuAddCompBackgdBayesian() and
 // WXPowderPattern::OnMenuAddCompCryst() in wxPowderPattern.cpp.
-PowderPattern* CreateCimetidinePowderPattern(Crystal& cryst, const std::string& dataPath)
+ObjCryst::ref<PowderPattern> CreateCimetidinePowderPattern(Crystal& cryst, const std::string& dataPath)
 {
-   PowderPattern* pattern = new PowderPattern;
+   const auto pattern = make_ref<PowderPattern>();
    pattern->SetName("Cimetidine X-ray");
    pattern->SetRadiationType(RAD_XRAY);
    pattern->ImportPowderPatternFullprof(dataPath);
@@ -263,7 +263,7 @@ void RunTutorial(const std::string& rootDir)
    const auto cryst = CreateCimetidineCrystal(fhzPath);
    Check(cryst->GetNbScatterer() > 0, "Cimetidine crystal should have a scatterer after Z-matrix import");
 
-   const ObjCryst::ref<PowderPattern> pattern(CreateCimetidinePowderPattern(*cryst, dataPath));
+   const auto pattern = CreateCimetidinePowderPattern(*cryst, dataPath);
    Check(pattern->GetNbPoint() > 0, "Powder pattern should have been imported with a non-zero number of points");
 
    // Step 6: Global Optimization -- Parallel Tempering (the MonteCarloObj

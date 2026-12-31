@@ -40,6 +40,8 @@ IMPROVEMENTS
   * Clamp limited params to within their bounds before refinement
 
 BUG FIXES
+  * OptimizationObj and LSQNumObj keep the objects they refine alive: these must be created with make_ref<>()
+  * Replace the non-const LSQNumObj::GetRefinedObjMap() by SetLSQFuncIndex()
   * Diffraction data keep their Crystal alive: ScatteringData::SetCrystal() needs one created with make_ref<Crystal>()
   * Remove XMLCrystFileLoadAllObject() and the CIF functions returning new objects, replaced by the owned versions
   * Fox without GUI: import CIF files with only diffraction data, and report files

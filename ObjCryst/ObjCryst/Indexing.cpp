@@ -1546,7 +1546,7 @@ void CellExplorer::LSQRefine(int nbCycle, bool useLevenbergMarquardt, const bool
       return;
    }
    VFN_DEBUG_ENTRY("CellExplorer::LSQRefine()",5)
-   mLSQObj.SetRefinedObj(*this);
+   mLSQObj.BorrowRefinedObj(*this);
    mLSQObj.PrepareRefParList(true);
    //this->BeginOptimization();
    //cout<<FormatVertVector<REAL>(this->GetLSQObs(0),this->GetLSQCalc(0),this->GetLSQWeight(0),this->GetLSQDeriv(0,this->GetPar((long)0)))<<endl;

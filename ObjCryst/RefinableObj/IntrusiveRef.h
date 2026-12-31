@@ -107,6 +107,8 @@ class IntrusiveBase
       size_t ref_count() const noexcept { return mCounter.ref_count(); }
       /// The Python wrapper, or null if there is none. This does not add a reference.
       PyObject* self_py() const noexcept { return mCounter.self_py(); }
+      /// False for a stack or embedded object, which must never be stored in a ref.
+      bool has_owner() const noexcept { return (this->ref_count()>0)||(this->self_py()!=nullptr); }
       /// Associate the Python wrapper. Only for the Python bindings,
       /// see IntrusiveCounter::set_self_py().
       void set_self_py(PyObject* self) noexcept { mCounter.set_self_py(self); }
