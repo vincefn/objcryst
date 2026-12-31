@@ -40,9 +40,6 @@
 
 namespace ObjCryst
 {
-class LoadedObjects;
-class CIF;
-namespace detail { struct StagedRoot; }
 class Scatterer; //forward declaration of another header's class :KLUDGE:
 extern const RefParType *gpRefParTypeCrystal;
 class NiftyStaticGlobalObjectsInitializer_Crystal
@@ -100,8 +97,11 @@ static NiftyStaticGlobalObjectsInitializer_Crystal NiftyStaticGlobalObjectsIniti
 class Crystal:public UnitCell
 {
    public:
-      /// Default Constructor
-      Crystal();
+      /** \brief Default constructor (triclinic, P1)
+      *  \param regist: if false, the crystal is not listed in gCrystalRegistry nor in
+      *  gTopRefinableObjRegistry, so it is not saved by XMLCrystFileSaveGlobal().
+      */
+      explicit Crystal(const bool regist=true);
       /** \brief Crystal Constructor (orthorhombic)
       *  \param a,b,c : unit cell dimension, in angstroems
       *  \param SpaceGroupId: space group symbol or number
@@ -112,9 +112,12 @@ class Crystal:public UnitCell
       *  \param a,b,c : unit cell dimension, in angstroems
       *  \param alpha,beta,gamma : unit cell angles, in radians.
       *  \param SpaceGroupId: space group symbol or number
+      *  \param regist: if false, the crystal is not listed in gCrystalRegistry nor in
+      *  gTopRefinableObjRegistry, so it is not saved by XMLCrystFileSaveGlobal().
       */
       Crystal(const REAL a, const REAL b, const REAL c, const REAL alpha,
-              const REAL beta, const REAL gamma,const string &SpaceGroupId);
+              const REAL beta, const REAL gamma,const string &SpaceGroupId,
+              const bool regist=true);
 
       /// Crystal copy constructor
       Crystal(const Crystal &oldCryst);
@@ -559,16 +562,6 @@ class Crystal:public UnitCell
 
       /// The registry of scatterers for this UnitCell
       OwningObjRegistry<Scatterer> mScattererRegistry;
-   private:
-      explicit Crystal(detail::StagedRoot);
-      Crystal(detail::StagedRoot, const REAL a, const REAL b, const REAL c, const REAL alpha,
-              const REAL beta, const REAL gamma, const string &SpaceGroupId);
-      friend LoadedObjects XMLCrystFileLoadOwnedObjects(
-         std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots);
-      friend LoadedObjects CreateOwnedCrystalsFromCIF(
-         CIF &cif, const bool verbose, const bool checkSymAsXYZ,
-         const bool oneScatteringPowerPerElement, const bool connectAtoms,
-         const std::vector<ref<RefinableObj>> &approvedRoots);
    protected:
 
       /// Anti-bump parameters map

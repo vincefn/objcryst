@@ -12,7 +12,6 @@
 #include "ObjCryst/ObjCryst/Crystal.h"
 #include "ObjCryst/ObjCryst/Atom.h"
 #include "ObjCryst/ObjCryst/PowderPattern.h"
-#include "ObjCryst/ObjCryst/ProjectRootRegistration.h"
 #include "ObjCryst/Quirks/Chronometer.h"
 
 #define POSSIBLY_UNUSED(expr) (void)(expr)
@@ -1396,7 +1395,7 @@ LoadedObjects CreateOwnedCrystalsFromCIF(CIF &cif, const bool verbose, const boo
       const string spg=GetCIFSpaceGroupSymbol(data,verbose);
       const vector<REAL> &cell=data.mvLatticePar;
       (*fpObjCrystInformUser)("CIF: Create Crystal=");
-      ref<Crystal> crystal(new Crystal(detail::StagedRoot{},cell[0],cell[1],cell[2],cell[3],cell[4],cell[5],spg));
+      auto crystal=make_ref<Crystal>(cell[0],cell[1],cell[2],cell[3],cell[4],cell[5],spg,false);
       ImportCIFCrystalBlock(data,spg,*crystal,chrono,verbose,checkSymAsXYZ,oneScatteringPowerPerElement,connectAtoms);
       result.Add(std::move(crystal));
       haveCrystal = true;

@@ -30,7 +30,6 @@
 #include "cctbx/sgtbx/space_group.h" // For fullprof export
 
 #include "ObjCryst/ObjCryst/PowderPattern.h"
-#include "ObjCryst/ObjCryst/ProjectRootRegistration.h"
 #include "ObjCryst/ObjCryst/Molecule.h" // For fullprof export
 #include "ObjCryst/ObjCryst/PowderPatternBackgroundBayesianMinimiser.h"
 #include "ObjCryst/RefinableObj/Simplex.h"
@@ -2902,13 +2901,7 @@ WXCrystObjBasic* PowderPatternDiffraction::WXCreate(wxWindow* parent)
 ObjRegistry<PowderPattern>
    gPowderPatternRegistry("List of all PowderPattern objects");
 
-PowderPattern::PowderPattern():
-PowderPattern(detail::StagedRoot{})
-{
-   detail::RegisterProjectRoot(*this,gPowderPatternRegistry);
-}
-
-PowderPattern::PowderPattern(detail::StagedRoot):
+PowderPattern::PowderPattern(const bool regist):
 mIsXAscending(true),mNbPoint(0),
 mRadiation(make_ref<Radiation>()),
 mXZero(0.),m2ThetaDisplacement(0.),m2ThetaTransparency(0.),m2ThetaFlatDetDispRatio(0.),
@@ -2918,7 +2911,13 @@ mMuR(0), mUseFastLessPreciseFunc(false),
 mStatisticsExcludeBackground(false),mMaxSinThetaOvLambda(10),mNbPointUsed(0)
 {
    mSubObjRegistry.SetName("SubObjRegistry for a PowderPattern object");
+   this->AddSubRefObj(*mRadiation);
    this->Init();
+   if(regist)
+   {
+      gPowderPatternRegistry.Register(*this);
+      gTopRefinableObjRegistry.Register(*this);
+   }
    mClockMaster.AddChild(mClockPowderPatternPar);
    mClockMaster.AddChild(mClockNbPointUsed);
    mClockMaster.AddChild(mClockPowderPatternXCorr);
@@ -2928,15 +2927,6 @@ mStatisticsExcludeBackground(false),mMaxSinThetaOvLambda(10),mNbPointUsed(0)
    mClockPowderPatternRadiation.AddChild(mRadiation->GetClockMaster());
    mClockMaster.AddChild(mClockPowderPatternRadiation);
    mClockMaster.AddChild(mClockCorrAbs);
-   try
-   {
-      this->AddSubRefObj(*mRadiation);
-   }
-   catch(...)
-   {
-      this->RemoveSubRefObj(*mRadiation);
-      throw;
-   }
 }
 
 PowderPattern::PowderPattern(const PowderPattern &old):
