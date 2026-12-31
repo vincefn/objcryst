@@ -31,9 +31,13 @@ namespace ObjCryst
 {
 class OptimizationObj;
 
-/** Owns the roots of a single XML document. Keep the result alive while using
-*   its roots, which can still borrow one another. Each collection preserves
-*   file order. Optimizers are destroyed first, then models in reverse order.
+/** \brief The objects loaded from a file, see XMLCrystFileLoadOwnedObjects().
+*
+* This keeps the loaded objects alive. A ref<> can also be used to keep one of them, but the
+* diffraction data and the optimizers do not keep the objects they use alive.
+*
+* This can be moved but not copied. The optimizers are deleted first, and then the other
+* objects from the last to the first, as an object only uses those which are before it.
 */
 class [[nodiscard]] LoadedObjects
 {
@@ -42,29 +46,52 @@ class [[nodiscard]] LoadedObjects
       ~LoadedObjects();
       LoadedObjects(LoadedObjects &&) noexcept;
       LoadedObjects &operator=(LoadedObjects &&) noexcept;
-      LoadedObjects(const LoadedObjects &) = delete;
-      LoadedObjects &operator=(const LoadedObjects &) = delete;
-
+      /// Add an object, after those it uses.
+      void Add(ref<RefinableObj> obj);
+      /// Add an optimizer. The objects it uses must already be there.
+      void Add(std::unique_ptr<OptimizationObj> optimizer);
+      /// The Crystal, PowderPattern and DiffractionDataSingleCrystal objects, in the order of the file
       const std::vector<ref<RefinableObj>> &GetRefinableRoots() const noexcept;
-      std::size_t GetNbOptimizerRoots() const noexcept;
-      OptimizationObj &GetOptimizerRoot(std::size_t index) const;
+      /// The optimizers, in the order of the file
+      const std::vector<std::unique_ptr<OptimizationObj>> &GetOptimizerRoots() const noexcept;
 
    private:
       std::vector<ref<RefinableObj>> mRefinableRoots;
       std::vector<std::unique_ptr<OptimizationObj>> mOptimizerRoots;
-      friend LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
 };
 
-/** Load the roots of one ObjCryst document in dependency order. The stream
-*   must contain the opening ObjCryst tag, its roots, and the closing tag,
-*   with optional surrounding whitespace.
-*   References resolve only to earlier roots in the document. The constructors
-*   still register live roots in the usual observer registries during parsing.
-*   Registry isolation and caller-approved external dependencies are required
-*   before migrating Fox to this loader.
+/** \brief Load all 'top' objects (Crystal, PowderPattern, DiffractionDataSingleCrystal and
+* GlobalOptimObj) from an XML file, as written by XMLCrystFileSaveGlobal().
+*
+* The objects belong to the result, and all are deleted if an exception is thrown. They are
+* still listed in the global registries (e.g. gCrystalRegistry).
+*
+* An object which uses another one (e.g. the Crystal of a powder diffraction phase) can only
+* use those which are before it in the file, and never those which already existed. If several
+* have the same name, the last one is used. Other tags are ignored.
+*
+* An ObjCrystException is thrown if the file cannot be read, has no closing ObjCryst tag (e.g.
+* it is truncated), or if an object needs another one which is not in the file.
+*
+* \param is: the input stream, read up to the closing ObjCryst tag. Its locale and its
+* exception mask are modified.
 */
 [[nodiscard]] LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
+/// Load all 'top' objects from an XML file, see XMLCrystFileLoadOwnedObjects(std::istream&)
 [[nodiscard]] LoadedObjects XMLCrystFileLoadOwnedObjects(const string &filename);
+
+namespace detail
+{
+/// True while XMLCrystFileLoadOwnedObjects() is used in this thread
+bool IsLoadingXML() noexcept;
+/** Find the object used by another one, for the XMLInput() functions.
+*
+* This looks only in the objects already loaded by XMLCrystFileLoadOwnedObjects(), or in the
+* global registries if it is not used. An ObjCrystException is thrown if there is no such object.
+* \param name, type: the name and the class name of the object
+*/
+RefinableObj &FindXMLObject(const string &name, const string &type);
+}
 
 /** \brief Save all Objcryst++ objects.
 *
@@ -113,10 +140,16 @@ template<class T> void XMLCrystFileLoadObject(const string & file,
                                               const string &tagName,
                                               const string &name, T*obj);
 
-/// Transitional allocating loader for legacy Fox and Python callers that manage
-/// raw roots through the global registries. New code should use the owned loader.
+/** \brief Load all 'top' objects from a file (Crystal, PowderPattern, DiffDataSingleCrystal
+*  and GlobalOptimObj objects). All objects are directly allocated, and can be accessed through
+* their respective global registry (eg gCrystalRegistry fro a Crysta, etc...)
+*
+* These objects are never deleted automatically: use XMLCrystFileLoadOwnedObjects() in new code.
+*
+* \param file: the filename from which the objects will be loaded.
+*/
 void XMLCrystFileLoadAllObject(const string & file);
-/// Stream overload of the transitional raw-root loader.
+/// Load all 'top' objects from a stream, see XMLCrystFileLoadAllObject(const string&)
 void XMLCrystFileLoadAllObject(std::istream &is);
 
 }
