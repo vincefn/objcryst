@@ -612,7 +612,7 @@ void WXPowderPattern::OnMenuAddCompBackgd(wxCommandEvent & WXUNUSED(event))
       if(wxID_YES!=dialog.ShowModal())
          return;
    }
-   PowderPatternBackground *backgdData= new PowderPatternBackground;
+   auto backgdData=make_ref<PowderPatternBackground>();
    mpPowderPattern->AddPowderPatternComponent(*backgdData);
    if(mpGraph!=0) mpPowderPattern->Prepare();//else this will be done when opening the graph
    wxTheApp->GetTopWindow()->Layout();
@@ -659,7 +659,7 @@ void WXPowderPattern::OnMenuAddCompBackgdBayesian(wxCommandEvent & WXUNUSED(even
    wxProgressDialog dlgProgress(_T("Automatic Bayesian Background"),_T("Automatic Background: Initializing..."),
                                 4,this,wxPD_AUTO_HIDE|wxPD_ELAPSED_TIME|wxPD_CAN_ABORT|wxPD_APP_MODAL);
 
-   PowderPatternBackground *pBckgd= new PowderPatternBackground;
+   auto pBckgd=make_ref<PowderPatternBackground>();
    VFN_DEBUG_MESSAGE("WXPowderPattern::OnMenuAddCompBackgdBayesian()",6)
    mpPowderPattern->AddPowderPatternComponent(*pBckgd);
    VFN_DEBUG_MESSAGE("WXPowderPattern::OnMenuAddCompBackgdBayesian()",6)
@@ -704,12 +704,12 @@ void WXPowderPattern::OnMenuAddCompCryst(wxCommandEvent & WXUNUSED(event))
 {
    VFN_DEBUG_ENTRY("WXPowderPattern::OnMenuAddCompCryst()",10)
    WXCrystValidateAllUserInput();
-   PowderPatternDiffraction * diffData=new PowderPatternDiffraction;
+   auto diffData=make_ref<PowderPatternDiffraction>();
    int choice;
    Crystal *cryst=dynamic_cast<Crystal*>
       ( WXDialogChooseFromRegistry(gCrystalRegistry,(wxWindow*)this,
          "Choose a Crystal Structure:",choice));
-   if(0==cryst) {delete diffData;return;}
+   if(0==cryst) return;
    VFN_DEBUG_MESSAGE("WXPowderPattern::OnMenuAddCompCryst()",10)
    diffData->SetCrystal(*cryst);
    VFN_DEBUG_MESSAGE("WXPowderPattern::OnMenuAddCompCryst()",10)
@@ -760,7 +760,6 @@ void WXPowderPattern::OnMenuRemoveComp(wxCommandEvent & WXUNUSED(event))
    }
    VFN_DEBUG_MESSAGE("WXPowderPattern::OnMenuRemoveComp()",10)
    this->GetPowderPattern().RemovePowderPatternComponent(*comp);
-   delete comp;
    VFN_DEBUG_MESSAGE("WXPowderPattern::OnMenuRemoveComp()",10)
    if(mpGraph!=0) mpPowderPattern->Prepare();//else this will be done when opening the graph
    wxTheApp->GetTopWindow()->Layout();
@@ -3163,9 +3162,10 @@ void WXCellExplorer::OnAutoLeBail(wxCommandEvent &event)
       else
       {// Create one crystalline phase
          VFN_DEBUG_MESSAGE("WXCellExplorer::OnAutoLeBail():Create PowderPatternDiffraction",7)
-         mpDiff=new PowderPatternDiffraction;
-         mpDiff->SetCrystal(*mpCrystal);
-         mpGraph->GetWXPowderPattern().GetPowderPattern().AddPowderPatternComponent(*mpDiff);
+         auto diffraction=make_ref<PowderPatternDiffraction>();
+         diffraction->SetCrystal(*mpCrystal);
+         mpGraph->GetWXPowderPattern().GetPowderPattern().AddPowderPatternComponent(*diffraction);
+         mpDiff=diffraction.get();
          if(mpGraph->GetWXPowderPattern().GetPowderPattern().GetRadiation().GetWavelengthType()==WAVELENGTH_TOF)
          {
             wxCommandEvent event(wxEVT_COMMAND_MENU_SELECTED,ID_POWDERDIFF_PROFILE_DEPV);

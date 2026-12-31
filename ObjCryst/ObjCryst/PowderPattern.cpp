@@ -131,23 +131,17 @@ ObjRegistry<PowderPatternComponent>
    gPowderPatternComponentRegistry("List of all PowderPattern Components");
 
 PowderPatternComponent::PowderPatternComponent():
-mIsScalable(false),mpParentPowderPattern(0)
+mIsScalable(false),mpParentPowderPattern(*this,"PowderPattern")
 {
    gPowderPatternComponentRegistry.Register(*this);
    mClockMaster.AddChild(mClockBraggLimits);
 }
 
 PowderPatternComponent::PowderPatternComponent(const PowderPatternComponent &old):
-mIsScalable(old.mIsScalable),
-mpParentPowderPattern(old.mpParentPowderPattern)
+PowderPatternComponent()
 {
-   mClockMaster.AddChild(mClockBraggLimits);
-   if(mpParentPowderPattern!=0)
-   {
-      mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternPar());
-      mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternXCorr());
-      mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternRadiation());
-   }
+   mIsScalable=old.mIsScalable;
+   this->SetName(old.GetName());
 }
 
 PowderPatternComponent::~PowderPatternComponent()
@@ -181,6 +175,41 @@ std::map<RefinablePar*,CrystVector_REAL>& PowderPatternComponent::GetPowderPatte
 PowderPattern& PowderPatternComponent::GetParentPowderPattern()
 {
    return *mpParentPowderPattern;
+}
+
+bool PowderPatternComponent::HasParentPowderPattern() const
+{
+   return bool(mpParentPowderPattern);
+}
+
+bool PowderPatternComponent::IsInPowderPattern() const
+{
+   if(!mpParentPowderPattern) return false;
+   for(unsigned int i=0;i<mpParentPowderPattern->GetNbPowderPatternComponent();++i)
+      if(&mpParentPowderPattern->GetPowderPatternComponent(i)==this) return true;
+   return false;
+}
+
+void PowderPatternComponent::SetParentPowderPattern(PowderPattern &pattern)
+{
+   if(mpParentPowderPattern.get()==&pattern) return;
+   if(this->IsInPowderPattern())
+      throw ObjCrystException("This "+this->GetClassAndName()+" is already in another "
+                              +mpParentPowderPattern->GetClassAndName());
+   if(mpParentPowderPattern)
+   {
+      mClockMaster.RemoveChild(mpParentPowderPattern->GetIntegratedProfileLimitsClock());
+      mClockMaster.RemoveChild(mpParentPowderPattern->GetClockPowderPatternPar());
+      mClockMaster.RemoveChild(mpParentPowderPattern->GetClockPowderPatternXCorr());
+      mClockMaster.RemoveChild(mpParentPowderPattern->GetClockPowderPatternRadiation());
+      mClockMaster.RemoveChild(mpParentPowderPattern->GetClockPowderPatternAbsCorr());
+   }
+   mpParentPowderPattern=pattern.GetWeakRef();
+   mClockMaster.AddChild(mpParentPowderPattern->GetIntegratedProfileLimitsClock());
+   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternPar());
+   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternXCorr());
+   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternRadiation());
+   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternAbsCorr());
 }
 
 bool PowderPatternComponent::IsScalable()const {return mIsScalable;}
@@ -258,15 +287,19 @@ mMaxSinThetaOvLambda(10),mModelVariance(0)
    this->InitOptions();
 }
 
-PowderPatternBackground::PowderPatternBackground(const  PowderPatternBackground &old):
+PowderPatternBackground::PowderPatternBackground(const PowderPatternBackground &old):
+PowderPatternComponent(old),
 mBackgroundNbPoint(old.mBackgroundNbPoint),
 mBackgroundInterpPointX(old.mBackgroundInterpPointX),
 mBackgroundInterpPointIntensity(old.mBackgroundInterpPointIntensity),
-mMaxSinThetaOvLambda(10),mModelVariance(0)
+mMaxSinThetaOvLambda(old.mMaxSinThetaOvLambda),mModelVariance(old.mModelVariance)
 {
    mClockMaster.AddChild(mClockBackgroundPoint);
    this->InitOptions();
    mInterpolationModel.SetChoice(old.mInterpolationModel.GetChoice());
+   if(mBackgroundNbPoint>0) this->InitRefParList();
+   for(long i=0;i<this->GetNbPar();++i)
+      this->GetPar(i).CopyAttributes(old.GetPar(i));
 }
 
 PowderPatternBackground::~PowderPatternBackground(){}
@@ -276,16 +309,6 @@ const string& PowderPatternBackground::GetClassName() const
    return className;
 }
 
-void PowderPatternBackground::SetParentPowderPattern(PowderPattern &s)
-{
-   if(mpParentPowderPattern!=0)
-      mClockMaster.RemoveChild(mpParentPowderPattern->GetIntegratedProfileLimitsClock());
-   mpParentPowderPattern = &s;
-   mClockMaster.AddChild(mpParentPowderPattern->GetIntegratedProfileLimitsClock());
-   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternPar());
-   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternXCorr());
-   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternRadiation());
-}
 const CrystVector_REAL& PowderPatternBackground::GetPowderPatternCalc()const
 {
    this->CalcPowderPattern();
@@ -331,7 +354,7 @@ Error opening file for input:"+filename);
    fin.close();
    bckgd2Theta.resizeAndPreserve(nbPoints);
    bckgd.resizeAndPreserve(nbPoints);
-   if(mpParentPowderPattern!=0)
+   if(mpParentPowderPattern)
    {   if((this->GetParentPowderPattern().GetRadiation().GetWavelengthType()==WAVELENGTH_MONOCHROMATIC)
          ||(this->GetParentPowderPattern().GetRadiation().GetWavelengthType()==WAVELENGTH_ALPHA12))
       bckgd2Theta*= DEG2RAD;
@@ -802,12 +825,14 @@ mMaxSinThetaOvLambda(10)
 }
 
 PowderPatternBackgroundHist::PowderPatternBackgroundHist(const PowderPatternBackgroundHist &old):
+PowderPatternComponent(old),
 mHistogram(old.mHistogram),
 mScale(old.mScale),
 mMaxSinThetaOvLambda(old.mMaxSinThetaOvLambda)
 {
    mClockMaster.AddChild(mClockHistogram);
    this->InitRefParList();
+   this->GetPar(0L).CopyAttributes(old.GetPar(0L));
 }
 
 PowderPatternBackgroundHist::~PowderPatternBackgroundHist(){}
@@ -816,17 +841,6 @@ const string& PowderPatternBackgroundHist::GetClassName() const
 {
    const static string className="PowderPatternBackgroundHist";
    return className;
-}
-
-void PowderPatternBackgroundHist::SetParentPowderPattern(PowderPattern &s)
-{
-   if(mpParentPowderPattern!=0)
-      mClockMaster.RemoveChild(mpParentPowderPattern->GetIntegratedProfileLimitsClock());
-   mpParentPowderPattern = &s;
-   mClockMaster.AddChild(mpParentPowderPattern->GetIntegratedProfileLimitsClock());
-   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternPar());
-   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternXCorr());
-   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternRadiation());
 }
 
 const CrystVector_REAL& PowderPatternBackgroundHist::GetPowderPatternCalc()const
@@ -1053,34 +1067,36 @@ mpLeBailData(0),m2ThetaPhaseFlatDetDispRatio(0.),mFrozenLatticePar(6),mFreezeLat
 }
 
 PowderPatternDiffraction::PowderPatternDiffraction(const PowderPatternDiffraction &old):
-mpReflectionProfile(0),
-mCorrLorentz(*this),mCorrPolar(*this),mCorrSlitAperture(*this),
-mCorrTextureMarchDollase(make_ref<TextureMarchDollase>(*this)),mCorrTextureEllipsoid(make_ref<TextureEllipsoid>(*this)),mCorrTOF(*this),mCorrCylAbs(*this),mExtractionMode(false),
-mpLeBailData(0),m2ThetaPhaseFlatDetDispRatio(old.Get2ThetaPhaseFlatDetDispRatio()),mFrozenLatticePar(6),mFreezeLatticePar(old.FreezeLatticePar()),mFrozenBMatrix(3,3),mGenHKLBMatrix(3,3)
+PowderPatternDiffraction()
 {
-   this->AddSubRefObj(*mCorrTextureMarchDollase);
-   this->AddSubRefObj(*mCorrTextureEllipsoid);
-   this->SetIsIgnoringImagScattFact(true);
+   this->SetName(old.GetName());
+   // The copy has the same Crystal, but no PowderPattern
+   if(old.HasCrystal()) this->SetCrystal(const_cast<Crystal&>(old.GetCrystal()));
    this->SetProfile(old.mpReflectionProfile->CreateCopy());
-   #if 0 //:TODO:
-   if(old.mpLeBailData!=0)
-   {
-      mpLeBailData=new DiffractionDataSingleCrystal(false);
-      *mpLeBailData = *(old.mpLeBailData);
-   }
-   #endif
-   mClockMaster.AddChild(mClockProfilePar);
-   mClockMaster.AddChild(mClockLorentzPolarSlitCorrPar);
-   mClockMaster.AddChild(mpReflectionProfile->GetClockMaster());
-   {
-      RefinablePar tmp("2ThetaFlatDetDispRatioPhase",&m2ThetaPhaseFlatDetDispRatio,-.05,.05,gpRefParTypeScattDataCorrPos,
-                       REFPAR_DERIV_STEP_ABSOLUTE,true,true,true,false,1.0);
-      tmp.AssignClock(mClockProfilePar);
-      tmp.SetDerivStep(1e-6);
-      this->AddPar(tmp);
-   }
-   for(unsigned int i=0;i<6;++i) mFrozenLatticePar(i)=old.GetFrozenLatticePar(i);
-   mGenHKLBMatrix=0;
+   mIgnoreImagScattFact=old.mIgnoreImagScattFact;
+   mUseFastLessPreciseFunc=old.mUseFastLessPreciseFunc;
+   mMaxSinThetaOvLambda=old.mMaxSinThetaOvLambda;
+   mGlobalBiso=old.mGlobalBiso;
+   m2ThetaPhaseFlatDetDispRatio=old.m2ThetaPhaseFlatDetDispRatio;
+   mFreezeLatticePar=old.mFreezeLatticePar;
+   mFrozenLatticePar=old.mFrozenLatticePar;
+   if(mFreezeLatticePar) mFrozenBMatrix=old.mFrozenBMatrix;
+   for(long i=0;i<this->GetNbPar();++i)
+      this->GetPar(i).CopyAttributes(old.GetPar(i));
+   for(long i=0;i<mpReflectionProfile->GetNbPar();++i)
+      mpReflectionProfile->GetPar(i).CopyAttributes(old.mpReflectionProfile->GetPar(i));
+
+   const auto &march=*old.mCorrTextureMarchDollase;
+   for(unsigned int i=0;i<march.GetNbPhase();++i)
+      mCorrTextureMarchDollase->AddPhase(march.GetFraction(i),march.GetMarchCoeff(i),
+                                       march.GetPhaseH(i),march.GetPhaseK(i),march.GetPhaseL(i));
+   for(long i=0;i<march.GetNbPar();++i)
+      mCorrTextureMarchDollase->GetPar(i).CopyAttributes(march.GetPar(i));
+
+   const auto &ellipsoid=*old.mCorrTextureEllipsoid;
+   std::copy_n(ellipsoid.mEPR,6,mCorrTextureEllipsoid->mEPR);
+   for(long i=0;i<ellipsoid.GetNbPar();++i)
+      mCorrTextureEllipsoid->GetPar(i).CopyAttributes(ellipsoid.GetPar(i));
 }
 
 PowderPatternDiffraction::~PowderPatternDiffraction()
@@ -1108,16 +1124,11 @@ PowderPatternDiffraction* PowderPatternDiffraction::CreateCopy()const
    return new PowderPatternDiffraction(*this);
 }
 
-void PowderPatternDiffraction::SetParentPowderPattern(PowderPattern &s)
+void PowderPatternDiffraction::SetParentPowderPattern(PowderPattern &pattern)
 {
-   if(mpParentPowderPattern!=0)
-      mClockMaster.RemoveChild(mpParentPowderPattern->GetIntegratedProfileLimitsClock());
-   mpParentPowderPattern = &s;
-   mClockMaster.AddChild(mpParentPowderPattern->GetIntegratedProfileLimitsClock());
-   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternPar());
-   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternXCorr());
-   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternRadiation());
-   mClockMaster.AddChild(mpParentPowderPattern->GetClockPowderPatternAbsCorr());
+   this->PowderPatternComponent::SetParentPowderPattern(pattern);
+   // The wavelength clock of the new pattern can be older than f' and f"
+   mClockScattFactorResonant.Reset();
 }
 
 const CrystVector_REAL& PowderPatternDiffraction::GetPowderPatternCalc()const
@@ -1304,10 +1315,10 @@ void PowderPatternDiffraction::SetCrystal(Crystal &crystal)
       {
          ReflectionProfileDoubleExponentialPseudoVoigt *p
             =dynamic_cast<ReflectionProfileDoubleExponentialPseudoVoigt*>(mpReflectionProfile);
-            p->SetUnitCell((UnitCell)crystal);
+            p->SetUnitCell(crystal);
       }
    mClockHKL.Reset();
-   if(reprep) this->Prepare();
+   if(reprep && mpParentPowderPattern) this->Prepare();
 }
 
 const Radiation& PowderPatternDiffraction::GetRadiation()const
@@ -2492,7 +2503,7 @@ void PowderPatternDiffraction::CalcIntensityCorr()const
       mpCorr[2]=&(mCorrSlitAperture.GetCorr());
       if(mClockIntensityCorr<mCorrSlitAperture.GetClockCorr()) needRecalc=true;
 
-      if(mpParentPowderPattern!=NULL)
+      if(mpParentPowderPattern)
       {
          mpCorr[5] = &(mCorrCylAbs.GetCorr());
          if(mClockIntensityCorr<mCorrCylAbs.GetClockCorr()) needRecalc=true;
@@ -2903,11 +2914,11 @@ mIsXAscending(true),mNbPoint(0),
 mRadiation(make_ref<Radiation>()),
 mXZero(0.),m2ThetaDisplacement(0.),m2ThetaTransparency(0.),m2ThetaFlatDetDispRatio(0.),
 mDIFC(48277.14),mDIFA(-6.7),
+mPowderPatternComponentRegistry("Powder Pattern Components"),
 mMuR(0), mUseFastLessPreciseFunc(false),
 mStatisticsExcludeBackground(false),mMaxSinThetaOvLambda(10),mNbPointUsed(0)
 {
    mSubObjRegistry.SetName("SubObjRegistry for a PowderPattern object");
-   mPowderPatternComponentRegistry.SetName("Powder Pattern Components");
    this->AddSubRefObj(*mRadiation);
    this->Init();
    gPowderPatternRegistry.Register(*this);
@@ -2924,45 +2935,71 @@ mStatisticsExcludeBackground(false),mMaxSinThetaOvLambda(10),mNbPointUsed(0)
 }
 
 PowderPattern::PowderPattern(const PowderPattern &old):
-mIsXAscending(old.mIsXAscending),mNbPoint(old.mNbPoint),
-mRadiation(make_ref<Radiation>(*old.mRadiation)),
-mXZero(old.mXZero),m2ThetaDisplacement(old.m2ThetaDisplacement),
-m2ThetaTransparency(old.m2ThetaTransparency),
-m2ThetaFlatDetDispRatio(old.m2ThetaFlatDetDispRatio),
-mDIFC(old.mDIFC),mDIFA(old.mDIFA),
-mPowderPatternComponentRegistry(old.mPowderPatternComponentRegistry),
-mMuR(old.mMuR),
-mUseFastLessPreciseFunc(old.mUseFastLessPreciseFunc),
-mStatisticsExcludeBackground(old.mStatisticsExcludeBackground),
-mMaxSinThetaOvLambda(old.mMaxSinThetaOvLambda),mNbPointUsed(old.mNbPointUsed)
+PowderPattern()
 {
+   this->SetName(old.GetName());
+   this->SetRadiation(old.GetRadiation());
    mX=old.mX;
-   this->Init();
-   mSubObjRegistry.SetName("SubObjRegistry for a PowderPattern :"+mName);
-   gPowderPatternRegistry.Register(*this);
-   gTopRefinableObjRegistry.Register(*this);
-   this->AddSubRefObj(*mRadiation);
-   mClockMaster.AddChild(mClockPowderPatternPar);
-   mClockMaster.AddChild(mClockNbPointUsed);
-   mClockMaster.AddChild(mClockPowderPatternXCorr);
-   mClockMaster.AddChild(mClockScaleFactor);
-   mClockPowderPatternRadiation.AddChild(mRadiation->GetClockMaster());
-   mClockMaster.AddChild(mClockPowderPatternRadiation);
+   mIsXAscending=old.mIsXAscending;
+   mNbPoint=old.mNbPoint;
+   mPowderPatternObs=old.mPowderPatternObs;
+   mPowderPatternObsSigma=old.mPowderPatternObsSigma;
+   mPowderPatternWeight=old.mPowderPatternWeight;
+   mExcludedRegionMinX=old.mExcludedRegionMinX;
+   mExcludedRegionMaxX=old.mExcludedRegionMaxX;
+   mXZero=old.mXZero;
+   m2ThetaDisplacement=old.m2ThetaDisplacement;
+   m2ThetaTransparency=old.m2ThetaTransparency;
+   m2ThetaFlatDetDispRatio=old.m2ThetaFlatDetDispRatio;
+   mDIFC=old.mDIFC;
+   mDIFA=old.mDIFA;
+   mMuR=old.mMuR;
+   mUseFastLessPreciseFunc=old.mUseFastLessPreciseFunc;
+   mStatisticsExcludeBackground=old.mStatisticsExcludeBackground;
+   mMaxSinThetaOvLambda=old.mMaxSinThetaOvLambda;
+   for(long i=0;i<this->GetNbPar();++i)
+      this->GetPar(i).CopyAttributes(old.GetPar(i));
+   for(unsigned int i=0;i<this->GetNbOption();++i)
+      this->GetOption(i).SetChoice(old.GetOption(i).GetChoice());
+
+   for(unsigned int i=0;i<old.GetNbPowderPatternComponent();++i)
+   {
+      const auto &component=old.GetPowderPatternComponent(i);
+      ref<PowderPatternComponent> copy;
+      if(typeid(component)==typeid(PowderPatternBackground))
+         copy=make_ref<PowderPatternBackground>(static_cast<const PowderPatternBackground&>(component));
+      else if(typeid(component)==typeid(PowderPatternBackgroundHist))
+         copy=make_ref<PowderPatternBackgroundHist>(static_cast<const PowderPatternBackgroundHist&>(component));
+      else if(typeid(component)==typeid(PowderPatternDiffraction))
+         copy=make_ref<PowderPatternDiffraction>(dynamic_cast<const PowderPatternDiffraction&>(component));
+      else
+         throw ObjCrystException("Cannot copy powder pattern component class "+component.GetClassName());
+      this->AddPowderPatternComponent(*copy);
+      this->SetScaleFactor(i,old.GetScaleFactor(i));
+      if(copy->IsScalable())
+         this->GetPar(&copy->mScaleFactor).CopyAttributes(old.GetPar(&component.mScaleFactor));
+   }
+   mClockPowderPatternPar.Click();
+   mClockPowderPatternXCorr.Click();
+   mClockCorrAbs.Click();
 }
 
 PowderPattern::~PowderPattern()
 {
+   mWeakRefSource.Expire();
    mClockPowderPatternRadiation.RemoveChild(mRadiation->GetClockMaster());
    this->RemoveSubRefObj(*mRadiation);
    gPowderPatternRegistry.DeRegister(*this);
-   for(int i=0;i<mPowderPatternComponentRegistry.GetNb();i++)
+   for(auto *comp:mPowderPatternComponentRegistry)
    {
-      mPowderPatternComponentRegistry.GetObj(i).DeRegisterClient(*this);
-      this->RemoveSubRefObj(mPowderPatternComponentRegistry.GetObj(i));
-      ReleaseObj(&(mPowderPatternComponentRegistry.GetObj(i)));
+      comp->DeRegisterClient(*this);
+      this->RemoveSubRefObj(*comp);
    }
    gTopRefinableObjRegistry.DeRegister(*this);
 }
+
+weak_ref<PowderPattern> PowderPattern::GetWeakRef() {return weak_ref<PowderPattern>(*this,mWeakRefSource);}
+
 const string& PowderPattern::GetClassName() const
 {
    const static string className="PowderPattern";
@@ -2974,11 +3011,13 @@ void PowderPattern::AddPowderPatternComponent(PowderPatternComponent &comp)
    if(mPowderPatternComponentRegistry.Find(comp)>=0) return;
    VFN_DEBUG_ENTRY("PowderPattern::AddPowderPatternComponent():"<<comp.GetName(),5)
    comp.SetParentPowderPattern(*this);
+   // The component may have been calculated for another pattern
+   mClockPowderPatternPar.Click();
+   mPowderPatternComponentRegistry.Add(comp);
    this->AddSubRefObj(comp);
    comp.RegisterClient(*this);
    mClockPowderPatternCalc.Reset();
    mClockIntegratedFactorsPrep.Reset();
-   mPowderPatternComponentRegistry.Register(comp);
    comp.mScaleFactor=1.;
    mClockScaleFactor.Click();
    if(comp.IsScalable())
@@ -3010,7 +3049,8 @@ void PowderPattern::RemovePowderPatternComponent(PowderPatternComponent &comp)
    comp.DeRegisterClient(*this);
    mClockPowderPatternCalc.Reset();
    mClockIntegratedFactorsPrep.Reset();
-   mPowderPatternComponentRegistry.DeRegister(comp);
+   // Keep the component alive until the end of this function
+   const ref<PowderPatternComponent> pin=mPowderPatternComponentRegistry.Remove(comp);
 
    mClockScaleFactor.Click();
    this->UpdateDisplay();
@@ -7080,6 +7120,10 @@ void PowderPattern::PrepareIntegratedRfactor()const
       {
          mIntegratedPatternMin.resize(0);
          mIntegratedPatternMax.resize(0);
+         mIntegratedObs.resize(0);
+         mIntegratedWeight.resize(0);
+         mIntegratedWeightObs.resize(0);
+         mIntegratedVarianceObs.resize(0);
          mNbIntegrationUsed=0;
          mClockIntegratedFactorsPrep.Click();
          return;

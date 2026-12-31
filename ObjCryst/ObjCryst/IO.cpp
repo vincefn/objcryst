@@ -2309,6 +2309,11 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
    {
       if("Name"==tagg.GetAttributeName(i)) this->SetName(tagg.GetAttributeValue(i));
    }
+   // The components are replaced
+   while(this->GetNbPowderPatternComponent()>0)
+      this->RemovePowderPatternComponent(this->GetNbPowderPatternComponent()-1);
+   // The components which were read, but are not yet in the pattern: their scale factor comes later
+   std::list<ref<PowderPatternComponent>> vComponent;
    while(true)
    {
       XMLCrystTag tag(is);
@@ -2378,23 +2383,26 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
       }
       if("PowderPatternBackground"==tag.GetName())
       {
-         PowderPatternBackground *comp=new PowderPatternBackground;
+         auto comp=make_ref<PowderPatternBackground>();
          comp->SetParentPowderPattern(*this);
          comp->XMLInput(is,tag);
+         vComponent.emplace_back(std::move(comp));
          continue;
       }
       if("PowderPatternBackgroundHist"==tag.GetName())
       {
-         PowderPatternBackgroundHist *comp=new PowderPatternBackgroundHist;
+         auto comp=make_ref<PowderPatternBackgroundHist>();
          comp->SetParentPowderPattern(*this);
          comp->XMLInput(is,tag);
+         vComponent.emplace_back(std::move(comp));
          continue;
       }
       if("PowderPatternCrystal"==tag.GetName())
       {
-         PowderPatternDiffraction *comp=new PowderPatternDiffraction;
+         auto comp=make_ref<PowderPatternDiffraction>();
          comp->SetParentPowderPattern(*this);
          comp->XMLInput(is,tag);
+         vComponent.emplace_back(std::move(comp));
          continue;
       }
       if("PowderPatternComponent"==tag.GetName())
@@ -2411,9 +2419,13 @@ void PowderPattern::XMLInput(istream &is,const XMLCrystTag &tagg)
             }
             if("Name"==tag.GetAttributeName(i)) name=tag.GetAttributeValue(i);
          }
-         auto &component=gPowderPatternComponentRegistry.GetObj(name);
-         this->AddPowderPatternComponent(component);
-         this->SetScaleFactor(component,scale);
+         const auto pos=std::find_if(vComponent.begin(),vComponent.end(),
+            [&name](const ref<PowderPatternComponent> &comp){return comp->GetName()==name;});
+         if(pos==vComponent.end())
+            throw ObjCrystException("PowderPattern::XMLInput(): no powder pattern component named "+name);
+         this->AddPowderPatternComponent(**pos);
+         this->SetScaleFactor(**pos,scale);
+         vComponent.erase(pos);
          VFN_DEBUG_MESSAGE("->Adding Component :"<<name<<"with scale="<<scale,8);
          continue;
       }
