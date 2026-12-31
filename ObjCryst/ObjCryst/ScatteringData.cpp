@@ -1326,7 +1326,6 @@ void ScatteringData::CalcTemperatureFactor()const
 void ScatteringData::CalcResonantScattFactor()const
 {
    if(  (mClockScattFactorResonant>mpCrystal->GetMasterClockScatteringPower())
-      &&(mClockScattFactorResonant>mClockHKL)
       &&(mClockScattFactorResonant>this->GetRadiation().GetClockWavelength())) return;
    VFN_DEBUG_ENTRY("ScatteringData::CalcResonantScattFactor()",4)
    TAU_PROFILE("ScatteringData::CalcResonantScattFactor()","void (bool)",TAU_DEFAULT);

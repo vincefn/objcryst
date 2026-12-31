@@ -4152,13 +4152,9 @@ mFreezeLatticePar(false),mFrozenLatticePar(6),mNeedLayout(false)
       mpSizer->Add(pTexEllips);
    // Profile
 
-      auto &profile=mpPowderPatternDiffraction->GetProfile();
-      if(!profile.WXGet())
-      {
-         WXCrystObjBasic* widget=profile.WXCreate(this);
-         mpSizer->Add(widget);
-         mList.Add(widget);
-      }
+      WXCrystObjBasic* pWXProf=mpPowderPatternDiffraction->GetProfile().WXCreate(this);
+      mpSizer->Add(pWXProf);
+      mList.Add(pWXProf);
 
    this->CrystUpdate(true);
    VFN_DEBUG_EXIT("WXPowderPatternDiffraction::WXPowderPatternDiffraction()",6)

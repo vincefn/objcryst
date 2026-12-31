@@ -419,6 +419,13 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
       virtual PowderPatternDiffraction* CreateCopy()const;
       virtual const string& GetClassName() const;
 
+      /** Set the PowderPattern object which uses this component.
+      *
+      * The resonant scattering factors will be calculated again, for the wavelength of
+      * this pattern.
+      */
+      virtual void SetParentPowderPattern(PowderPattern&);
+
       virtual const CrystVector_REAL& GetPowderPatternCalc()const;
       virtual pair<const CrystVector_REAL*,const RefinableObjClock*>
          GetPowderPatternIntegratedCalc()const;
@@ -439,10 +446,13 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
                                    const REAL fwhmCagliotiV=0,
                                    const REAL eta0=0.5,
                                    const REAL eta1=0.);
-      /** Retain a non-null heap-allocated profile by intrusive reference.
-      * Callers can keep their own references. A double-exponential pseudo-Voigt
-      * profile can belong to only one phase at a time because SetCrystal()
-      * rebinds its cell context. Installing it preserves its current cell.
+      /** Assign a new profile
+      *
+      * The PowderPatternDiffraction keeps the profile alive, and releases the previous one.
+      * The profile uses the Crystal of this phase as unit cell (see
+      * ReflectionProfile::SetUnitCell()), so a double-exponential pseudo-Voigt profile should
+      * not be shared by phases with different crystals.
+      * \param prof: the profile, created with new or make_ref<>(). It cannot be null.
       */
       void SetProfile(ReflectionProfile *prof);
       /// Get reflection profile
@@ -592,8 +602,7 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
          mutable RefinableObjClock mClockProfileCalc;
          /// Last time intensities were computed
          mutable RefinableObjClock mClockIhklCalc;
-      void DetachProfile();
-      /// Profile
+      /// Profile. Never null after the construction.
          ref<ReflectionProfile> mpReflectionProfile;
       // Corrections
          /** \brief Calculated corrections for all reflections. Calc F^2 must be multiplied
