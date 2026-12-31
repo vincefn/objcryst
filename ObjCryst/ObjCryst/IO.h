@@ -36,13 +36,18 @@ class OptimizationObj;
 * This keeps the loaded objects alive. A ref<> can also be used to keep one of them, but the
 * diffraction data and the optimizers do not keep the objects they use alive.
 *
+* It also keeps the external objects which the loaded ones may use, see GetApprovedRoots().
+*
 * This can be moved but not copied. The optimizers are deleted first, and then the other
-* objects from the last to the first, as an object only uses those which are before it.
+* objects from the last to the first, as an object only uses those which are before it. The
+* external objects are released at the end.
 */
 class [[nodiscard]] LoadedObjects
 {
    public:
-      LoadedObjects();
+      /// \param approvedRoots: the external objects which the loaded ones may use, in an order
+      /// where each object is after those it uses. Null references are ignored.
+      explicit LoadedObjects(std::vector<ref<RefinableObj>> approvedRoots={});
       ~LoadedObjects();
       LoadedObjects(LoadedObjects &&) noexcept;
       LoadedObjects &operator=(LoadedObjects &&) noexcept;
@@ -54,8 +59,11 @@ class [[nodiscard]] LoadedObjects
       const std::vector<ref<RefinableObj>> &GetRefinableRoots() const noexcept;
       /// The optimizers, in the order of the file
       const std::vector<std::unique_ptr<OptimizationObj>> &GetOptimizerRoots() const noexcept;
+      /// The external objects which the loaded ones may use. They were not loaded.
+      const std::vector<ref<RefinableObj>> &GetApprovedRoots() const noexcept;
 
    private:
+      std::vector<ref<RefinableObj>> mApprovedRoots;
       std::vector<ref<RefinableObj>> mRefinableRoots;
       std::vector<std::unique_ptr<OptimizationObj>> mOptimizerRoots;
 };
@@ -68,18 +76,21 @@ class [[nodiscard]] LoadedObjects
 * gCrystalRegistry), so XMLCrystFileSaveGlobal() does not save them.
 *
 * An object which uses another one (e.g. the Crystal of a powder diffraction phase) can only
-* use those which are before it in the file, and never those which already existed. If several
-* have the same name, the last one is used. Other tags are ignored.
+* use those which are before it in the file, or else in approvedRoots, and never others which
+* already existed. If several have the same name, the last one is used. Other tags are ignored.
 *
 * An ObjCrystException is thrown if the file cannot be read, has no closing ObjCryst tag (e.g.
-* it is truncated), or if an object needs another one which is not in the file.
+* it is truncated), or if an object needs another one which is not found.
 *
 * \param is: the input stream, read up to the closing ObjCryst tag. Its locale and its
 * exception mask are modified.
+* \param approvedRoots: the existing objects which can be used, see LoadedObjects::LoadedObjects().
 */
-[[nodiscard]] LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is);
-/// Load all 'top' objects from an XML file, see XMLCrystFileLoadOwnedObjects(std::istream&)
-[[nodiscard]] LoadedObjects XMLCrystFileLoadOwnedObjects(const string &filename);
+[[nodiscard]] LoadedObjects XMLCrystFileLoadOwnedObjects(
+   std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots={});
+/// Load all 'top' objects from an XML file, see the function above
+[[nodiscard]] LoadedObjects XMLCrystFileLoadOwnedObjects(
+   const string &filename, const std::vector<ref<RefinableObj>> &approvedRoots={});
 
 namespace detail
 {
@@ -87,7 +98,7 @@ namespace detail
 bool IsLoadingXML() noexcept;
 /** Find the object used by another one, for the XMLInput() functions.
 *
-* This looks only in the objects already loaded by XMLCrystFileLoadOwnedObjects(), or in the
+* This looks only in the objects known by XMLCrystFileLoadOwnedObjects(), or in the
 * global registries if it is not used. An ObjCrystException is thrown if there is no such object.
 * \param name, type: the name and the class name of the object
 */

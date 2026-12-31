@@ -225,13 +225,17 @@ template void XMLCrystFileLoadObject(const string & ,const string &,const string
 //    LoadedObjects
 //
 ////////////////////////////////////////////////////////////////////////
-LoadedObjects::LoadedObjects() = default;
+LoadedObjects::LoadedObjects(std::vector<ref<RefinableObj>> approvedRoots):
+mApprovedRoots(std::move(approvedRoots))
+{}
+
 LoadedObjects::LoadedObjects(LoadedObjects &&) noexcept = default;
 
 LoadedObjects::~LoadedObjects()
 {
    mOptimizerRoots.clear();
    while(!mRefinableRoots.empty()) mRefinableRoots.pop_back();
+   while(!mApprovedRoots.empty()) mApprovedRoots.pop_back();
 }
 
 LoadedObjects &LoadedObjects::operator=(LoadedObjects &&other) noexcept
@@ -240,6 +244,7 @@ LoadedObjects &LoadedObjects::operator=(LoadedObjects &&other) noexcept
    LoadedObjects incoming(std::move(other));
    mOptimizerRoots.swap(incoming.mOptimizerRoots);
    mRefinableRoots.swap(incoming.mRefinableRoots);
+   mApprovedRoots.swap(incoming.mApprovedRoots);
    return *this;
 }
 
@@ -250,6 +255,8 @@ void LoadedObjects::Add(std::unique_ptr<OptimizationObj> optimizer) {mOptimizerR
 const std::vector<ref<RefinableObj>> &LoadedObjects::GetRefinableRoots() const noexcept {return mRefinableRoots;}
 
 const std::vector<std::unique_ptr<OptimizationObj>> &LoadedObjects::GetOptimizerRoots() const noexcept {return mOptimizerRoots;}
+
+const std::vector<ref<RefinableObj>> &LoadedObjects::GetApprovedRoots() const noexcept {return mApprovedRoots;}
 
 ////////////////////////////////////////////////////////////////////////
 //
@@ -277,16 +284,16 @@ RefinableObj &detail::FindXMLObject(const string &name, const string &type)
       if(type=="Crystal") return gCrystalRegistry.GetObj(name);
       return gRefinableObjRegistry.GetObj(name,type);
    }
-   // From the last one, as in ObjRegistry::Find()
-   const auto &roots=spXMLDocument->GetRefinableRoots();
-   for(auto pos=roots.rbegin();pos!=roots.rend();++pos)
-      if((*pos)->GetClassName()==type && (*pos)->GetName()==name) return **pos;
+   // First in the file, and from the last one as in ObjRegistry::Find()
+   for(const auto *roots : {&spXMLDocument->GetRefinableRoots(),&spXMLDocument->GetApprovedRoots()})
+      for(auto pos=roots->rbegin();pos!=roots->rend();++pos)
+         if(*pos && (*pos)->GetClassName()==type && (*pos)->GetName()==name) return **pos;
    throw ObjCrystException("This XML file needs a "+type+" named \""+name+"\", which was not found before it is used");
 }
 
-LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is)
+LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is, const std::vector<ref<RefinableObj>> &approvedRoots)
 {
-   LoadedObjects document;
+   LoadedObjects document(approvedRoots);
    const XMLDocumentScope scope(document);
    is.imbue(std::locale::classic());
    try
@@ -327,11 +334,11 @@ LoadedObjects XMLCrystFileLoadOwnedObjects(std::istream &is)
    return document;
 }
 
-LoadedObjects XMLCrystFileLoadOwnedObjects(const string &filename)
+LoadedObjects XMLCrystFileLoadOwnedObjects(const string &filename, const std::vector<ref<RefinableObj>> &approvedRoots)
 {
    std::ifstream is(filename.c_str());
    if(!is) throw ObjCrystException("Cannot open the ObjCryst XML file: "+filename);
-   return XMLCrystFileLoadOwnedObjects(is);
+   return XMLCrystFileLoadOwnedObjects(is,approvedRoots);
 }
 
 void XMLCrystFileLoadAllObject(const string & filename)
