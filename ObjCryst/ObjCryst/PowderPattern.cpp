@@ -1106,7 +1106,7 @@ PowderPatternDiffraction::~PowderPatternDiffraction()
    this->RemoveSubRefObj(*mCorrTextureEllipsoid);
    mCorrTextureMarchDollase->DetachData();
    mCorrTextureEllipsoid->DetachData();
-   this->DetachProfile();
+   this->RemoveSubRefObj(*mpReflectionProfile);
 }
 const string& PowderPatternDiffraction::GetClassName() const
 {
@@ -1144,48 +1144,27 @@ void PowderPatternDiffraction::SetReflectionProfilePar(const ReflectionProfileTy
                                                        const REAL eta0, const REAL eta1)
 {
    VFN_DEBUG_MESSAGE("PowderPatternDiffraction::SetReflectionProfilePar()",5)
-   auto p=make_ref<ReflectionProfilePseudoVoigt>();
+   ReflectionProfilePseudoVoigt* p=new ReflectionProfilePseudoVoigt();
    p->SetProfilePar(w,u,v,eta0,eta1);
-   this->SetProfile(p.get());
+   this->SetProfile(p);
 }
 
 void PowderPatternDiffraction::SetProfile(ReflectionProfile *p)
 {
-   if(!p) throw ObjCrystException("PowderPatternDiffraction::SetProfile(): null profile");
+   if(p==nullptr) throw ObjCrystException("This "+this->GetClassAndName()+" needs a reflection profile");
    if(p==mpReflectionProfile.get()) return;
-
-   ref<ReflectionProfile> next(p);
-   auto *tof=dynamic_cast<ReflectionProfileDoubleExponentialPseudoVoigt*>(p);
-   if(tof && tof->mpAttachedPhase)
-      throw ObjCrystException("Double-exponential pseudo-Voigt profile already belongs to a powder phase");
-
-   // Keep the existing profile attached until the new sub-object and clock
-   // link are in place. AddSubRefObj can fail after modifying the registry.
-   try
+   if(mpReflectionProfile)
    {
-      this->AddSubRefObj(*next);
+      this->RemoveSubRefObj(*mpReflectionProfile);
+      #ifdef __WX__CRYST__
+      mpReflectionProfile->WXDelete();// It may be kept elsewhere
+      #endif
    }
-   catch(...)
-   {
-      this->RemoveSubRefObj(*next);
-      throw;
-   }
-   this->DetachProfile();
-   if(tof) tof->mpAttachedPhase=this;
-   mpReflectionProfile=std::move(next);
+   mpReflectionProfile=p;
+   if(mpCrystal) mpReflectionProfile->SetUnitCell(*mpCrystal);
+   this->AddSubRefObj(*mpReflectionProfile);
+   // The clocks of the new profile can be older than the last calculation
    mClockProfilePar.Click();
-}
-
-void PowderPatternDiffraction::DetachProfile()
-{
-   if(!mpReflectionProfile) return;
-   this->RemoveSubRefObj(*mpReflectionProfile);
-   if(auto *tof=dynamic_cast<ReflectionProfileDoubleExponentialPseudoVoigt*>(mpReflectionProfile.get()))
-      tof->mpAttachedPhase=nullptr;
-   #ifdef __WX__CRYST__
-   auto *widget=mpReflectionProfile->WXGet();
-   if(widget && widget->GetParent()==this->WXGet()) mpReflectionProfile->WXDelete();
-   #endif
 }
 
 const ReflectionProfile& PowderPatternDiffraction::GetProfile()const
@@ -1327,13 +1306,10 @@ bool PowderPatternDiffraction::HasPowderPatternCalcVariance()const
 
 void PowderPatternDiffraction::SetCrystal(Crystal &crystal)
 {
-   const ref<Crystal> old=mpCrystal;// Kept until everything uses the new one
-   const bool reprep=(old!=nullptr);
-   const bool changed=reprep && old!=&crystal;
+   const bool reprep=(mpCrystal!=nullptr);
    this->ScatteringData::SetCrystal(crystal);
-   if(changed) mpLeBailData.reset();
-   if(auto *tof=dynamic_cast<ReflectionProfileDoubleExponentialPseudoVoigt*>(mpReflectionProfile.get()))
-      tof->SetUnitCell(crystal);
+   mpReflectionProfile->SetUnitCell(crystal);
+   if(mpLeBailData) mpLeBailData->SetCrystal(crystal);
    mClockHKL.Reset();
    if(reprep && mpParentPowderPattern) this->Prepare();
 }

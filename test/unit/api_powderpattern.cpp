@@ -1453,33 +1453,30 @@ void TestReflectionProfileCellLifetime()
       Check(std::isfinite(after) && std::abs(after-before) > 1e-6,
             "A borrowed cell must still supply live lattice changes");
       {
-         PowderPatternDiffraction first, second;
-         first.SetProfile(profile.get());
-         bool rejected=false;
-         try { second.SetProfile(profile.get()); } catch(const ObjCrystException&) { rejected=true; }
-         Check(rejected && profile->ref_count()==2 && &second.GetProfile()!=profile.get(),
-               "Two diffraction phases must not share the mutable TOF cell context");
-         first.SetProfile(new ReflectionProfilePseudoVoigt);
-         second.SetProfile(profile.get());
+         PowderPatternDiffraction noCrystal;
+         noCrystal.SetProfile(profile.get());
       }
-      PowderPatternDiffraction reattached;
-      reattached.SetProfile(profile.get());
       CheckNearAbs(profile->GetProfile(x,0.,1.,0.,0.)(100),after,0.,
-                   "Attaching or detaching a profile must preserve the supplied cell");
+                   "A phase without crystal must not change the cell of its profile");
    }
    ObjCryst::ref<ReflectionProfileDoubleExponentialPseudoVoigt> copy(profile->CreateCopy());
-   bool expired=false, widthExpired=false;
-   try { copy->GetProfile(x,0.,1.,0.,0.); } catch(const ObjCrystException&) { expired=true; }
-   try { profile->GetFullProfileWidth(.04,0.,1.,0.,0.); } catch(const ObjCrystException&) { widthExpired=true; }
-   Check(expired && widthExpired,"Both calculations must reject a destroyed cell, including after a copy");
+   string message, widthMessage;
+   try { copy->GetProfile(x,0.,1.,0.,0.); } catch(const ObjCrystException &e) { message=e.message; }
+   try { profile->GetFullProfileWidth(.04,0.,1.,0.,0.); } catch(const ObjCrystException &e) { widthMessage=e.message; }
+   Check(message=="This ReflectionProfileDoubleExponentialPseudoVoigt needs its UnitCell, which was deleted or never set"
+         && widthMessage==message,"Both calculations must reject a deleted cell, including after a copy");
 
+   // The phase gives its crystal to the profile, whatever is set first
    const auto crystalOwner = make_ref<Crystal>(7.,6.,5.,"P 1");
    Crystal& crystal = *crystalOwner;
-   PowderPatternDiffraction rebound;
-   rebound.SetProfile(profile.get());
-   rebound.SetCrystal(crystal);
-   Check(std::isfinite(profile->GetProfile(x,0.,1.,0.,0.)(100)),
-         "Setting the phase crystal must rebind the TOF profile to a live cell");
+   const REAL expected=ReflectionProfileDoubleExponentialPseudoVoigt(crystal).GetProfile(x,0.,1.,0.,0.)(100);
+   PowderPatternDiffraction phase;
+   phase.SetProfile(profile.get());
+   phase.SetCrystal(crystal);
+   CheckNearAbs(profile->GetProfile(x,0.,1.,0.,0.)(100),expected,0.,"SetCrystal() must give the cell to the profile");
+   auto other=make_ref<ReflectionProfileDoubleExponentialPseudoVoigt>();
+   phase.SetProfile(other.get());
+   CheckNearAbs(other->GetProfile(x,0.,1.,0.,0.)(100),expected,0.,"SetProfile() must give the cell to the profile");
 }
 
 void TestPowderCrystalLifetime()
@@ -1575,13 +1572,14 @@ void TestPowderLeBailOwnershipAndXML()
       Check(clients.GetNb()==2,"Destroying an XML-loaded phase must remove its extracted data and phase from the crystal");
       pattern.RemovePowderPatternComponent(*phase);
       phase->SetCrystal(nextCrystal);
-      Check(!phase->HasFhklObsSq() && extracted->ref_count()==1,
-            "Changing phase crystal must drop the previous crystal's extracted dataset");
+      Check(phase->HasFhklObsSq() && extracted->ref_count()==2 && &extracted->GetCrystal()==&nextCrystal,
+            "The extracted data must be kept, and use the new crystal of the phase");
    }
    CheckNearAbs(extracted->GetFhklObsSq()(0),23.,0.,"An independently retained dataset must survive its former phase");
-   Check(crystal.GetClientRegistry().GetNb()==1,"Only the retained dataset should still be registered with its crystal");
+   Check(crystal.GetClientRegistry().GetNb()==0 && nextCrystal.GetClientRegistry().GetNb()==1,
+         "Only the retained dataset should still be registered, with the new crystal");
    extracted.reset();
-   Check(crystal.GetClientRegistry().GetNb()==0 && gDiffractionDataSingleCrystalRegistry.GetNb()==total,
+   Check(nextCrystal.GetClientRegistry().GetNb()==0 && gDiffractionDataSingleCrystalRegistry.GetNb()==total,
          "Final release must remove the dataset from the live crystal's clients");
 }
 
@@ -1731,6 +1729,19 @@ void TestPowderPatternProfileOwnership()
       Check(phase.GetClockMaster()>before,"The installed profile must update the phase clock");
    }
    Check(replacement->ref_count()==1,"A retained profile must survive its phase");
+   {
+      PowderPatternDiffraction first;
+      first.SetProfile(replacement.get());
+      {
+         PowderPatternDiffraction second;
+         second.SetProfile(replacement.get());
+         Check(replacement->ref_count()==3,"Two phases can share a profile");
+      }
+      const RefinableObjClock before=first.GetClockMaster();
+      replacement->GetPar("W").SetValue(.00005);
+      Check(replacement->ref_count()==2 && first.GetClockMaster()>before,
+            "A shared profile must still work after the other phase was deleted");
+   }
    replacement->GetPar("W").SetValue(.00004);
    CheckNearAbs(replacement->GetPar("W").GetValue(),.00004,1e-10,"Retained profile parameters must remain usable");
 }
