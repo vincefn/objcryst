@@ -1398,7 +1398,7 @@ LoadedObjects CreateOwnedCrystalsFromCIF(CIF &cif, const bool verbose, const boo
       (*fpObjCrystInformUser)("CIF: Create Crystal=");
       ref<Crystal> crystal(new Crystal(detail::StagedRoot{},cell[0],cell[1],cell[2],cell[3],cell[4],cell[5],spg));
       ImportCIFCrystalBlock(data,spg,*crystal,chrono,verbose,checkSymAsXYZ,oneScatteringPowerPerElement,connectAtoms);
-      result.mRefinableRoots.push_back(std::move(crystal));
+      result.Add(std::move(crystal));
       haveCrystal = true;
    }
    return result;

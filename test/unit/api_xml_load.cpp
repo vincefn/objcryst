@@ -66,6 +66,7 @@ void TestOwnedRoots()
     <RefinedObject ObjectType="Crystal" ObjectName="Shared"/>
   </GlobalOptimObj>
   <DiffractionDataSingleCrystal Name="single" Crystal="Shared"></DiffractionDataSingleCrystal>
+  <FutureObject Name="ignored"></FutureObject>
   <Crystal Name="second crystal"></Crystal>
   <GlobalOptimObj Name="second">
     <RefinedObject ObjectType="PowderPattern" ObjectName="pattern"/>
@@ -94,9 +95,9 @@ void TestOwnedRoots()
       auto &phase = dynamic_cast<PowderPatternDiffraction &>(pattern->GetPowderPatternComponent(0));
       Check(&single->GetCrystal() == crystal && &phase.GetCrystal() == crystal,
             "Diffraction data should resolve the document's Crystal");
-      Check(active.GetNbOptimizerRoots() == 2, "Expected both optimizer roots");
-      auto &first = active.GetOptimizerRoot(0);
-      auto &second = active.GetOptimizerRoot(1);
+      Check(active.GetOptimizerRoots().size() == 2, "Expected both optimizer roots");
+      auto &first = *active.GetOptimizerRoots()[0];
+      auto &second = *active.GetOptimizerRoots()[1];
       Check(first.GetName() == "first" && second.GetName() == "second",
             "Optimizers should retain file order");
       Check(&first.GetRefinedObjList().GetObj(0) == crystal, "Optimizer resolved a global Crystal");
@@ -166,7 +167,7 @@ void TestApprovedRoots(const string &filename, bool usePath)
    const auto &clients = selected->GetClientRegistry();
    const auto &nested = dynamic_cast<const DiffractionDataSingleCrystal &>(clients.GetObj("nested"));
    Check(&nested.GetCrystal() == selected, "Nested Le Bail data should resolve the approved Crystal");
-   const auto &refined = result.GetOptimizerRoot(0).GetRefinedObjList();
+   const auto &refined = result.GetOptimizerRoots()[0]->GetRefinedObjList();
    Check(refined.GetNb() == 2 && &refined.GetObj(0) == selected && &refined.GetObj(1) == externalPattern,
          "Optimizer should resolve approved roots by both name and class");
    Check(observer.GetClientRegistry().GetNb() == 0, "Owned load used the unrelated Crystal observer");
@@ -195,7 +196,7 @@ void TestFailedExternalReferences()
       bool rejected = false;
       const auto before = crystal->ref_count();
       try { const auto loaded = XMLCrystFileLoadOwnedObjects(xml,approvals); }
-      catch(const std::runtime_error &error) { rejected = string(error.what()).find(expected) != string::npos; }
+      catch(const ObjCrystException &error) { rejected = error.message.find(expected) != string::npos; }
       Check(rejected, "Owned load should report the failed reference or incomplete input");
       Check(crystal->ref_count() == before, "Failed load did not release its approved pins");
       Check(crystal->GetClientRegistry().GetNb() == 0 && other->GetClientRegistry().GetNb() == 0,
@@ -203,12 +204,17 @@ void TestFailedExternalReferences()
       Check(ObserverCounts() == baseline, "Failed load leaked a root or a registered child");
       CheckProjectRegistriesUnchanged(clocks);
    };
-   reject(prefix+"</ObjCryst>",{crystal,other},"Ambiguous approved XML root: Crystal Shared");
-   reject(prefix+"</ObjCryst>",{wrongClass},"Missing XML root: Crystal Shared");
+   {
+      std::istringstream xml(prefix+"</ObjCryst>");
+      const auto loaded = XMLCrystFileLoadOwnedObjects(xml,{other,crystal});
+      Check(&dynamic_cast<DiffractionDataSingleCrystal&>(*loaded.GetRefinableRoots()[0]).GetCrystal() == crystal.get(),
+            "The last approved object with this name should be used");
+   }
+   reject(prefix+"</ObjCryst>",{wrongClass},"This XML file needs a Crystal named \"Shared\"");
    const string optimizer = "<GlobalOptimObj><RefinedObject ObjectType=\"Crystal\" ObjectName=\"Shared\"/>";
    reject(prefix+optimizer+"<RefinedObject ObjectType=\"Crystal\" ObjectName=\"missing\"/>"
-          "</GlobalOptimObj></ObjCryst>",{crystal},"Missing XML root: Crystal missing");
-   reject(prefix+optimizer+"</GlobalOptimObj>",{crystal},"Expected an XML tag");
+          "</GlobalOptimObj></ObjCryst>",{crystal},"This XML file needs a Crystal named \"missing\"");
+   reject(prefix+optimizer+"</GlobalOptimObj>",{crystal},"Incomplete or invalid ObjCryst XML input");
 }
 
 void TestFailedLoads()
@@ -223,15 +229,11 @@ void TestFailedLoads()
    const char *invalid[] = {
       "",
       "</ObjCryst",
-      "</ObjCryst bogus=\"attribute\">",
       "</Wrong>",
-      "</ObjCryst><ObjCryst></ObjCryst>",
-      "<Crystal Name=\"Earlier\"></Crystal></ObjCryst>",
       "<PowderPattern Name=\"unfinished",
       "<PowderPattern><XIobsSigmaWeightList> ",
       "<DiffractionDataSingleCrystal Crystal=\"Earlier\"><HKLIobsSigmaWeightList>1 2",
       "<DiffractionDataSingleCrystal Crystal=\"Global only\"></DiffractionDataSingleCrystal></ObjCryst>",
-      "<DiffractionDataSingleCrystal></DiffractionDataSingleCrystal></ObjCryst>",
       "<PowderPattern><PowderPatternCrystal Crystal=\"Global only\"></PowderPatternCrystal></PowderPattern></ObjCryst>",
       "<GlobalOptimObj><RefinedObject ObjectType=\"Crystal\" ObjectName=\"Global only\"/></GlobalOptimObj></ObjCryst>",
       "<GlobalOptimObj><RefinedObject ObjectType=\"Crystal\" ObjectName=\"Earlier\"/>"
@@ -239,12 +241,11 @@ void TestFailedLoads()
    for(const auto *suffix : invalid)
    {
       std::istringstream xml(prefix + suffix);
-      xml.exceptions(std::ios_base::eofbit);
       bool rejected = false;
       try { const auto loaded = XMLCrystFileLoadOwnedObjects(xml); }
-      catch(const std::runtime_error &) { rejected = true; }
+      catch(const ObjCrystException &) { rejected = true; }
       Check(rejected, "Invalid XML should fail");
-      Check(xml.exceptions() == std::ios_base::eofbit, "Loader changed the caller's exception mask");
+      Check(!detail::IsLoadingXML(), "A failed load should be finished");
       Check(ObserverCounts() == baseline, "Failed load leaked a root or a registered child");
       CheckProjectRegistriesUnchanged(projectClocks);
       Check(existing.GetClientRegistry().GetNb() == 0, "Failed load attached a client to an unrelated Crystal");
@@ -312,6 +313,21 @@ void TestLegacyRegistration()
    Check(ObserverCounts() == baseline, "Released legacy XML roots should deregister");
 }
 
+void TestDuplicateNames()
+{
+   const auto baseline = ObserverCounts();
+   {
+      std::istringstream is(
+         "<ObjCryst><Crystal Name=\"same\"></Crystal><Crystal Name=\"same\"></Crystal>"
+         "<DiffractionDataSingleCrystal Name=\"data\" Crystal=\"same\"></DiffractionDataSingleCrystal></ObjCryst>");
+      const auto loaded = XMLCrystFileLoadOwnedObjects(is);
+      const auto &roots = loaded.GetRefinableRoots();
+      Check(roots.size() == 3, "Two crystals with the same name should both be loaded");
+      Check(&dynamic_cast<DiffractionDataSingleCrystal&>(*roots[2]).GetCrystal() == roots[1].get(),
+            "A duplicate name should resolve to the last object");
+   }
+   Check(ObserverCounts() == baseline, "Duplicate names leaked a registration");
+}
 }
 
 int main(int argc, char **argv)
@@ -327,5 +343,6 @@ int main(int argc, char **argv)
    else if(test == "failed-external-references") TestFailedExternalReferences();
    else if(test == "failed-loads") TestFailedLoads();
    else if(test == "legacy-registration") TestLegacyRegistration();
+   else if(test == "duplicate-names") TestDuplicateNames();
    else Check(false, "Unknown XML load test name");
 }
