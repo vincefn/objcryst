@@ -275,6 +275,13 @@ const std::vector<std::unique_ptr<OptimizationObj>> &LoadedObjects::GetOptimizer
 
 const std::vector<ref<RefinableObj>> &LoadedObjects::GetApprovedRoots() const noexcept {return mApprovedRoots;}
 
+std::vector<std::unique_ptr<OptimizationObj>> LoadedObjects::TakeOptimizerRoots() noexcept
+{
+   std::vector<std::unique_ptr<OptimizationObj>> optimizers;
+   optimizers.swap(mOptimizerRoots);
+   return optimizers;
+}
+
 ////////////////////////////////////////////////////////////////////////
 //
 //    XMLCrystFileLoadOwnedObjects

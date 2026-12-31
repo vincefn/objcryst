@@ -1,7 +1,7 @@
 BUILD_DIR = $(CURDIR)/../..
 include $(BUILD_DIR)/ObjCryst/rules.mak
 
-OBJ = Fox.o foxgrid/FoxGridMaster.o foxgrid/GridClient.o foxgrid/GridMasterBase.o foxgrid/GridSlaveBase.o foxgrid/SocketThreadServer.o foxgrid/wxFoxSlave.o foxgrid/FoxGridSlave.o foxgrid/GridCommunication.o foxgrid/GridServer.o foxgrid/SocketThreadClient.o foxgrid/wxFoxMaster.o foxgrid/wxGridWindow.o
+OBJ = Fox.o FoxProject.o foxgrid/FoxGridMaster.o foxgrid/GridClient.o foxgrid/GridMasterBase.o foxgrid/GridSlaveBase.o foxgrid/SocketThreadServer.o foxgrid/wxFoxSlave.o foxgrid/FoxGridSlave.o foxgrid/GridCommunication.o foxgrid/GridServer.o foxgrid/SocketThreadClient.o foxgrid/wxFoxMaster.o foxgrid/wxGridWindow.o
 
 ifeq ($(profile),2)
 %.o : %.c
@@ -37,7 +37,7 @@ Fox: $(libwx) $(libnewmat)  $(libfftw) $(COD_LIB) libCrystVector libQuirks libRe
 	$(MAKE) -f gnu.mak libFox
 	${LINKER} ${CRYST_LDFLAGS} -o $@ ${filter-out %.h %.a %.so lib%, $^} $(OBJ) ${LOADLIBES}
 
-Fox-nogui: $(libnewmat) $(libcctbx) libCrystVector libQuirks libRefinableObj libCryst Fox.o
+Fox-nogui: $(libnewmat) $(libcctbx) libCrystVector libQuirks libRefinableObj libCryst Fox.o FoxProject.o
 	${LINKER} ${CRYST_LDFLAGS} -o $@ ${filter-out %.h %.a %.so lib%, $^} ${LOADLIBES}
 
 fox: Fox

@@ -252,6 +252,33 @@ void TestFailedLoads()
    }
 }
 
+void TestDuplicateNames()
+{
+   const auto baseline = ObserverCounts();
+   const string xml =
+      "<ObjCryst><Crystal Name=\"same\"></Crystal><Crystal Name=\"same\"></Crystal>"
+      "<DiffractionDataSingleCrystal Name=\"data\" Crystal=\"same\"></DiffractionDataSingleCrystal></ObjCryst>";
+   {
+      std::istringstream is(xml);
+      const auto loaded = XMLCrystFileLoadOwnedObjects(is);
+      const auto &roots = loaded.GetRefinableRoots();
+      Check(roots.size() == 3, "Two crystals with the same name should both be loaded");
+      Check(&dynamic_cast<DiffractionDataSingleCrystal&>(*roots[2]).GetCrystal() == roots[1].get(),
+            "A duplicate name should resolve to the last object, as with the legacy loader");
+   }
+   {
+      std::istringstream is(xml);
+      XMLCrystFileLoadAllObject(is);
+      std::unique_ptr<DiffractionDataSingleCrystal> single(&gDiffractionDataSingleCrystalRegistry.GetObj("data"));
+      std::unique_ptr<Crystal> last(&gCrystalRegistry.GetObj("same"));
+      Check(&single->GetCrystal() == last.get(), "The legacy loader should use the last duplicate");
+      single.reset();
+      last.reset();
+      std::unique_ptr<Crystal> first(&gCrystalRegistry.GetObj("same"));
+   }
+   Check(ObserverCounts() == baseline, "Duplicate names leaked a registration");
+}
+
 void TestLegacyRegistration()
 {
    const auto baseline = ObserverCounts();
@@ -321,22 +348,6 @@ void TestLegacyRegistration()
             "Legacy XML should resolve its globally registered models");
    }
    Check(ObserverCounts() == baseline, "Released legacy XML roots should deregister");
-}
-
-void TestDuplicateNames()
-{
-   const auto baseline = ObserverCounts();
-   {
-      std::istringstream is(
-         "<ObjCryst><Crystal Name=\"same\"></Crystal><Crystal Name=\"same\"></Crystal>"
-         "<DiffractionDataSingleCrystal Name=\"data\" Crystal=\"same\"></DiffractionDataSingleCrystal></ObjCryst>");
-      const auto loaded = XMLCrystFileLoadOwnedObjects(is);
-      const auto &roots = loaded.GetRefinableRoots();
-      Check(roots.size() == 3, "Two crystals with the same name should both be loaded");
-      Check(&dynamic_cast<DiffractionDataSingleCrystal&>(*roots[2]).GetCrystal() == roots[1].get(),
-            "A duplicate name should resolve to the last object");
-   }
-   Check(ObserverCounts() == baseline, "Duplicate names leaked a registration");
 }
 }
 

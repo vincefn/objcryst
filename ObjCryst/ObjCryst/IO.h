@@ -62,6 +62,8 @@ class [[nodiscard]] LoadedObjects
       const std::vector<std::unique_ptr<OptimizationObj>> &GetOptimizerRoots() const noexcept;
       /// The external objects which the loaded ones may use. They were not loaded.
       const std::vector<ref<RefinableObj>> &GetApprovedRoots() const noexcept;
+      /// Take the optimizers. They must be deleted before the objects they use.
+      std::vector<std::unique_ptr<OptimizationObj>> TakeOptimizerRoots() noexcept;
 
    private:
       std::vector<ref<RefinableObj>> mApprovedRoots;
