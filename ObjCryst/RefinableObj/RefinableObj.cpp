@@ -974,27 +974,11 @@ template<class T> void ObjRegistry<T>::Register(T &obj)
       return;
    }
    mvpRegistry.push_back(&obj);
-   try
-   {
-      mvpRegistryList.push_back(&obj);
-   }
-   catch(...)
-   {
-      mvpRegistry.pop_back();
-      throw;
-   }
+   mvpRegistryList.push_back(&obj);
    mListClock.Click();
    #ifdef __WX__CRYST__
-   try
-   {
-      if((0!=mpWXRegistry) && mAutoUpdateUI)
-         mpWXRegistry->Add(obj.WXCreate(mpWXRegistry));
-   }
-   catch(...)
-   {
-      ObjRegistry<T>::DeRegister(obj);
-      throw;
-   }
+   if((0!=mpWXRegistry) && mAutoUpdateUI)
+      mpWXRegistry->Add(obj.WXCreate(mpWXRegistry));
    #endif
    //this->Print();
    VFN_DEBUG_EXIT("ObjRegistry("<<mName<<")::Register():"<<obj.GetName(),2)
