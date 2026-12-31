@@ -160,9 +160,9 @@ assert(structures.GetRefinableRoots().size() == 1);
 ```
 
 - Do not ignore the result: the new objects are deleted with it. Copy the `ref` of those you need.
-- If the file is wrong, an exception is thrown and nothing is left.
+- If an XML file is wrong or truncated, an `ObjCrystException` is thrown and nothing is left.
 - The CIF functions give an empty list when there is nothing to read, without an exception.
-- An object can refer to another one earlier in the same file. To refer to objects which already exist, give them in the last argument, `approvedRoots`.
+- An object can refer to another one earlier in the same file. To refer to objects which already exist, give them in the last argument, `approvedRoots`. If several have the same name, the last one is used, as before.
 - The new objects **are not in the global registries** (`gCrystalRegistry`, `gPowderPatternRegistry`, `gTopRefinableObjRegistry`...). `XMLCrystFileSaveGlobal()` uses these lists, so it does not save them. To publish an object, use `detail::RegisterProjectRoot()` in `ProjectRootRegistration.h`; it is removed from the lists when it is deleted. Crystals and patterns made with their usual constructors are still listed automatically.
 - Two bugs were fixed on the way: a CIF with several structures now gives one `Crystal` for each, and one with several powder patterns gives different patterns.
 
