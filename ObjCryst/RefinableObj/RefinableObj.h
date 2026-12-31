@@ -1464,7 +1464,7 @@ class RefinableObj : public IntrusiveBase
       RefinableObjClock mRefParListClock;
       /// \internal This true is false if RefinableObj::GlobalOptRandomMove() has been called
       /// since RefinableObj::BeginGlobalOptRandomMove() was called.
-      bool mRandomMoveIsDone;
+      bool mRandomMoveIsDone = false;
       /// Temporary array used to return derivative values of the LSQ function for given
       /// parameters.
       mutable CrystVector_REAL mLSQDeriv;
