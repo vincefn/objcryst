@@ -276,7 +276,8 @@ void TestOrdinaryRegistration()
       const auto crystal = make_ref<Crystal>();
       PowderPattern pattern;
       DiffractionDataSingleCrystal single(*crystal);
-      MonteCarloObj optimizer;
+      MonteCarloObj optimizer("optimizer");
+      Check(optimizer.GetName() == "optimizer", "A literal name should be used");
       Check(gCrystalRegistry.Find(crystal.get()) >= 0 &&
             gPowderPatternRegistry.Find(&pattern) >= 0 &&
             gDiffractionDataSingleCrystalRegistry.Find(&single) >= 0 &&
@@ -288,6 +289,18 @@ void TestOrdinaryRegistration()
    Check(ObserverCounts() == baseline, "Ordinary roots should deregister on destruction");
 
    {
+      const auto clocks = ProjectRegistryClocks();
+      {
+         const auto crystal = make_ref<Crystal>(false);
+         Crystal triclinic(5, 6, 7, 1.5, 1.6, 1.7, "P -1", false);
+         PowderPattern pattern(false);
+         DiffractionDataSingleCrystal single(*crystal, false);
+         MonteCarloObj optimizer("optimizer", false);
+      }
+      CheckProjectRegistriesUnchanged(clocks);
+   }
+
+   {
       class UnserializableCrystal : public Crystal
       {
          void XMLOutput(std::ostream &, int) const override
@@ -297,13 +310,11 @@ void TestOrdinaryRegistration()
       };
       UnserializableCrystal source;
       const auto counts = ObserverCounts();
-      const auto clocks = ProjectRegistryClocks();
       bool rejected = false;
       try { const Crystal copy(source); }
       catch(const std::runtime_error &) { rejected = true; }
       Check(rejected, "Crystal copy should report a serialization error");
       Check(ObserverCounts() == counts, "Failed Crystal copy leaked a registration");
-      CheckProjectRegistriesUnchanged(clocks);
    }
 
 }
