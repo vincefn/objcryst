@@ -27,7 +27,6 @@
 
 namespace ObjCryst
 {
-class PowderPatternDiffraction;
 //######################################################################
 //    basic functions used for profiles
 //######################################################################
@@ -86,6 +85,12 @@ class ReflectionProfile:public RefinableObj
                                        const REAL h, const REAL k, const REAL l)=0;
       /// Is the profile anisotropic ?
       virtual bool IsAnisotropic()const;
+      /** Set the unit cell, for the profiles which use it to compute d_hkl. The others ignore it.
+      *
+      * This is called by the PowderPatternDiffraction which uses this profile, with its Crystal.
+      * The profile does not keep the cell alive.
+      */
+      virtual void SetUnitCell(const UnitCell &cell);
       virtual void XMLOutput(ostream &os,int indent=0)const=0;
       virtual void XMLInput(istream &is,const XMLCrystTag &tag)=0;
    private:
@@ -315,15 +320,14 @@ class ReflectionProfilePseudoVoigtAnisotropic:public ReflectionProfile
 class ReflectionProfileDoubleExponentialPseudoVoigt:public ReflectionProfile
 {
    public:
-      /** Constructor, without unit cell
+      /** Constructor, without unit cell. It must be set before any calculation, see SetUnitCell().
       */
       ReflectionProfileDoubleExponentialPseudoVoigt();
-      /** Constructor, borrowing a unit cell. See SetUnitCell().
+      /** Constructor, with unit cell. See SetUnitCell().
       */
       ReflectionProfileDoubleExponentialPseudoVoigt(const UnitCell &cell);
       ReflectionProfileDoubleExponentialPseudoVoigt
          (const ReflectionProfileDoubleExponentialPseudoVoigt &old);
-      ReflectionProfileDoubleExponentialPseudoVoigt& operator=(const ReflectionProfileDoubleExponentialPseudoVoigt&) = delete;
       virtual ~ReflectionProfileDoubleExponentialPseudoVoigt();
       virtual ReflectionProfileDoubleExponentialPseudoVoigt* CreateCopy()const;
       virtual const string& GetClassName()const;
@@ -347,10 +351,11 @@ class ReflectionProfileDoubleExponentialPseudoVoigt:public ReflectionProfile
       bool IsAnisotropic()const;
       virtual void XMLOutput(ostream &os,int indent=0)const;
       virtual void XMLInput(istream &is,const XMLCrystTag &tag);
-      /** Borrow a live unit cell for computing reflection d_hkl.
-      * Profile calculations throw ObjCrystException if the cell has expired.
+      /** Set unit cell. This is used to compute d_hkl for reflections.
+      *
+      * The calculations throw an ObjCrystException if there is no cell, or if it was deleted.
       */
-      void SetUnitCell(const UnitCell &cell);
+      virtual void SetUnitCell(const UnitCell &cell);
    private:
       /// Initialize parameters
       void InitParameters();
@@ -364,12 +369,9 @@ class ReflectionProfileDoubleExponentialPseudoVoigt:public ReflectionProfile
       REAL mLorentzianGamma0;
       REAL mLorentzianGamma1;
       REAL mLorentzianGamma2;
-      const UnitCell *GetUnitCell() const;
-      const UnitCell *mpCell = nullptr;
-      std::weak_ptr<const int> mCellLifetime;
-      friend class PowderPatternDiffraction;
-      // Cleared by the phase on replacement or teardown.
-      const PowderPatternDiffraction *mpAttachedPhase = nullptr;
+      /// The unit cell used to compute d_hkl. This does not keep it alive, and using it throws an
+      /// exception if it was deleted.
+      weak_ref<const UnitCell> mpCell;
 #ifdef __WX__CRYST__
    public:
       virtual WXCrystObjBasic* WXCreate(wxWindow* parent);
