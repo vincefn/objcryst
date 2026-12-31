@@ -34,8 +34,8 @@ class OptimizationObj;
 /** \brief The objects loaded from an XML or CIF file, see XMLCrystFileLoadOwnedObjects()
 * and e.g. CreateOwnedCrystalsFromCIF().
 *
-* This keeps the loaded objects alive. A ref<> can also be used to keep one of them: diffraction
-* data keep their Crystal alive, but an optimizer does not keep the objects it uses.
+* This keeps the loaded objects alive. A ref<> can also be used to keep one of them, as
+* diffraction data keep their Crystal alive, and optimizers the objects they use.
 *
 * It also keeps the external objects which the loaded ones may use, see GetApprovedRoots().
 *
@@ -62,7 +62,7 @@ class [[nodiscard]] LoadedObjects
       const std::vector<std::unique_ptr<OptimizationObj>> &GetOptimizerRoots() const noexcept;
       /// The external objects which the loaded ones may use. They were not loaded.
       const std::vector<ref<RefinableObj>> &GetApprovedRoots() const noexcept;
-      /// Take the optimizers. They must be deleted before the objects they use.
+      /// Take the optimizers, which keep the objects they use
       std::vector<std::unique_ptr<OptimizationObj>> TakeOptimizerRoots() noexcept;
 
    private:
