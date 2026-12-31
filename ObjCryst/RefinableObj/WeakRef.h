@@ -20,10 +20,18 @@
 
 #include <memory>
 
-#include "ObjCryst/ObjCryst/General.h"
-
 namespace ObjCryst
 {
+class RefinableObj;
+
+/** Throw the exception for a weak_ref without object, e.g. "This PowderPatternDiffraction:NaCl
+ * needs its PowderPattern, which was deleted or never set".
+ *
+ * \param holder: the object which has the weak_ref as a member, or a null pointer if not known
+ * \param target: what the weak_ref refers to, e.g. "PowderPattern"
+ */
+[[noreturn]] void ThrowNullWeakRef(const RefinableObj *holder,const char *target);
+
 /** Member of an object which can be the target of weak references, see weak_ref.
  *
  * It lets the weak references know when the object is deleted. It must be a member of the
@@ -56,12 +64,24 @@ class WeakRefSource
  *
  * This does not use the intrusive reference counter: it also works for objects which are not
  * managed by ref<T>, e.g. a Crystal created on the stack.
+ *
+ * The holder is only used for the message of the exceptions. It is not copied with the reference.
  */
 template<class T> class weak_ref
 {
    public:
       /// Null reference
       weak_ref() noexcept = default;
+      /** Null reference, which is a member of another object
+       *
+       * \param holder: the object which has this reference as a member
+       * \param target: what this will refer to, e.g. "PowderPattern". Must be a string literal.
+       */
+      weak_ref(const RefinableObj &holder,const char *target) noexcept:mpHolder(&holder),mpTarget(target){}
+      /// Reference to the same object. The holder is not copied.
+      weak_ref(const weak_ref &old) noexcept:mpObj(old.mpObj),mToken(old.mToken){}
+      /// Refer to the same object. The holder does not change.
+      weak_ref& operator=(const weak_ref &rhs) noexcept {mpObj=rhs.mpObj;mToken=rhs.mToken;return *this;}
       /** Reference to an object
        *
        * \param obj: the object
@@ -80,7 +100,7 @@ template<class T> class weak_ref
       T& operator*() const
       {
          T *p=this->get();
-         if(p==nullptr) throw ObjCrystException("weak_ref: the object (e.g. the parent) was not set, or was deleted");
+         if(p==nullptr) ThrowNullWeakRef(mpHolder,mpTarget);
          return *p;
       }
       /// Access the members of the object, with the same check as operator*().
@@ -96,6 +116,10 @@ template<class T> class weak_ref
       T *mpObj=nullptr;
       /// Expires when the object is deleted
       std::weak_ptr<const int> mToken;
+      /// The object which has this reference as a member, or a null pointer. For exceptions.
+      const RefinableObj *mpHolder=nullptr;
+      /// What this refers to. For exceptions.
+      const char *mpTarget="object";
 };
 
 } // namespace ObjCryst

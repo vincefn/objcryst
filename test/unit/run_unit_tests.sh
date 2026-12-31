@@ -18,6 +18,7 @@ run_test "unit::xml-approved-roots-path" "$SCRIPT_DIR/api_xml_load" "approved-ro
 run_test "unit::xml-failed-external-references" "$SCRIPT_DIR/api_xml_load" "failed-external-references"
 run_test "unit::xml-failed-loads" "$SCRIPT_DIR/api_xml_load" "failed-loads"
 run_test "unit::xml-legacy-registration" "$SCRIPT_DIR/api_xml_load" "legacy-registration"
+run_test "unit::xml-duplicate-names" "$SCRIPT_DIR/api_xml_load" "duplicate-names"
 
 # --- api_spacegroup ---
 run_test "unit::spacegroup" "$SCRIPT_DIR/api_spacegroup" "spacegroup"
