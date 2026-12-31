@@ -114,6 +114,7 @@ assert(phase->HasParentPowderPattern());
 | `Molecule::mvAtomBond` (always empty), `Molecule::mClockRestraint` | nothing; use the clocks of the lists, e.g. `GetBondListClock()` |
 | `ObjRegistry::DeleteAll()` | release the owners; a registry owns nothing |
 | `ReleaseObj()`, `SetReleaseObjHook()` and the `...ReleaseHook` types | `ref` |
+| `MonteCarloObj(true)`, for internal use | `MonteCarloObj("", false)`. Its default temperatures and amplitudes are now those of the other optimizers |
 | `XMLCrystFileLoadAllObject()` | `XMLCrystFileLoadOwnedObjects()` |
 | `CreateCrystalFromCIF(cif)` | `CreateOwnedCrystalsFromCIF()`. The version which fills an existing `Crystal` remains |
 | `CreatePowderPatternFromCIF()` | `CreateOwnedPowderPatternsFromCIF()` |
@@ -163,7 +164,7 @@ assert(structures.GetRefinableRoots().size() == 1);
 - If an XML file is wrong or truncated, an `ObjCrystException` is thrown and nothing is left.
 - The CIF functions give an empty list when there is nothing to read, without an exception.
 - An object can refer to another one earlier in the same file. To refer to objects which already exist, give them in the last argument, `approvedRoots`. If several have the same name, the last one is used, as before.
-- The new objects **are not in the global registries** (`gCrystalRegistry`, `gPowderPatternRegistry`, `gTopRefinableObjRegistry`...). `XMLCrystFileSaveGlobal()` uses these lists, so it does not save them. To publish an object, use `detail::RegisterProjectRoot()` in `ProjectRootRegistration.h`; it is removed from the lists when it is deleted. Crystals and patterns made with their usual constructors are still listed automatically.
+- The new objects **are not in the global registries** (`gCrystalRegistry`, `gPowderPatternRegistry`, `gTopRefinableObjRegistry`...). `XMLCrystFileSaveGlobal()` uses these lists, so it does not save them. To list an object there, use e.g. `gCrystalRegistry.Register(crystal)` and `gTopRefinableObjRegistry.Register(crystal)`; it is removed from the lists when it is deleted. Crystals and patterns made with their usual constructors are still listed automatically, unless the new parameter `regist` is `false`, e.g. `make_ref<Crystal>(false)`.
 - Two bugs were fixed on the way: a CIF with several structures now gives one `Crystal` for each, and one with several powder patterns gives different patterns.
 
 ## Children and parents
