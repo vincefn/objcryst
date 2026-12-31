@@ -131,7 +131,7 @@ ObjRegistry<PowderPatternComponent>
    gPowderPatternComponentRegistry("List of all PowderPattern Components");
 
 PowderPatternComponent::PowderPatternComponent():
-mIsScalable(false)
+mIsScalable(false),mpParentPowderPattern(*this,"PowderPattern")
 {
    gPowderPatternComponentRegistry.Register(*this);
    mClockMaster.AddChild(mClockBraggLimits);
@@ -194,7 +194,8 @@ void PowderPatternComponent::SetParentPowderPattern(PowderPattern &pattern)
 {
    if(mpParentPowderPattern.get()==&pattern) return;
    if(this->IsInPowderPattern())
-      throw ObjCrystException("Powder pattern component is already in another PowderPattern");
+      throw ObjCrystException("This "+this->GetClassAndName()+" is already in another "
+                              +mpParentPowderPattern->GetClassAndName());
    if(mpParentPowderPattern)
    {
       mClockMaster.RemoveChild(mpParentPowderPattern->GetIntegratedProfileLimitsClock());
