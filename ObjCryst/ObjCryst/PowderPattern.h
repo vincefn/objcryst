@@ -414,6 +414,7 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
    public:
       PowderPatternDiffraction();
       PowderPatternDiffraction(const PowderPatternDiffraction&);
+      PowderPatternDiffraction& operator=(const PowderPatternDiffraction&) = delete;
       virtual ~PowderPatternDiffraction();
       virtual PowderPatternDiffraction* CreateCopy()const;
       virtual const string& GetClassName() const;
@@ -447,8 +448,11 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
                                    const REAL eta1=0.);
       /** Assign a new profile
       *
-      * The PowderPatternDiffraction takes the ownership of the profile. The previous
-      * profile (if any) is released using ReleaseObj().
+      * The PowderPatternDiffraction keeps the profile alive, and releases the previous one.
+      * The profile uses the Crystal of this phase as unit cell (see
+      * ReflectionProfile::SetUnitCell()), so a double-exponential pseudo-Voigt profile should
+      * not be shared by phases with different crystals.
+      * \param prof: the profile, created with new or make_ref<>(). It cannot be null.
       */
       void SetProfile(ReflectionProfile *prof);
       /// Get reflection profile
@@ -598,8 +602,8 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
          mutable RefinableObjClock mClockProfileCalc;
          /// Last time intensities were computed
          mutable RefinableObjClock mClockIhklCalc;
-      /// Profile
-         ReflectionProfile *mpReflectionProfile;
+      /// Profile. Never null after the construction.
+         ref<ReflectionProfile> mpReflectionProfile;
       // Corrections
          /** \brief Calculated corrections for all reflections. Calc F^2 must be multiplied
          *by this factor to yield intensities.
@@ -675,7 +679,7 @@ class PowderPatternDiffraction : virtual public PowderPatternComponent,public Sc
       /// Extraction mode (Le Bail, Pawley)
       bool mExtractionMode;
       /// Single crystal data extracted from the powder pattern.
-      DiffractionDataSingleCrystal *mpLeBailData;
+      ref<DiffractionDataSingleCrystal> mpLeBailData;
       /// Phase-specific offset added to m2ThetaFlatDetDispRatio before applying
       /// the flat-detector transmission displacement correction.
       REAL m2ThetaPhaseFlatDetDispRatio;

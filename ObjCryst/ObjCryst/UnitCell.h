@@ -92,6 +92,9 @@ class UnitCell:public RefinableObj
       /// Destructor
       ~UnitCell();
       virtual const string& GetClassName() const;
+      /// Weak reference to this UnitCell, which becomes null when it is deleted.
+      /// This is used by the profiles which need d_hkl, see ReflectionProfile::SetUnitCell().
+      weak_ref<const UnitCell> GetWeakRef() const;
       /// Lattice parameters (a,b,c,alpha,beta,gamma) as a 6-element vector in Angstroems
       /// and radians.
       CrystVector_REAL GetLatticePar() const;

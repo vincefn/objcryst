@@ -1039,10 +1039,9 @@ void PowderPatternBackgroundHist::InitRefParList()
 //
 ////////////////////////////////////////////////////////////////////////
 PowderPatternDiffraction::PowderPatternDiffraction():
-mpReflectionProfile(0),
 mCorrLorentz(*this),mCorrPolar(*this),mCorrSlitAperture(*this),
 mCorrTextureMarchDollase(make_ref<TextureMarchDollase>(*this)),mCorrTextureEllipsoid(make_ref<TextureEllipsoid>(*this)),mCorrTOF(*this),mCorrCylAbs(*this),mExtractionMode(false),
-mpLeBailData(0),m2ThetaPhaseFlatDetDispRatio(0.),mFrozenLatticePar(6),mFreezeLatticePar(false),mFrozenBMatrix(3,3),mGenHKLBMatrix(3,3)
+m2ThetaPhaseFlatDetDispRatio(0.),mFrozenLatticePar(6),mFreezeLatticePar(false),mFrozenBMatrix(3,3),mGenHKLBMatrix(3,3)
 {
    VFN_DEBUG_MESSAGE("PowderPatternDiffraction::PowderPatternDiffraction()",10)
    mIsScalable=true;
@@ -1053,7 +1052,6 @@ mpLeBailData(0),m2ThetaPhaseFlatDetDispRatio(0.),mFrozenLatticePar(6),mFreezeLat
    this->AddSubRefObj(*mCorrTextureEllipsoid);
    mClockMaster.AddChild(mClockProfilePar);
    mClockMaster.AddChild(mClockLorentzPolarSlitCorrPar);
-   mClockMaster.AddChild(mpReflectionProfile->GetClockMaster());
    {
       RefinablePar tmp("2ThetaFlatDetDispRatioPhase",&m2ThetaPhaseFlatDetDispRatio,-.05,.05,gpRefParTypeScattDataCorrPos,
                        REFPAR_DERIV_STEP_ABSOLUTE,true,true,true,false,1.0);
@@ -1107,11 +1105,7 @@ PowderPatternDiffraction::~PowderPatternDiffraction()
    this->RemoveSubRefObj(*mCorrTextureEllipsoid);
    mCorrTextureMarchDollase->DetachData();
    mCorrTextureEllipsoid->DetachData();
-   if(mpReflectionProfile!=0)
-   {
-      this->RemoveSubRefObj(*mpReflectionProfile);
-      ReleaseObj(mpReflectionProfile);
-   }
+   this->RemoveSubRefObj(*mpReflectionProfile);
 }
 const string& PowderPatternDiffraction::GetClassName() const
 {
@@ -1156,16 +1150,20 @@ void PowderPatternDiffraction::SetReflectionProfilePar(const ReflectionProfileTy
 
 void PowderPatternDiffraction::SetProfile(ReflectionProfile *p)
 {
-   if(p==mpReflectionProfile) return;
-   if(mpReflectionProfile!=0)
+   if(p==nullptr) throw ObjCrystException("This "+this->GetClassAndName()+" needs a reflection profile");
+   if(p==mpReflectionProfile.get()) return;
+   if(mpReflectionProfile)
    {
       this->RemoveSubRefObj(*mpReflectionProfile);
-      mClockMaster.RemoveChild(mpReflectionProfile->GetClockMaster());
-      ReleaseObj(mpReflectionProfile);
+      #ifdef __WX__CRYST__
+      mpReflectionProfile->WXDelete();// It may be kept elsewhere
+      #endif
    }
-   mpReflectionProfile= p;
+   mpReflectionProfile=p;
+   if(mpCrystal) mpReflectionProfile->SetUnitCell(*mpCrystal);
    this->AddSubRefObj(*mpReflectionProfile);
-   mClockMaster.AddChild(mpReflectionProfile->GetClockMaster());
+   // The clocks of the new profile can be older than the last calculation
+   mClockProfilePar.Click();
 }
 
 const ReflectionProfile& PowderPatternDiffraction::GetProfile()const
@@ -1307,16 +1305,10 @@ bool PowderPatternDiffraction::HasPowderPatternCalcVariance()const
 
 void PowderPatternDiffraction::SetCrystal(Crystal &crystal)
 {
-   bool reprep=(mpCrystal!=0);
+   const bool reprep=(mpCrystal!=0);
    this->ScatteringData::SetCrystal(crystal);
-   // Check if we use DE-PV
-   if(mpReflectionProfile!=0)
-      if(mpReflectionProfile->GetClassName()=="ReflectionProfileDoubleExponentialPseudoVoigt")
-      {
-         ReflectionProfileDoubleExponentialPseudoVoigt *p
-            =dynamic_cast<ReflectionProfileDoubleExponentialPseudoVoigt*>(mpReflectionProfile);
-            p->SetUnitCell(crystal);
-      }
+   mpReflectionProfile->SetUnitCell(crystal);
+   if(mpLeBailData) mpLeBailData->SetCrystal(crystal);
    mClockHKL.Reset();
    if(reprep && mpParentPowderPattern) this->Prepare();
 }
@@ -1335,7 +1327,7 @@ void PowderPatternDiffraction::SetExtractionMode(const bool extract,const bool i
       this->Prepare();
       mFhklObsSq.resizeAndPreserve(this->GetNbRefl());
    }
-   if(extract && (!init) && (mpLeBailData!=0))
+   if(extract && (!init) && (mpLeBailData))
    {
       // Re-use existing Le Bail data, if list of hkl's is consistent
       const long nbrefl=this->GetNbReflBelowMaxSinThetaOvLambda();
@@ -1372,7 +1364,7 @@ void PowderPatternDiffraction::SetExtractionMode(const bool extract,const bool i
    if((mExtractionMode==false)&&(mFhklObsSq.numElements()>0))
    {// Leaving extraction mode, so update extracted single crystal data
       VFN_DEBUG_ENTRY("PowderPatternDiffraction::SetExtractionMode(),LEAVING Le Bail Mode",7)
-      if(mpLeBailData==0)  mpLeBailData=new DiffractionDataSingleCrystal(this->GetCrystal(),false);
+      if(!mpLeBailData)  mpLeBailData=make_ref<DiffractionDataSingleCrystal>(this->GetCrystal(),false);
       // Update wavelength & name
       mpLeBailData->SetWavelength(this->GetRadiation().GetWavelength()(0));
       mpLeBailData->SetRadiationType(this->GetRadiation().GetRadiationType());
@@ -1493,7 +1485,7 @@ void PowderPatternDiffraction::ExtractLeBail(unsigned int nbcycle)
       mClockIhklCalc.Reset(); // During Le Bail
    }
    // Store extracted data in a single crystal data object
-   if(mpLeBailData==0) mpLeBailData=new DiffractionDataSingleCrystal(*mpCrystal,false);
+   if(!mpLeBailData) mpLeBailData=make_ref<DiffractionDataSingleCrystal>(*mpCrystal,false);
    {
       VFN_DEBUG_MESSAGE("PowderPatternDiffraction::ExtractLeBail(): creating single crystal extracted data",7)
       CrystVector_REAL iobs(nbrefl),sigma(nbrefl);
@@ -1620,13 +1612,13 @@ unsigned int PowderPatternDiffraction::GetProfileFitNetNbObs()const
 
 bool PowderPatternDiffraction::HasFhklObsSq() const
 {
-  if(mpLeBailData==NULL) return false;
+  if(!mpLeBailData) return false;
   return mpLeBailData->GetFhklObsSq().size() > 0;
 }
 
 const CrystVector_REAL& PowderPatternDiffraction::GetFhklObsSq() const
 {
-  if(mpLeBailData==NULL)
+  if(!mpLeBailData)
     throw ObjCrystException("PowderPatternDiffraction::GetFhklObsSq(): no extracted intensities available");
    return mpLeBailData->GetFhklObsSq();
 }
@@ -1659,7 +1651,7 @@ void PowderPatternDiffraction::SetFhklObsSq(const CrystVector_REAL &obs)
       mFhklObsSq(i)=obs(i);
    }
 
-   if(mpLeBailData==0) mpLeBailData=new DiffractionDataSingleCrystal(*mpCrystal,false);
+   if(!mpLeBailData) mpLeBailData=make_ref<DiffractionDataSingleCrystal>(*mpCrystal,false);
    mpLeBailData->SetHklIobs(h,k,l,obs,sigma);
    // Click after the resets, as in SetExtractionMode(): mClockFhklObsSq is a
    // child of mClockMaster, so resetting the master afterwards would hide the

@@ -83,6 +83,7 @@ ReflectionProfile::~ReflectionProfile()
 {}
 bool ReflectionProfile::IsAnisotropic()const
 {return false;}
+void ReflectionProfile::SetUnitCell(const UnitCell &cell){}
 ////////////////////////////////////////////////////////////////////////
 //
 //    ReflectionProfilePseudoVoigt
@@ -1284,7 +1285,7 @@ mGaussianSigma2(0.0),
 mLorentzianGamma0(0.0),
 mLorentzianGamma1(0.0),
 mLorentzianGamma2(0.414),
-mpCell(0)
+mpCell(*this,"UnitCell")
 {
    VFN_DEBUG_MESSAGE("ReflectionProfileDoubleExponentialPseudoVoigt::ReflectionProfileDoubleExponentialPseudoVoigt()",10)
    this->InitParameters();
@@ -1303,9 +1304,10 @@ mGaussianSigma2(0.0),
 mLorentzianGamma0(0.0),
 mLorentzianGamma1(0.0),
 mLorentzianGamma2(0.414),
-mpCell(&cell)
+mpCell(*this,"UnitCell")
 {
    VFN_DEBUG_MESSAGE("ReflectionProfileDoubleExponentialPseudoVoigt::ReflectionProfileDoubleExponentialPseudoVoigt()",10)
+   mpCell=cell.GetWeakRef();
    this->InitParameters();
 }
 
@@ -1322,9 +1324,10 @@ mGaussianSigma2(old.mGaussianSigma2),
 mLorentzianGamma0(old.mLorentzianGamma0),
 mLorentzianGamma1(old.mLorentzianGamma1),
 mLorentzianGamma2(old.mLorentzianGamma2),
-mpCell(old.mpCell)
+mpCell(*this,"UnitCell")
 {
    VFN_DEBUG_MESSAGE("ReflectionProfileDoubleExponentialPseudoVoigt::ReflectionProfileDoubleExponentialPseudoVoigt()",10)
+   mpCell=old.mpCell;
    this->InitParameters();
 }
 
@@ -1357,7 +1360,6 @@ CrystVector_REAL ReflectionProfileDoubleExponentialPseudoVoigt
 {
    VFN_DEBUG_ENTRY("ReflectionProfileDoubleExponentialPseudoVoigt::GetProfile()",4)
    REAL dcenter=0;
-   if(mpCell!=0)
    {
       REAL hh=h,kk=k,ll=l;// orthonormal coordinates in reciprocal space
       mpCell->MillerToOrthonormalCoords(hh,kk,ll);
@@ -1478,7 +1480,6 @@ REAL ReflectionProfileDoubleExponentialPseudoVoigt
 {
    VFN_DEBUG_ENTRY("ReflectionProfileDoubleExponentialPseudoVoigt::GetFullProfileWidth()",5)
    REAL dcenter=0;
-   if(mpCell!=0)
    {
       REAL hh=h,kk=k,ll=l;// orthonormal coordinates in reciprocal space
       VFN_DEBUG_MESSAGE("ReflectionProfileDoubleExponentialPseudoVoigt::GetFullProfileWidth(),"<<dcenter<<","<<mpCell->GetName(),5)
@@ -1620,7 +1621,8 @@ void ReflectionProfileDoubleExponentialPseudoVoigt
 void ReflectionProfileDoubleExponentialPseudoVoigt::SetUnitCell(const UnitCell &cell)
 {
    VFN_DEBUG_MESSAGE("ReflectionProfileDoubleExponentialPseudoVoigt::SetUnitCell()",10)
-   mpCell=&cell;
+   mpCell=cell.GetWeakRef();
+   mClockMaster.Click();
 }
 
 void ReflectionProfileDoubleExponentialPseudoVoigt
