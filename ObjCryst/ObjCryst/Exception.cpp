@@ -25,13 +25,11 @@
 #include <iostream>
 #include <ctime>
 #include "ObjCryst/ObjCryst/IO.h"
-#include "ObjCryst/ObjCryst/XMLLoadContext.h"
 
 namespace ObjCryst
 {
 
 bool ObjCrystException::verbose = true;
-thread_local bool detail::readingOwnedXMLDocument = false;
 
 ObjCrystException::ObjCrystException() : message()
 {
@@ -45,7 +43,8 @@ ObjCrystException::ObjCrystException(const string & _message)
 {
 
    message = _message;
-   if (!ObjCrystException::verbose || detail::readingOwnedXMLDocument)
+   // While loading a file, some objects are incomplete and cannot be saved
+   if (!ObjCrystException::verbose || detail::IsLoadingXML())
    {
        return;
    }
