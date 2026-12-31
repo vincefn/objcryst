@@ -89,10 +89,12 @@ class UnitCell:public RefinableObj
 
       /// UnitCell copy constructor
       UnitCell(const UnitCell &oldCryst);
-      UnitCell& operator=(const UnitCell&) = delete;
       /// Destructor
       ~UnitCell();
       virtual const string& GetClassName() const;
+      /// Weak reference to this UnitCell, which becomes null when it is deleted.
+      /// This is used by the profiles which need d_hkl, see ReflectionProfile::SetUnitCell().
+      weak_ref<const UnitCell> GetWeakRef() const;
       /// Lattice parameters (a,b,c,alpha,beta,gamma) as a 6-element vector in Angstroems
       /// and radians.
       CrystVector_REAL GetLatticePar() const;
@@ -191,9 +193,6 @@ class UnitCell:public RefinableObj
       */
       void InitRefParList();
    private:
-      // Profiles can borrow a cell, including one with stack storage.
-      friend class ReflectionProfileDoubleExponentialPseudoVoigt;
-      std::shared_ptr<const int> mProfileContext = std::make_shared<const int>(0);
       /** Init options.
       *
       * Need only be done once per UnitCell.

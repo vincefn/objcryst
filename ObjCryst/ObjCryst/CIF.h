@@ -17,6 +17,7 @@ namespace ObjCryst
 #include "ObjCryst/ObjCryst/PowderPattern.h" // For CreatePowderPatternFromCIF only.
 #include "ObjCryst/ObjCryst/DiffractionDataSingleCrystal.h" // For CreateSingleCrystalDataFromCIF only.
 #include "ObjCryst/ObjCryst/Crystal.h" // For CreateCrystalFromCIF only.
+#include "ObjCryst/ObjCryst/IO.h" // For LoadedObjects
 #include "ObjCryst/ObjCryst/General.h" // TO identify wavelength type in CIFData::ExtractPowderPattern.
 
 namespace ObjCryst
@@ -223,6 +224,26 @@ Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose=true,const bool checkS
 Crystal* CreateCrystalFromCIF(CIF &cif,const bool verbose,const bool checkSymAsXYZ,
                               const bool oneScatteringPowerPerElement, const bool connectAtoms,
                               Crystal *pcryst=NULL);
+
+/** Import all the crystal structures of a CIF, and return them in the order of the data blocks.
+* The parameters are the same as for CreateCrystalFromCIF().
+*
+* As with XMLCrystFileLoadOwnedObjects(), the result owns the new Crystal objects, which are
+* absent from gCrystalRegistry and gTopRefinableObjRegistry. If an exception is thrown, all
+* the new objects are released.
+*
+* To import a structure in an existing Crystal, use CreateCrystalFromCIF() with a pointer to
+* this Crystal, which is only borrowed.
+*
+* \param approvedRoots: a data block without any atom is ignored if a Crystal was already
+* imported from this CIF, or if there is one in this list. These objects are not kept in the
+* result. The global registries are not used.
+* \return the new Crystal objects. This is empty if the CIF has no crystal structure.
+*/
+[[nodiscard]] LoadedObjects CreateOwnedCrystalsFromCIF(
+   CIF &cif, const bool verbose=true, const bool checkSymAsXYZ=true,
+   const bool oneScatteringPowerPerElement=false, const bool connectAtoms=false,
+   const std::vector<ref<RefinableObj>> &approvedRoots={});
 
 /// Create PowderPattern object(s) from a CIF, if possible.
 /// Returns a null pointer if no pattern could be extracted.
