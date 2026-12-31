@@ -187,7 +187,8 @@ ObjCryst::CIF ParseCif(const std::string& contents)
 auto ObserverCounts()
 {
    using namespace ObjCryst;
-   return std::array<long, 5>{gRefinableObjRegistry.GetNb(), gTopRefinableObjRegistry.GetNb(),
+   return std::array<long, 7>{gRefinableObjRegistry.GetNb(), gTopRefinableObjRegistry.GetNb(),
+                              gPowderPatternRegistry.GetNb(), gDiffractionDataSingleCrystalRegistry.GetNb(),
                               gCrystalRegistry.GetNb(), gScattererRegistry.GetNb(),
                               gScatteringPowerRegistry.GetNb()};
 }
@@ -302,6 +303,123 @@ void TestCifMultipleLegacyCrystals()
    Check(second->GetName() == "b" && second->GetNbScatterer() == 1, "Second crystal is wrong");
 }
 
+// CIF data block with a powder pattern
+std::string CifPowderBlock(const std::string& name, const int nbPoint, const int iobs)
+{
+   std::ostringstream s;
+   s << "data_" << name << "\n_diffrn_radiation_wavelength 1.5\nloop_\n_pd_meas_2theta_scan\n_pd_meas_counts_total\n";
+   for(int i = 0; i < nbPoint; ++i) s << 10 + i << " " << iobs << "\n";
+   return s.str();
+}
+
+// CIF data block with single crystal data
+std::string CifSingleBlock(const std::string& name, const int nbRefl)
+{
+   std::ostringstream s;
+   s << "data_" << name << "\nloop_\n_refln_index_h\n_refln_index_k\n_refln_index_l\n"
+        "_refln_F_squared_meas\n_refln_F_squared_sigma\n";
+   for(int i = 1; i <= nbRefl; ++i) s << i << " 0 0 " << 10 * i << " 1\n";
+   return s.str();
+}
+
+void TestCifOwnedPowderPatterns()
+{
+   using namespace ObjCryst;
+   const auto baseline = ObserverCounts();
+   CIF cif = ParseCif(CifPowderBlock("a", 20, 100) + CifPowderBlock("b", 5, 1) + CifPowderBlock("c", 30, 400));
+   const auto check = [](const PowderPattern& p, const unsigned long nbPoint, const REAL iobs)
+   {
+      Check(p.GetNbPoint() == nbPoint, "Wrong number of points for one of the patterns");
+      CheckNearAbs(p.GetPowderPatternObs()(0), iobs, 1e-3, "Wrong intensity for one of the patterns");
+      CheckNearAbs(p.GetWavelength(), 1.5, 1e-4, "Wrong wavelength for one of the patterns");
+   };
+   {
+      const LoadedObjects loaded = CreateOwnedPowderPatternsFromCIF(cif);
+      const auto& roots = loaded.GetRefinableRoots();
+      Check(roots.size() == 2, "Expected two powder patterns");
+      check(dynamic_cast<const PowderPattern&>(*roots[0]), 20, 100);
+      check(dynamic_cast<const PowderPattern&>(*roots[1]), 30, 400);
+      Check(gPowderPatternRegistry.GetNb() == baseline[2] && gTopRefinableObjRegistry.GetNb() == baseline[1],
+            "Owned patterns should not be in the project registries");
+   }
+   Check(ObserverCounts() == baseline, "Released CIF powder patterns left some objects");
+   CreatePowderPatternFromCIF(cif);
+   {
+      const long nb0 = baseline[2];
+      Check(gPowderPatternRegistry.GetNb() == nb0 + 2, "Expected two legacy powder patterns");
+      const ObjCryst::ref<PowderPattern> first(&gPowderPatternRegistry.GetObj(nb0)),
+                                         second(&gPowderPatternRegistry.GetObj(nb0 + 1));
+      check(*first, 20, 100);
+      check(*second, 30, 400);
+   }
+   Check(ObserverCounts() == baseline, "Released legacy powder patterns left some objects");
+   CIF empty = ParseCif(CifBlock("a", 5, 1));
+   Check(CreateOwnedPowderPatternsFromCIF(empty).GetRefinableRoots().empty(), "Expected no powder pattern");
+}
+
+void FailAfterSecondData(const std::string& message)
+{
+   if(message.find("with 7 reflections") != std::string::npos) throw std::runtime_error("cancelled");
+}
+
+void TestCifOwnedSingleCrystalData()
+{
+   using namespace ObjCryst;
+   Crystal existing;
+   existing.SetName("existing");
+   const auto baseline = ObserverCounts();
+   CIF cif = ParseCif(CifBlock("a", 5, 1) + CifBlock("b", 6, 1) + CifSingleBlock("c", 4) + CifSingleBlock("d", 7));
+   LoadedObjects loaded;
+   {
+      const LoadedObjects crystals = CreateOwnedCrystalsFromCIF(cif, false);
+      loaded = CreateOwnedSingleCrystalDataFromCIF(cif, crystals.GetRefinableRoots());
+   }
+   {
+      // The result keeps the last crystal, but only lists the data
+      const auto& roots = loaded.GetRefinableRoots();
+      Check(roots.size() == 2, "Expected two sets of single crystal data");
+      const auto& first = dynamic_cast<const DiffractionDataSingleCrystal&>(*roots[0]);
+      const auto& second = dynamic_cast<const DiffractionDataSingleCrystal&>(*roots[1]);
+      Check(first.GetNbRefl() == 4 && second.GetNbRefl() == 7, "Wrong number of reflections");
+      Check(&first.GetCrystal() == &second.GetCrystal() && first.GetCrystal().GetName() == "b",
+            "The data should use the last crystal");
+      Check(first.GetName() == "b", "The data should be named after the crystal");
+      Check(first.GetIcalc().numElements() == 4, "The data should be usable");
+      Check(gDiffractionDataSingleCrystalRegistry.GetNb() == baseline[3] &&
+            gTopRefinableObjRegistry.GetNb() == baseline[1],
+            "Owned data should not be in the project registries");
+   }
+   loaded = LoadedObjects{};
+   Check(ObserverCounts() == baseline, "Released single crystal data left some objects");
+
+   loaded = CreateOwnedSingleCrystalDataFromCIF(cif);
+   {
+      const auto& roots = loaded.GetRefinableRoots();
+      Check(roots.size() == 3, "Expected a new crystal and two sets of data");
+      const auto& data = dynamic_cast<const DiffractionDataSingleCrystal&>(*roots[2]);
+      Check(&data.GetCrystal() == dynamic_cast<const Crystal*>(roots[0].get()), "The data should use the new crystal");
+      Check(existing.GetClientRegistry().GetNb() == 0, "A crystal which was not approved should not be used");
+   }
+   loaded = LoadedObjects{};
+
+   const auto approved = make_ref<Crystal>();
+   const auto before = ObserverCounts();
+   const auto inform = fpObjCrystInformUser;
+   fpObjCrystInformUser = FailAfterSecondData;
+   for(const bool useApproved : {true, false})
+   {
+      std::vector<ObjCryst::ref<RefinableObj>> roots;
+      if(useApproved) roots.push_back(approved);
+      bool rejected = false;
+      try { loaded = CreateOwnedSingleCrystalDataFromCIF(cif, roots); }
+      catch(const std::runtime_error&) { rejected = true; }
+      Check(rejected && ObserverCounts() == before, "Cancelled import left some objects");
+   }
+   fpObjCrystInformUser = inform;
+   Check(approved->ref_count() == 1 && approved->GetClientRegistry().GetNb() == 0,
+         "Cancelled import should release the approved crystal");
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -321,6 +439,8 @@ int main(int argc, char* argv[])
    else if(testName == "cif-symop-origin") TestCifSymopOrigin();
    else if(testName == "cif-owned-crystals") TestCifOwnedCrystals();
    else if(testName == "cif-owned-crystals-failure") TestCifOwnedCrystalsFailure();
+   else if(testName == "cif-owned-powder-patterns") TestCifOwnedPowderPatterns();
+   else if(testName == "cif-owned-single-crystal-data") TestCifOwnedSingleCrystalData();
    else if(testName == "cif-multiple-legacy-crystals") TestCifMultipleLegacyCrystals();
    else if(testName == "spacegroup-nonstandard-origin") TestSpaceGroupNonStandardOrigin();
    else

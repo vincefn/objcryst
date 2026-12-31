@@ -32,7 +32,7 @@ namespace ObjCryst
 class OptimizationObj;
 
 /** \brief The objects loaded from an XML or CIF file, see XMLCrystFileLoadOwnedObjects()
-* and CreateOwnedCrystalsFromCIF().
+* and e.g. CreateOwnedCrystalsFromCIF().
 *
 * This keeps the loaded objects alive. A ref<> can also be used to keep one of them, but the
 * diffraction data and the optimizers do not keep the objects they use alive.
